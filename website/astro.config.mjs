@@ -16,6 +16,14 @@ export default defineConfig({
     description: 'Declarative SQL streaming pipelines for ClickHouse.',
     logo: { light: './src/assets/logo-light.png', dark: './src/assets/logo-dark.png', replacesTitle: true },
     favicon: '/assets/sqltide.png',
+    head: [
+      { tag: 'meta', attrs: { property: 'og:image', content: 'https://sqltide.io/assets/og-sqltide-card.png' } },
+      { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+      { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+      { tag: 'meta', attrs: { property: 'og:image:alt', content: 'SQLTide. Change live pipelines without downtime. Streaming pipelines for ClickHouse.' } },
+      { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
+      { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://sqltide.io/assets/og-sqltide-card.png' } },
+    ],
     social: [
       { icon: 'github', label: 'SQLTide on GitHub', href: 'https://github.com/sqlstack-io/sqltide' },
       { icon: 'discord', label: 'SQLTide on Discord', href: 'https://discord.com/invite/gATNYuBK6' },
