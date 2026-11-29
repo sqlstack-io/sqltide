@@ -26,6 +26,12 @@
   --link: #006b73;
   --button-fg: #171a1f;
   --success: #16825c;
+  --warning: #9a6212;
+  --error: #bb3f4f;
+  --syn-keyword: #1a56c4;
+  --syn-string: #0a7a3f;
+  --syn-number: #9a6700;
+  --syn-type: #0f766e;
 }
 
 :root[data-theme='dark'] {
@@ -39,6 +45,12 @@
   --accent: #00d7dc;
   --link: #5cdbdf;
   --success: #54cf8e;
+  --warning: #f0c267;
+  --error: #f47089;
+  --syn-keyword: #5aa9e6;
+  --syn-string: #79c98a;
+  --syn-number: #e3b341;
+  --syn-type: #4dd6c4;
 }
 
 * { box-sizing: border-box; }
@@ -94,8 +106,18 @@ h1 { font-size: clamp(40px, 4.6vw, 60px); font-weight: 780; letter-spacing: -0.0
 .terminal { margin: 0; padding: 22px 24px; background: var(--panel); color: var(--fg); font: 12px/1.7 'IBM Plex Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .terminal .cmd { font-weight: 500; }
 .terminal .cmd::before { content: '$ '; color: var(--muted); font-weight: 400; }
-.terminal .dim, .terminal .cm { color: var(--muted); }
+.terminal .dim, .terminal .cm, .terminal .prompt { color: var(--muted); }
 .terminal .ok { color: var(--success); }
+/* Output tokens, with the colours sqlload.io uses. Warn and bad are a shade darker in light mode
+   so 12px text keeps 4.5:1 contrast on the panel. */
+.terminal .strong { font-weight: 500; }
+.terminal .kw { color: var(--syn-keyword); }
+.terminal .str { color: var(--syn-string); }
+.terminal .num { color: var(--syn-number); }
+.terminal .ty { color: var(--syn-type); }
+.terminal .arg { color: var(--link); }
+.terminal .warn { color: var(--warning); }
+.terminal .bad { color: var(--error); }
 .hero-terminal { margin-top: 44px; border: 1px solid var(--line); border-radius: 2px; }
 section { padding: 72px 0; border-top: 1px solid var(--faint-line); }
 .section-head { max-width: 68ch; margin-bottom: 32px; }

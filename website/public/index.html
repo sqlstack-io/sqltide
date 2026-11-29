@@ -74,22 +74,22 @@
         </div>
 <pre class="terminal hero-terminal"><span class="cmd">sqt build</span>
 <span class="dim">…</span>
-Virtual Build Ready
-Database: sqltide_playground
-Deployment: 20261129T091123Z_4d42c3
+<span class="ok strong">Virtual Build Ready</span>
+<span class="dim">Database:</span> sqltide_playground
+<span class="dim">Deployment:</span> <span class="arg">20261129T091123Z_4d42c3</span>
 
 <span class="cmd">sqt deployment promote --latest</span>
 <span class="dim">…</span>
-Published views:
-- tbl__order_report -&gt; <span class="ok">tbl__order_report__20261129T091123Z_4d42c3</span>
+<span class="dim">Published views:</span>
+- <span class="arg">tbl__order_report</span> -&gt; <span class="arg">tbl__order_report__20261129T091123Z_4d42c3</span>
 
 <span class="cmd">sqt deployment rollback --previous</span>
 <span class="dim">…</span>
-Proceed with rollback? [y/N] y
-Rollback Complete
+Proceed with rollback? <span class="prompt">[y/N] y</span>
+<span class="ok strong">Rollback Complete</span>
 <span class="dim">…</span>
-Published views:
-- tbl__order_report -&gt; <span class="ok">tbl__order_report__20261129T091117Z_64e563</span></pre>
+<span class="dim">Published views:</span>
+- <span class="arg">tbl__order_report</span> -&gt; <span class="arg">tbl__order_report__20261129T091117Z_64e563</span></pre>
       </div>
 
       <section aria-labelledby="problems-title">
@@ -118,22 +118,22 @@ Published views:
                 <a class="detail-link" href="/docs/cli/plan/">Read a plan →</a>
               </div>
 <pre class="terminal"><span class="cm">-- pipelines/pl__orders/order_report.sql</span>
-SELECT
-  order_id::UInt64 AS order_id,
-  status::String AS status,
-  total_cents::Int64 AS total_cents,
+<span class="kw">SELECT</span>
+  order_id::<span class="ty">UInt64</span> <span class="kw">AS</span> order_id,
+  status::<span class="ty">String</span> <span class="kw">AS</span> status,
+  total_cents::<span class="ty">Int64</span> <span class="kw">AS</span> total_cents,
   <span class="dim">…</span>
-FROM __source("orders")
-WHERE status = 'completed'
+<span class="kw">FROM</span> __source(<span class="str">"orders"</span>)
+<span class="kw">WHERE</span> status = <span class="str">'completed'</span>
 
 <span class="cmd">sqt plan --verbose</span>
 <span class="dim">…</span>
-Transform: mv__order_report
-Affects live target: tbl__order_report
+<span class="dim">Transform:</span> <span class="arg">mv__order_report</span>
+<span class="dim">Affects live target:</span> <span class="arg">tbl__order_report</span>
 <span class="dim">…</span>
 <span class="ok">+WHERE status = 'completed'</span>
 <span class="dim">…</span>
-Workflow:
+<span class="dim">Workflow:</span>
 - prepare staged objects for subtree rooted at tbl__order_report
 - backfill from playground_orders
 - audit staged tbl__order_report
@@ -149,23 +149,23 @@ Workflow:
               </div>
 <pre class="terminal"><span class="cm"># sqltide_project.toml</span>
 [defaults]
-pipeline_mode = "virtual"
+<span class="arg">pipeline_mode</span> = <span class="str">"virtual"</span>
 
 <span class="cmd">sqt build</span>
 <span class="dim">…</span>
-Proceed with build? [y/N] y
-Virtual Build Ready
-Database: sqltide_playground
-Deployment: 20261129T091123Z_4d42c3
+Proceed with build? <span class="prompt">[y/N] y</span>
+<span class="ok strong">Virtual Build Ready</span>
+<span class="dim">Database:</span> sqltide_playground
+<span class="dim">Deployment:</span> <span class="arg">20261129T091123Z_4d42c3</span>
 <span class="dim">…</span>
-Roots:
-- tbl__order_report
-  state: active_view_present
-  strategy: bounded_replay
-  active deployment: 20261129T091117Z_64e563
+<span class="dim">Roots:</span>
+- <span class="arg">tbl__order_report</span>
+  <span class="dim">state:</span> active_view_present
+  <span class="dim">strategy:</span> bounded_replay
+  <span class="dim">active deployment:</span> <span class="arg">20261129T091117Z_64e563</span>
 
-Replay execution:
-- tbl__order_report  warehouse-written rows: 2</pre>
+<span class="dim">Replay execution:</span>
+- <span class="arg">tbl__order_report</span>  <span class="dim">warehouse-written rows:</span> 2</pre>
             </div>
 
             <div class="step">
@@ -178,20 +178,20 @@ Replay execution:
 <pre class="terminal"><span class="cm"># two new orders arrive, then the same query runs against both versions</span>
 <span class="cmd">sqt playground query consumer.sql --compare</span>
 Published (what consumers read):
-order_id  status     total_cents
+<span class="dim">order_id  status     total_cents</span>
 1         completed  2500
-2         pending    1800
+<span class="warn">2         pending    1800</span>
 3         completed  4200
 4         completed  3100
-5         pending    900
-(5 rows)
+<span class="warn">5         pending    900</span>
+<span class="dim">(5 rows)</span>
 
-Unpublished deployment 20261129T091123Z_4d42c3:
-order_id  status     total_cents
+Unpublished deployment <span class="arg">20261129T091123Z_4d42c3</span>:
+<span class="dim">order_id  status     total_cents</span>
 1         completed  2500
 3         completed  4200
 4         completed  3100
-(3 rows)</pre>
+<span class="dim">(3 rows)</span></pre>
             </div>
 
             <div class="step">
@@ -202,18 +202,18 @@ order_id  status     total_cents
                 <a class="detail-link" href="/docs/concepts/deployments/#promote">Promote a version →</a>
               </div>
 <pre class="terminal"><span class="cmd">sqt deployment promote --latest</span>
-Promoting deployment 20261129T091123Z_4d42c3
-<span class="ok">Promotion Complete</span>
+Promoting deployment <span class="arg">20261129T091123Z_4d42c3</span>
+<span class="ok strong">Promotion Complete</span>
 <span class="dim">…</span>
-Published views:
-- tbl__order_report -&gt; tbl__order_report__20261129T091123Z_4d42c3
+<span class="dim">Published views:</span>
+- <span class="arg">tbl__order_report</span> -&gt; <span class="arg">tbl__order_report__20261129T091123Z_4d42c3</span>
 
 <span class="cmd">sqt playground query consumer.sql</span>
-order_id  status     total_cents
+<span class="dim">order_id  status     total_cents</span>
 1         completed  2500
 3         completed  4200
 4         completed  3100
-(3 rows)</pre>
+<span class="dim">(3 rows)</span></pre>
             </div>
 
             <div class="step">
@@ -224,23 +224,23 @@ order_id  status     total_cents
                 <a class="detail-link" href="/docs/concepts/deployments/#roll-back">Roll back →</a>
               </div>
 <pre class="terminal"><span class="cmd">sqt deployment rollback --previous</span>
-Rollback Preview
-Database: sqltide_playground
-Current deployment: 20261129T091123Z_4d42c3
-Target deployment: 20261129T091117Z_64e563
+<span class="strong">Rollback Preview</span>
+<span class="dim">Database:</span> sqltide_playground
+<span class="dim">Current deployment:</span> <span class="arg">20261129T091123Z_4d42c3</span>
+<span class="dim">Target deployment:</span> <span class="arg">20261129T091117Z_64e563</span>
 <span class="dim">…</span>
-Proceed with rollback? [y/N] y
-<span class="ok">Rollback Complete</span>
+Proceed with rollback? <span class="prompt">[y/N] y</span>
+<span class="ok strong">Rollback Complete</span>
 <span class="dim">…</span>
 
 <span class="cmd">sqt playground query consumer.sql</span>
-order_id  status     total_cents
+<span class="dim">order_id  status     total_cents</span>
 1         completed  2500
-2         pending    1800
+<span class="ok">2         pending    1800</span>
 3         completed  4200
 4         completed  3100
-5         pending    900
-(5 rows)</pre>
+<span class="ok">5         pending    900</span>
+<span class="dim">(5 rows)</span></pre>
             </div>
           </div>
           <p class="caption">Real <code>sqt</code> output from the playground, cut down where marked <code>…</code>.</p>
