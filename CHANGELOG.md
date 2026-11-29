@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.72.0](https://github.com/sqlstack-io/sqltide/compare/v0.71.0...v0.72.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* the human-readable output of sqt plan, sqt build and CLI errors changed. Scripts should read --json, whose shape is unchanged apart from the corrected "dropped" list.
+
+### Features
+
+* rewrite sqt plan and sqt build output as plan trees and result lines ([#429](https://github.com/sqlstack-io/sqltide/issues/429)) ([1cf254f](https://github.com/sqlstack-io/sqltide/commit/1cf254fc4c29725897f33b8388c70558636f081c))
+
+
+### Documentation
+
+* point the package documentation link to sqltide.io ([#427](https://github.com/sqlstack-io/sqltide/issues/427)) ([28759fe](https://github.com/sqlstack-io/sqltide/commit/28759fe51f4ef439231cd4b08adbf737f8a54f4b))
+* **website:** add a social card ([#422](https://github.com/sqlstack-io/sqltide/issues/422)) ([b4e4bf0](https://github.com/sqlstack-io/sqltide/commit/b4e4bf0800019bf673bce243ff1cd0033b874221))
+* **website:** colour the homepage terminal output ([#428](https://github.com/sqlstack-io/sqltide/issues/428)) ([6d5e7e7](https://github.com/sqlstack-io/sqltide/commit/6d5e7e7e83835af8518b44ea8728c71e3212b062))
+* **website:** lead the homepage with promotion and rollback ([#424](https://github.com/sqlstack-io/sqltide/issues/424)) ([3fbb730](https://github.com/sqlstack-io/sqltide/commit/3fbb730be48f2452573353d10e87e3fd5bbe4eaa))
+* **website:** name streaming in the social card headline ([#425](https://github.com/sqlstack-io/sqltide/issues/425)) ([a475db0](https://github.com/sqlstack-io/sqltide/commit/a475db01549db865066d64b812dc86513b53110e))
+* **website:** version the homepage stylesheet and script links ([#426](https://github.com/sqlstack-io/sqltide/issues/426)) ([340e7b3](https://github.com/sqlstack-io/sqltide/commit/340e7b3028db792714746bbfb10a2f5407be564e))
+
 ## [0.71.0](https://github.com/sqlstack-io/sqltide/compare/v0.70.1...v0.71.0) (2026-11-18)
 
 
