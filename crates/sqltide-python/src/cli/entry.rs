@@ -56,6 +56,7 @@ fn run_cli<'py>(
     adapter_connection: Option<Bound<'py, PyAny>>,
     observation_adapter_connection: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Py<PyAny>> {
+    crate::cli::output::mark_command_started();
     let signal: Bound<'py, PyModule> = py.import("signal")?;
     let sigterm: Bound<'py, PyAny> = signal.getattr("SIGTERM")?;
     let previous: Bound<'py, PyAny> = signal.call_method1("getsignal", (&sigterm,))?;

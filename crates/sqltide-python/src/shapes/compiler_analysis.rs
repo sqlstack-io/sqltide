@@ -8,7 +8,7 @@ use pyo3::types::{PyString, PyTuple};
 use super::{
     Coerce, Given, add, add_class, all_members, base_init, exception, member_set, shapes, str_enum,
 };
-use crate::cli::render::render_diagnostic_text;
+use crate::cli::render::plain_diagnostic_text;
 
 const ANALYSIS_TYPES: &str = "sqltide.compiler.sql_analysis.types";
 const ANALYSIS_EXCEPTIONS: &str = "sqltide.compiler.sql_analysis.exceptions";
@@ -447,7 +447,7 @@ fn rules_init<'py>(
     instance.setattr("findings", &findings)?;
     let mut rendered: Vec<String> = Vec::new();
     for finding in findings.try_iter()? {
-        rendered.push(render_diagnostic_text(
+        rendered.push(plain_diagnostic_text(
             &finding?.getattr("diagnostic")?,
             None,
         )?);

@@ -803,7 +803,14 @@ fn run_deployment_rollback(
             &render_rollback_plan(terminal_style(py)?, &plan, &database)?,
         )?;
     }
-    if !auto_approve && !confirmed(py, "Proceed with rollback? [y/N] ")? {
+    if !auto_approve
+        && !confirmed(
+            py,
+            "\nProceed with rollback? [y/N] ",
+            "deployment rollback",
+            "rerun with --auto-approve",
+        )?
+    {
         print(py, "Rollback cancelled.")?;
         return Ok(1);
     }
@@ -1041,7 +1048,12 @@ fn run_reconcile(
     if !apply.is_truthy()? {
         return Ok(0);
     }
-    if !confirmed(py, "Proceed with reconcile? [y/N] ")? {
+    if !confirmed(
+        py,
+        "Proceed with reconcile? [y/N] ",
+        "reconcile --apply",
+        "run it from a terminal to confirm",
+    )? {
         print(py, "Reconcile cancelled.")?;
         return Ok(1);
     }

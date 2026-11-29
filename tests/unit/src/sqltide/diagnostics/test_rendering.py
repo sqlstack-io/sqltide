@@ -26,14 +26,14 @@ from tests.unit.src.sqltide.diagnostics.helpers import build_diagnostic
         DiagnosticTextTestCase(
             description="renders primary and related source spans with help",
             expected_fragments=(
-                "error [SQT-COMPILE-TEST] projection has no alias",
-                "phase: compilation",
-                "resource: orders",
-                "--> models/orders.sql:2:8",
-                "  2 | SELECT amount + tax",
-                "^^^^^",
-                "declared here: --> models/orders.sql:1:1",
-                "help: alias every projected expression",
+                "error[SQT-COMPILE-TEST]: projection has no alias",
+                " --> models/orders.sql:2:8",
+                "2 | SELECT amount + tax",
+                "  |        ^^^^^",
+                "  = note: in orders",
+                "  = note: declared here",
+                " --> models/orders.sql:1:1",
+                "  = help: alias every projected expression",
             ),
         )
     ],
@@ -101,8 +101,8 @@ def test_given_structured_diagnostic_when_rendering_json_then_preserves_full_spa
             description="attaches runtime phase context to a neutral adapter error",
             error_message="connection configuration is invalid",
             expected_fragments=(
-                "error [SQT-RUNTIME-001] connection configuration is invalid",
-                "phase: runtime",
+                "error[SQT-RUNTIME-001]: connection configuration is invalid",
+                "error[SQT-RUNTIME-001]",
             ),
         )
     ],

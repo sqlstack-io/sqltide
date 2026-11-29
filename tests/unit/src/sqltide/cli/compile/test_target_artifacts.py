@@ -39,6 +39,7 @@ from tests.unit.src.sqltide.cli.compile.helpers import (
     write_invalid_reference_model,
     write_secret_source,
     write_typed_source_retention,
+    write_unknown_driving_input_model,
     write_view_project,
 )
 
@@ -431,9 +432,9 @@ def test_given_tests_and_audits_when_compiling_then_writes_static_check_artifact
             description="renders compile errors with structured file line and phase context",
             expected_exit_code=1,
             expected_error_fragments=(
-                "error [SQT-COMPILE-001]",
-                "phase: compilation",
-                "resource: orders_enriched",
+                "error[SQT-COMPILE-001]: ",
+                " --> ",
+                "orders_enriched",
                 "orders_enriched.sql:6:8",
             ),
         )
@@ -468,9 +469,9 @@ def test_given_invalid_model_when_compiling_then_cli_renders_structured_source_d
             description="renders discovery errors with the authored model location",
             expected_exit_code=1,
             expected_error_fragments=(
-                "error [SQT-DISCOVERY-001]",
-                "phase: discovery",
-                "resource: orders_enriched",
+                "error[SQT-DISCOVERY-001]: ",
+                " --> ",
+                "orders_enriched",
                 "orders_enriched.sql:1:1",
             ),
         )
@@ -505,8 +506,8 @@ def test_given_invalid_model_header_when_compiling_then_cli_renders_discovery_di
             description="renders malformed reference errors at the authored query span",
             expected_exit_code=1,
             expected_error_fragments=(
-                "error [SQT-DISCOVERY-001]",
-                "phase: discovery",
+                "error[SQT-DISCOVERY-001]: ",
+                " --> ",
                 "orders_enriched.sql:6:",
                 "unclosed quoted text",
             ),
@@ -539,11 +540,49 @@ def test_given_malformed_reference_when_compiling_then_cli_renders_authored_sour
     "test_case",
     [
         CompileDiagnosticOutputTestCase(
+            description="points an unknown driving input at the model that names it",
+            expected_exit_code=1,
+            expected_error_fragments=(
+                "error[SQT-DISCOVERY-001]: ",
+                " --> pipelines/pl__orders/orders_enriched.sql:6:52\n",
+                "= help: name a declared source (orders) or another model, "
+                "or declare 'orderz' under sources/",
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unknown_driving_input_when_compiling_then_cli_renders_model_location(
+    test_case: CompileDiagnosticOutputTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    copy_basic_project(project_dir=project_dir)
+    write_unknown_driving_input_model(project_dir=project_dir)
+    monkeypatch.chdir(project_dir)
+
+    exit_code: int = run_cli(("sqt", "compile"))
+    stderr: str = capsys.readouterr().err
+
+    assert exit_code == test_case.expected_exit_code
+    assert tuple(fragment in stderr for fragment in test_case.expected_error_fragments) == (
+        True,
+        True,
+        True,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CompileDiagnosticOutputTestCase(
             description="renders pipeline-scope graph errors at the authored reference",
             expected_exit_code=1,
             expected_error_fragments=(
-                "error [SQT-GRAPH-001]",
-                "phase: graph",
+                "error[SQT-GRAPH-001]: ",
+                " --> ",
                 "beta.sql:6:",
                 "references model 'orders_enriched'",
             ),

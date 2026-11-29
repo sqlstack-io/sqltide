@@ -83,7 +83,7 @@ FROM __ref("orders")
             existing_table_ddl_statements=(),
             expected_replay_lineage_mode="offsets",
             expected_exit_code=0,
-            expected_output_fragment="Plan Ready",
+            expected_output_fragment="Plan complete",
         ),
         CliPlanSnapshotIntegrationTestCase(
             description="plans a managed timestamp source against real ClickHouse",
@@ -94,7 +94,7 @@ FROM __ref("orders")
             existing_table_ddl_statements=(),
             expected_replay_lineage_mode="timestamp",
             expected_exit_code=0,
-            expected_output_fragment="Plan Ready",
+            expected_output_fragment="Plan complete",
         ),
         CliPlanSnapshotIntegrationTestCase(
             description="plans a managed landed-at source against real ClickHouse",
@@ -105,7 +105,7 @@ FROM __ref("orders")
             existing_table_ddl_statements=(),
             expected_replay_lineage_mode="landed_at",
             expected_exit_code=0,
-            expected_output_fragment="Plan Ready",
+            expected_output_fragment="Plan complete",
         ),
         CliPlanSnapshotIntegrationTestCase(
             description="plans an adopted offsets source against real ClickHouse",
@@ -140,7 +140,7 @@ FROM __ref("orders")
             ),
             expected_replay_lineage_mode="offsets",
             expected_exit_code=0,
-            expected_output_fragment="Plan Ready",
+            expected_output_fragment="Plan complete",
         ),
         CliPlanSnapshotIntegrationTestCase(
             description="plans an adopted timestamp source against real ClickHouse",
@@ -172,7 +172,7 @@ FROM __ref("orders")
             ),
             expected_replay_lineage_mode="timestamp",
             expected_exit_code=0,
-            expected_output_fragment="Plan Ready",
+            expected_output_fragment="Plan complete",
         ),
         CliPlanSnapshotIntegrationTestCase(
             description="plans an adopted cursor source against real ClickHouse",
@@ -205,7 +205,7 @@ FROM __ref("orders")
             ),
             expected_replay_lineage_mode="cursor",
             expected_exit_code=0,
-            expected_output_fragment="Plan Ready",
+            expected_output_fragment="Plan complete",
         ),
     ],
     ids=lambda case: case.description,

@@ -297,12 +297,13 @@ fn direct_boundary_time<'py>(
 
 /// Direct lifecycle evidence decoded without reading target artifacts or warehouse state.
 #[pyfunction]
-#[pyo3(signature = (*, request, execution, captures))]
+#[pyo3(signature = (*, request, execution, captures, existing_relation_names=None))]
 fn build_direct_execution_result<'py>(
     py: Python<'py>,
     request: &Value<'py>,
     execution: &Value<'py>,
     captures: &Value<'py>,
+    existing_relation_names: Option<Value<'py>>,
 ) -> PyResult<Value<'py>> {
     let results: Bound<'py, PyDict> = results_by_step_id(py, execution)?;
     let boundaries: Vec<Value<'py>> = direct_boundaries(py, captures)?;
@@ -312,7 +313,17 @@ fn build_direct_execution_result<'py>(
         .filter(|name| !created.contains(name))
         .collect();
     let plan: Value<'py> = request.getattr("plan")?;
-    let dropped: Value<'py> = relation_names(py, &plan.getattr("teardown_operations")?)?;
+    let mut dropped: Value<'py> = relation_names(py, &plan.getattr("teardown_operations")?)?;
+    // A teardown drops only what exists; without the inspected catalog every planned drop counts.
+    if let Some(existing) = existing_relation_names.filter(|names| !names.is_none()) {
+        let mut kept: Vec<Value<'py>> = Vec::new();
+        for name in items(&dropped)? {
+            if existing.contains(&name)? {
+                kept.push(name);
+            }
+        }
+        dropped = tuple(py, kept)?;
+    }
     let created_relations: Value<'py> = relation_names(py, &plan.getattr("creation_operations")?)?;
     let boundary_time: Value<'py> = direct_boundary_time(py, request, &boundaries)?;
     let replay_results: Value<'py> = tuple(py, direct_replay_results(py, request, execution)?)?;

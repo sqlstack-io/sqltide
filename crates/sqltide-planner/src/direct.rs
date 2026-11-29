@@ -589,13 +589,17 @@ impl<'i, 'a> Planner<'i, 'a> {
             } else {
                 "no_query_change"
             },
-            unified_diff: changed.then(|| {
-                let (previous, current) = (
-                    split_lines(previous_sql, true),
-                    split_lines(current_sql, true),
-                );
-                unified_diff(&previous, &current, "previous", "current", "\n").concat()
-            }),
+            unified_diff: changed
+                .then(|| {
+                    let (previous, current) = (
+                        split_lines(previous_sql, false),
+                        split_lines(current_sql, false),
+                    );
+                    let lines: Vec<String> =
+                        unified_diff(&previous, &current, "previous", "current", "");
+                    (!lines.is_empty()).then(|| lines.join("\n") + "\n")
+                })
+                .flatten(),
             current_hash,
             previous: Some((previous_sql.to_owned(), previous_hash.to_owned())),
             warning: None,
@@ -1021,10 +1025,11 @@ mod tests {
     #[test]
     fn reports_query_changes_against_the_applied_baseline() {
         let mut input = input(chain(), &[1]);
-        let previous_hash = sha256_hex("select 0\n");
+        // A baseline without a final newline still diffs line by line.
+        let previous_hash = sha256_hex("select 0");
         let current_hash = sha256_hex("select 1\n");
         input.fingerprints = Fingerprints::Available(vec![
-            ("analytics.orders", "select 0\n", &previous_hash),
+            ("analytics.orders", "select 0", &previous_hash),
             ("analytics.order_totals", "select 1\n", &current_hash),
         ]);
         input.catalog.push(CatalogRelation {

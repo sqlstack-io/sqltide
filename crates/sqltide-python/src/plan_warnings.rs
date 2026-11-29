@@ -231,8 +231,8 @@ pub(crate) fn with_consumer_group_warnings_json(
     ))
 }
 
-/// The plan text followed by a warning line for each consumer group drift the plan's JSON
-/// records under `consumer_group_warnings`; unchanged when there is none.
+/// The plan text with a Warnings section before its summary line, one item per consumer group
+/// drift the plan's JSON records under `consumer_group_warnings`; unchanged when there is none.
 pub(crate) fn with_consumer_group_drift_text<'py>(
     plan_text: Value<'py>,
     plan_json: &Value<'py>,
@@ -266,11 +266,17 @@ pub(crate) fn with_consumer_group_drift_text<'py>(
     let style = CliStyle {
         use_color: crate::cli::style::terminal_style(py)?.use_color,
     };
-    let mut lines: Vec<String> = vec![plan_text.extract()?, String::new()];
-    for message in &messages {
-        lines.push(style.warning(&format!("warning  {message}")));
-    }
-    Ok(lines.join("\n").into_pyobject(py)?.into_any())
+    let items: Vec<sqltide_planner::cli_text::Item> = messages
+        .iter()
+        .map(|message| {
+            sqltide_planner::cli_text::Item::new("consumer group", style.warning(message))
+        })
+        .collect();
+    let section: Vec<String> =
+        sqltide_planner::cli_text::section(style, "Warnings", "", "", &items);
+    let text: String =
+        sqltide_planner::cli_text::insert_before_summary(&plan_text.extract::<String>()?, &section);
+    Ok(text.into_pyobject(py)?.into_any())
 }
 
 /// The indentation of a JSON object's top-level keys: the leading spaces of its second line, or

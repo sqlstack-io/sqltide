@@ -63,6 +63,57 @@ fn reported(py: Python<'_>, error: &PyErr) -> PyResult<bool> {
     Ok(error.is_instance_of::<PyValueError>(py))
 }
 
+/// The error as the entry point renders it: a diagnostic, or `error: message` with help.
+fn rendered_error<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Value<'py>> {
+    let text: String = crate::cli::render::render_error(py, error.value(py).as_any())?;
+    Ok(pyo3::types::PyString::new(py, &text).into_any())
+}
+
+/// `✓ Compiled  1 pipeline, 1 model  0.01s` on stderr, unless the output is JSON or events;
+/// a blank line follows the last phase, `Planned`.
+fn print_phase(
+    py: Python<'_>,
+    options: &Value<'_>,
+    label: &str,
+    detail: &str,
+    started: Instant,
+) -> PyResult<()> {
+    let last: bool = label == "Planned";
+    for flag in ["json_output", "events_output"] {
+        if options.hasattr(flag)? && options.getattr(flag)?.is_truthy()? {
+            return Ok(());
+        }
+    }
+    let style = crate::cli::style::terminal_style(py)?;
+    let line: String = format!(
+        "{} {label:<10}{detail:<34}{}",
+        sqltide_planner::cli_text::mark(style, true),
+        style.muted(&sqltide_planner::cli_text::seconds(
+            started.elapsed().as_secs_f64()
+        ))
+    );
+    print(py, &text(py, &line), true)?;
+    if last {
+        print(py, &text(py, ""), true)?;
+    }
+    Ok(())
+}
+
+/// `1 pipeline, 2 models` for the analysed project.
+fn compiled_detail(analysis: &Value<'_>) -> PyResult<String> {
+    let pipelines: Vec<Value<'_>> =
+        items(&analysis.getattr("compile_inputs")?.getattr("pipelines")?)?;
+    let mut models: usize = 0;
+    for pipeline in &pipelines {
+        models += pipeline.getattr("pipeline")?.getattr("transforms")?.len()?;
+    }
+    Ok(format!(
+        "{}, {}",
+        sqltide_planner::cli_text::counted(pipelines.len(), "pipeline"),
+        sqltide_planner::cli_text::counted(models, "model")
+    ))
+}
+
 /// `os.environ.get(<constant>)`.
 fn environment<'py>(py: Python<'py>, module: &str, constant: &str) -> PyResult<Value<'py>> {
     py.import("os")?
@@ -214,13 +265,25 @@ fn run_build<'py>(
             {
                 let message: String = format!("--{flag} requires --auto-approve for build");
                 persist_failed_build(py, &started, options, client, text(py, &message), none(py))?;
-                print(py, &text(py, &message), true)?;
+                let error: PyErr = crate::cli::python::user_error(
+                    py,
+                    &message,
+                    Some("add --auto-approve, since a machine-readable build cannot ask"),
+                );
+                print(py, &rendered_error(py, &error)?, true)?;
                 return int(py, 1);
             }
         }
         let compile_started: Instant = Instant::now();
         let analysis: Value<'py> = analyze(py, options, loaded_project, adapter_profile)?;
         let compile_ms: Value<'py> = elapsed_ms(py, compile_started)?;
+        print_phase(
+            py,
+            options,
+            "Compiled",
+            &compiled_detail(&analysis)?,
+            compile_started,
+        )?;
         let pipelines: Value<'py> = PyList::new(
             py,
             items(&analysis.getattr("compile_inputs")?.getattr("pipelines")?)?,
@@ -292,6 +355,13 @@ fn run_build<'py>(
             ],
         )?;
         let planning_ms: Value<'py> = elapsed_ms(py, planning_started)?;
+        print_phase(
+            py,
+            options,
+            "Planned",
+            &format!("against {}", database.str()?),
+            planning_started,
+        )?;
         let startup_timings: Value<'py> = build(
             py,
             OBSERVABILITY_MODELS,
@@ -328,7 +398,7 @@ fn run_build<'py>(
     };
     let handle = || -> PyResult<Value<'py>> {
         if caught(py, &error, (BUILD_EXCEPTIONS, "BuildPipelineLimitError"))? {
-            print(py, error.value(py).str()?.as_any(), true)?;
+            print(py, &rendered_error(py, &error)?, true)?;
             return int(py, 1);
         }
         if reported(py, &error)?
@@ -344,7 +414,7 @@ fn run_build<'py>(
                 message.clone(),
                 resolved_database.clone(),
             )?;
-            print(py, &message, true)?;
+            print(py, &rendered_error(py, &error)?, true)?;
             return int(py, 1);
         }
         if error.is_instance_of::<PyKeyboardInterrupt>(py) {
@@ -380,7 +450,25 @@ fn run_plan<'py>(
     adapter_profile: &Value<'py>,
 ) -> PyResult<i64> {
     let attempt = || -> PyResult<()> {
+        let compile_started: Instant = Instant::now();
         let analysis: Value<'py> = analyze(py, options, loaded_project, adapter_profile)?;
+        print_phase(
+            py,
+            options,
+            "Compiled",
+            &compiled_detail(&analysis)?,
+            compile_started,
+        )?;
+        let database: Value<'py> = crate::cli::invocation::resolve_default_database(
+            py,
+            &PyList::new(
+                py,
+                items(&analysis.getattr("compile_inputs")?.getattr("pipelines")?)?,
+            )?
+            .into_any(),
+            options.getattr("database")?,
+        )?;
+        let planning_started: Instant = Instant::now();
         let preparation_options: Value<'py> = preparation_options(py, options, none(py))?;
         let preparation: Value<'py> = native(
             py,
@@ -391,6 +479,13 @@ fn run_plan<'py>(
                 ("client", client.clone()),
                 ("adapter_profile", adapter_profile.clone()),
             ],
+        )?;
+        print_phase(
+            py,
+            options,
+            "Planned",
+            &format!("against {}", database.str()?),
+            planning_started,
         )?;
         let mixed: bool = is_a(&preparation, BUILD_MODELS, "MixedWorkflowPreparation")?;
         if !mixed {
@@ -447,7 +542,7 @@ fn run_plan<'py>(
     match attempt() {
         Ok(()) => Ok(0),
         Err(error) if reported(py, &error)? => {
-            (|| print(py, error.value(py).str()?.as_any(), true))()
+            (|| print(py, &rendered_error(py, &error)?, true))()
                 .map_err(|raised| while_handling(py, raised, &error))?;
             Ok(1)
         }

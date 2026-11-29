@@ -409,9 +409,9 @@ def test_given_cli_args_when_running_main_then_it_prints_expected_json(
         CliUserErrorPresentationTestCase(
             description="missing project renders a styled error and corrective hint",
             expected_error_fragments=(
-                "\033[31m\033[1mError\033[0m",
+                "\033[31m\033[1merror\033[0m\033[1m:\033[0m "
                 "No SQLTide project found from the current directory.",
-                "\033[33mHint\033[0m: Run this command inside a project or pass --project-dir.",
+                "  \033[1m= help:\033[0m Run this command inside a project or pass --project-dir",
             ),
             expected_exit_code=1,
         )

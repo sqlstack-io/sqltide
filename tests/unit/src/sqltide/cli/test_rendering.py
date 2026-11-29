@@ -154,52 +154,39 @@ from tests.unit.src.sqltide.compiler.planner.helpers import realize_compiled_pip
                 ],
             },
             expected_compact_text=(
-                "Plan Ready\n"
-                "Database: analytics\n"
-                "Subtrees to rebuild: 1\n"
-                "Planned steps: 1\n"
+                "Rebuild (1)  as a new deployment in analytics"
+                "                                   sqt build\n"
+                "└── tbl__orders_enriched  replay raw__orders, the last 1h, keeping older rows\n"
+                "    └── reason  an upstream model changed\n"
                 "\n"
-                "Subtrees:\n"
-                "Subtree 1\n"
-                "[replay start] raw__orders\n"
-                "└── [live target] tbl__orders_enriched\n"
+                "Supporting objects (1)  sources and objects no rebuild covers\n"
+                "└── mv__orders_enriched  materialized view changed\n"
                 "\n"
-                "Diffs:\n"
-                "- mv__orders_enriched\n"
-                "Run `sqt plan --verbose` to show full diffs\n"
+                "Warnings (1)\n"
+                "└── raw__orders  mutable side reference is read at execution time\n"
                 "\n"
-                "Warnings:\n"
-                "- raw__orders: mutable side reference is read at execution time"
+                "✓ Plan complete  1 to rebuild, 1 supporting object; consumers see it only after "
+                "sqt deployment promote\n"
+                "  (-v shows the SQL diff)"
             ),
             expected_verbose_text=(
-                "Plan Ready\n"
-                "Database: analytics\n"
-                "Subtrees to rebuild: 1\n"
-                "Planned steps: 1\n"
+                "Rebuild (1)  as a new deployment in analytics"
+                "                                   sqt build\n"
+                "└── tbl__orders_enriched  replay raw__orders, the last 1h, keeping older rows\n"
+                "    ├── reason   an upstream model changed\n"
+                "    ├── creates  tbl__orders_enriched under deployment names\n"
+                "    └── then     sqt deployment audit, then sqt deployment promote to publish\n"
                 "\n"
-                "Subtrees:\n"
-                "Subtree 1\n"
-                "[replay start] raw__orders\n"
-                "└── [live target] tbl__orders_enriched\n"
+                "Supporting objects (1)  sources and objects no rebuild covers\n"
+                "└── mv__orders_enriched  materialized view changed\n"
+                "    └── diff  - old query\n"
+                "              + new query\n"
                 "\n"
-                "SQL diffs:\n"
+                "Warnings (1)\n"
+                "└── raw__orders  mutable side reference is read at execution time\n"
                 "\n"
-                "Materialized_View: mv__orders_enriched\n"
-                "- old query\n"
-                "+ new query\n"
-                "\n"
-                "Staged rollout objects:\n"
-                "- replay source: raw__orders\n"
-                "- live target: tbl__orders_enriched\n"
-                "\n"
-                "Workflow:\n"
-                "- prepare staged objects for subtree rooted at tbl__orders_enriched\n"
-                "- backfill from raw__orders\n"
-                "- audit staged tbl__orders_enriched\n"
-                "- publish tbl__orders_enriched\n"
-                "\n"
-                "Warnings:\n"
-                "- raw__orders: mutable side reference is read at execution time"
+                "✓ Plan complete  1 to rebuild, 1 supporting object; consumers see it only after "
+                "sqt deployment promote"
             ),
         )
     ],
@@ -290,14 +277,9 @@ def test_given_virtual_environment_plan_when_rendering_then_preserves_complete_o
         CliRenderingTestCase(
             description="renders human-readable plan summary",
             expected_fragments=(
-                "Plan Ready",
-                "Database: analytics",
-                "Subtrees to rebuild: 1",
-                "Subtree 1",
-                "[replay start] raw__orders",
-                "└── [live target] tbl__orders_enriched",
-                "Warnings",
-                "- none",
+                "Rebuild (1)  as a new deployment in analytics",
+                "└── tbl__orders_enriched  replay raw__orders, the recent tail, keeping older rows",
+                "✓ Plan complete  1 to rebuild; consumers see it only after sqt deployment promote",
             ),
         )
     ],
@@ -355,14 +337,12 @@ def test_given_plan_result_when_rendering_text_then_it_returns_operator_summary(
         CliRenderingTestCase(
             description="deduplicates changed targets across overlapping subtrees",
             expected_fragments=(
-                "Subtrees to rebuild: 2",
-                "Changes detected:",
-                "tbl__orders_enriched",
-                "- transform query changed",
-                "- table schema changed",
-                "- replay on change: bounded-7d",
-                "- plan: bounded replay with history will keep older active rows "
-                "and replay the last 7d",
+                "Rebuild (1)",
+                "└── tbl__orders_enriched  replay raw__orders_a, the last 7d, keeping older rows",
+                "query changed (mv__from_a)",
+                "query changed (mv__from_b)",
+                "table schema changed",
+                "replay on change is bounded-7d",
             ),
         )
     ],
@@ -476,7 +456,7 @@ def test_given_overlapping_subtrees_when_rendering_compact_plan_then_it_deduplic
 
     for expected_fragment in test_case.expected_fragments:
         assert expected_fragment in rendered
-    assert rendered.count("tbl__orders_enriched\n- transform query changed") == 1
+    assert rendered.count("── tbl__orders_enriched") == 1
 
 
 @pytest.mark.parametrize(
@@ -623,9 +603,9 @@ def test_given_active_caution_audit_result_when_rendering_text_then_it_shows_rel
         CliRenderingTestCase(
             description="renders multiple live targets under one replay start",
             expected_fragments=(
-                "[replay start] raw__orders",
-                "├── [live target] tbl__orders_enriched",
-                "└── [live target] tbl__orders_rollup",
+                "Rebuild (2)",
+                "├── tbl__orders_enriched  replay raw__orders",
+                "└── tbl__orders_rollup    replay raw__orders",
             ),
         )
     ],
@@ -672,14 +652,9 @@ def test_given_plan_with_multiple_live_targets_when_rendering_text_then_it_rende
         CliRenderingTestCase(
             description="renders changed transform query against live target table",
             expected_fragments=(
-                "[replay start] raw__orders",
-                "└── [live target] tbl__orders_enriched",
-                "Changes detected",
-                "tbl__orders_enriched",
-                "- transform query changed",
-                "Diffs",
-                "- tbl__orders_enriched",
-                "Run `sqt plan --verbose` to show full diffs",
+                "└── tbl__orders_enriched  replay raw__orders",
+                "    └── reason  query changed (mv__orders_enriched)",
+                "(-v shows the SQL diff)",
             ),
         )
     ],
@@ -742,12 +717,9 @@ def test_given_mv_root_change_when_rendering_plan_then_it_maps_to_live_target_ta
         CliRenderingTestCase(
             description="renders schema change details grouped under changed target",
             expected_fragments=(
-                "Changes detected",
-                "tbl__orders_enriched",
-                "- table schema changed",
-                "- replay on change: bounded-7d",
-                "- plan: bounded replay with history will keep older active rows "
-                "and replay the last 7d",
+                "└── tbl__orders_enriched  replay raw__orders, the last 7d, keeping older rows",
+                "reason  query changed (mv__orders_enriched); table schema changed; "
+                "replay on change is bounded-7d",
             ),
         )
     ],
@@ -869,10 +841,8 @@ def test_given_schema_change_plan_when_rendering_text_then_it_explains_policy_pe
         CliRenderingTestCase(
             description="renders full refresh request as an operator action",
             expected_fragments=(
-                "Changes detected",
-                "tbl__orders_enriched",
-                "- full refresh requested",
-                "- plan: full refresh requested; replay all history for this subtree",
+                "└── tbl__orders_enriched  replay raw__orders, all retained history",
+                "    └── reason  full refresh requested",
             ),
         )
     ],
@@ -953,12 +923,11 @@ def test_given_forced_full_refresh_when_rendering_plan_then_it_explains_operator
                 "renders new targets separately from schema-changed targets in compact mode"
             ),
             expected_fragments=(
-                "New targets",
-                "- tbl__orders_rollup",
-                "Changes detected",
-                "tbl__orders_enriched",
-                "- table schema changed",
-                "- replay on change: bounded-7d",
+                "Create (1)  as a new deployment in analytics",
+                "└── tbl__orders_rollup  new, filled from raw__orders",
+                "Rebuild (1)\n└── tbl__orders_enriched  replay raw__orders, the last 7d",
+                "    └── reason  table schema changed; replay on change is bounded-7d",
+                "✓ Plan complete  1 to create, 1 to rebuild",
             ),
         )
     ],
@@ -1021,12 +990,10 @@ def test_given_mixed_subtree_when_rendering_compact_plan_then_it_separates_new_t
         CliRenderingTestCase(
             description="renders verbose plan details when requested",
             expected_fragments=(
-                "Changed objects",
-                "SQL diffs",
-                "Transform: mv__orders_enriched",
-                "--- current",
-                "Staged rollout objects",
-                "Workflow",
+                "├── creates  mv__orders_enriched under deployment names",
+                "├── then     sqt deployment audit, then sqt deployment promote to publish",
+                "└── diff     mv__orders_enriched",
+                "-SELECT order_id FROM analytics.raw__orders",
             ),
         )
     ],
@@ -1099,9 +1066,9 @@ def test_given_verbose_plan_when_rendering_text_then_it_shows_expanded_details(
         CliRenderingTestCase(
             description="renders ansi color when forced",
             expected_fragments=(
-                "\u001b[1m\u001b[34mPlan Ready\u001b[0m",
-                "\u001b[2m--- current\u001b[0m",
-                "\u001b[2m+++ desired\u001b[0m",
+                "\u001b[1mSupporting objects (1)  sources and objects no rebuild covers\u001b[0m",
+                "\u001b[32m+ added\u001b[0m",
+                "\u001b[32m✓\u001b[0m \u001b[1mPlan complete\u001b[0m",
             ),
         )
     ],
@@ -1151,15 +1118,11 @@ def test_given_forced_color_when_rendering_plan_then_it_includes_ansi_styles(
         CliRenderingTestCase(
             description="renders human-readable virtual build summary",
             expected_fragments=(
-                "Virtual Build Ready",
-                "Database: analytics",
-                "Deployment: 20260410T000000Z_ab12cd",
-                "Roots",
-                "- tbl__orders_enriched",
-                "strategy: create_from_scratch",
-                "warehouse-written rows: 12",
+                "✓ tbl__orders_enriched   12 rows, staged",
+                "✓ Build complete  deployment 20260410T000000Z_ab12cd staged in analytics, 12 rows",
                 '"warehouse_written_rows": 12',
-                "sqt deployment audit 20260410T000000Z_ab12cd",
+                "  sqt deployment audit 20260410T000000Z_ab12cd      check it",
+                "  sqt deployment promote 20260410T000000Z_ab12cd    publish it to consumers",
             ),
         )
     ],
@@ -1219,12 +1182,12 @@ def test_given_virtual_build_result_when_rendering_text_then_it_returns_operator
         CliRenderingTestCase(
             description="renders actual direct replay roots and warehouse-written rows",
             expected_fragments=(
-                "Replay roots executed: 2",
-                "orders_enriched  warehouse-written rows: 7",
-                "order_totals  warehouse-written rows: unavailable",
+                "✓ orders_enriched   rebuilt in place, 7 rows",
+                "✓ order_totals      rebuilt in place, rows not reported",
+                "✓ Build complete  3 relations rebuilt in place in analytics, 7 rows, "
+                "replayed from 2026-08-02 09:00:00.000",
                 '"warehouse_written_rows": 7',
                 '"warehouse_written_rows": null',
-                "Effective start time: 2026-08-02 09:00:00.000",
                 '"start_time": "2026-08-02 09:00:00.000"',
             ),
         )
@@ -1239,7 +1202,7 @@ def test_given_direct_replay_results_when_rendering_then_text_and_json_report_wa
         preserved_source_relation_names=(),
         created_source_relation_names=(),
         dropped_relation_names=(),
-        created_relation_names=(),
+        created_relation_names=("tbl__orders_enriched", "mv__orders_enriched", "tbl__order_totals"),
         boundary_time="2026-07-31 12:00:00.000",
         boundaries=(),
         replay_results=(
