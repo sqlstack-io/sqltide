@@ -37,17 +37,6 @@ for (const path of new Set(pages.map((page) => new URL(page, 'http://demo').path
   await copyFile(new URL('index.html', demo), new URL('index.html', directory));
 }
 
-// Keep unselected alternatives out of production. The selected hero lives in the homepage.
-const home = await readFile(new URL('index.html', output), 'utf8');
-for (const concept of review ? ['sql-plan', 'ingestion-replay'] : []) {
-  const showcase = await readFile(new URL(`src/concepts/${concept}.html`, root), 'utf8');
-  const directory = new URL(`concepts/${concept}/`, output);
-  await mkdir(directory, { recursive: true });
-  await writeFile(new URL('index.html', directory), home
-    .replace('<link rel="canonical" href="https://sqltide.io/">', '')
-    .replace(/<figure class="showcase virtual-showcase"[\s\S]*?<\/figure>/, showcase));
-}
-
 if (review) {
   for (const file of await readdir(output, { recursive: true })) {
     if (!file.endsWith('.html')) continue;
