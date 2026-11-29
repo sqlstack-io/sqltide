@@ -20,7 +20,7 @@ export default defineConfig({
       { tag: 'meta', attrs: { property: 'og:image', content: 'https://sqltide.io/assets/og-sqltide-card.png' } },
       { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
       { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
-      { tag: 'meta', attrs: { property: 'og:image:alt', content: 'SQLTide. Change live pipelines without downtime. Streaming pipelines for ClickHouse.' } },
+      { tag: 'meta', attrs: { property: 'og:image:alt', content: 'SQLTide. Change streaming pipelines without downtime. Streaming pipelines for ClickHouse.' } },
       { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
       { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://sqltide.io/assets/og-sqltide-card.png' } },
     ],
