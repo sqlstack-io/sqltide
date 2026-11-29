@@ -85,86 +85,16 @@ production origin is `https://sqltide.io`, including the static homepage canonic
 - Removed the old upgrade advice to drop metadata. Current migration and lock ownership must be
   respected instead.
 
-## Homepage hero and review alternatives
+## Homepage
 
-```sh
-npm run build:review
-npm run preview
-```
+The homepage leads with promotion and rollback in virtual mode: build a change beside the live
+version, compare, promote, and roll back. Its terminal panels are real output from
+`sqt playground` with SQLTide 0.71.0 and ClickHouse in Docker, cut down where marked `…`.
+`npm run build:review` builds the same site with every page marked noindex, for previews and the
+browser tests.
 
-The approved production homepage at `/` shows the virtual lifecycle: read a plan, build a
-separate version, inspect it beside the current version, then explicitly promote its stable
-consumer views. `/concepts/ingestion-replay/` and `/concepts/sql-plan/` are archived exploration
-alternatives available only in the opt-in review build, not production routes.
-
-This opt-in build marks **every page** noindex/nofollow, with a blocking review robots file. The
-ordinary production build cleans the output and includes neither alternative route. The production
-homepage includes the selected interactive hero, with an informative static first state even when
-JavaScript is disabled or reduced motion is requested. Homepage copy follows
-write/validate → plan → build/inspect → promote. Replay, testing and the local UI
-support that lifecycle; direct mode has only a small secondary note. The public-facing illustration
-has a concise label and visible per-view promotion limit, not a validation-report accordion.
-Reproducible setup and commands live in `src/content/docs/docs/examples/staged-workflow.mdx`;
-fixture provenance and measured results stay here and in review artifacts. Playback is user-initiated, finite, pausable and
-step-able; reduced-motion users get a static explanation with manual steps. Without JavaScript,
-the deciding state remains readable.
-
-The complete model fixture is under `examples/hero/`. Real 0.60.0/ClickHouse validation checked:
-changed filter, read-only two-model/four-relation plan, downstream rebuild, preserved adopted input,
-inclusive UTC window endpoints, omitted pre-window derived output, and subsequent live filtering
-through both materialized views. Illustrative offsets are not throughput measurements. Concurrent
-cutoff overlap is explained from the runtime contract, not presented as a measured benchmark.
-
-### Virtual lifecycle evidence
-
-This record is from the 0.60.0 launch review. Its commands predate `--latest` and the playground.
-
-The same fixture is compiled in both modes. For virtual mode, add this project configuration:
-
-```toml
-[defaults]
-pipeline_mode = "virtual"
-```
-
-The real published 0.60.0/ClickHouse 24.8 walkthrough first built and promoted deployment
-`20261101T120000Z_a` with `WHERE amount_cents >= 0`, then changed the filter to `>= 100`:
-
-```sh
-sqt plan --select order_totals --full-refresh --deployment-id 20261101T130000Z_b
-sqt build --select order_totals --full-refresh --deployment-id 20261101T130000Z_b
-sqt deployment show 20261101T130000Z_b
-sqt deployment diff 20261101T130000Z_b
-sqt deployment promote 20261101T130000Z_b
-```
-
-- Planning left the catalog and stable view definition unchanged. There is no separate `prepare`
-  CLI command: connected execution preparation happens inside `build` before confirmation.
-- Build created four suffixed relations for the two-model candidate. The stable
-  `tbl__order_report` still read A's five rows, while B's physical table had three filtered rows.
-- Two new source rows (75 and 300 cents) reached both deployments: A had seven rows, B had four.
-- Explicit promotion made the unchanged consumer query read B's four rows. A's physical graph and
-  all seven source rows remained. First-ever build was also checked: no stable consumer view was
-  created until the initial promotion.
-- The returned capability flags were `per_relation_atomic_replace: true` and
-  `graph_atomic_publish: false`. This is not whole-graph atomicity, a zero-downtime guarantee, or
-  automatic rollback. Retained graphs remain live; explicit rollback is not point-in-time recovery.
-
-Two baseline limitations were reproduced and offered as separate runtime follow-ups, not patched
-in website work: the same filter-only virtual plan without `--full-refresh` fails with
-`Population root 'mv__order_totals' has no desired table`; `deployment audit` fails against this
-fixture's mapped physical `event_*` source columns with unknown `_replay_partition`. The hero
-therefore demonstrates the verified full-refresh path and `show`/`diff` plus direct staged queries,
-not a claimed successful deployment audit or an enforced readiness gate.
-
-The 0.60.0 staged getting-started guide, since rewritten around `sqt playground`, was also
-executed from its four authored snippets against the published 0.60.0 CLI and ClickHouse 24.8. Initial publication served both orders; a changed filter
-built separately and excluded the small order. After two live inserts, the previous version had
-four rows and the new one had two. Promotion switched the unchanged consumer query to those two
-rows while retaining all four source rows and the previous version. This check caught and removed
-an invalid first-build `diff`: its implicit `active` endpoint requires existing stable bindings.
-Promotion executes directly without a confirmation prompt or an `--auto-approve` option; only
-the build was auto-approved for automation. Raw evidence is retained in the review artifacts,
-not embedded in the public homepage.
+`examples/hero/` is a two-model fixture from an earlier homepage; `scripts/check_examples.py`
+still compiles it in direct and virtual modes.
 
 ## Deployment and migration boundary
 
