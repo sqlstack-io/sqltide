@@ -1,9 +1,11 @@
 import json
 import os
 from pathlib import Path
+from typing import cast
 from unittest.mock import DEFAULT, Mock
 
 import pytest
+from _pytest.capture import CaptureResult
 
 from sqltide._native import run_cli
 from tests.unit.src.sqltide.cli.compile._test_types import (
@@ -12,6 +14,7 @@ from tests.unit.src.sqltide.cli.compile._test_types import (
     CompileCheckArtifactsTestCase,
     CompileDiagnosticOutputTestCase,
     CompileGenerationFailureTestCase,
+    CompileJsonOutputTestCase,
     DerivedSourceManifestTestCase,
     EmptyCompileTargetTestCase,
     ExactCompileTargetTestCase,
@@ -36,6 +39,7 @@ from tests.unit.src.sqltide.cli.compile.helpers import (
     write_empty_project,
     write_invalid_model,
     write_invalid_model_header,
+    write_invalid_project_file,
     write_invalid_reference_model,
     write_secret_source,
     write_typed_source_retention,
@@ -779,4 +783,62 @@ def test_given_removed_authored_inputs_when_recompiling_then_removes_all_static_
         False,
         False,
         False,
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CompileJsonOutputTestCase(
+            description="a clean compile reports counts and no diagnostics",
+            prepare=lambda *, project_dir: None,
+            expected_exit_code=0,
+            expected_ok=True,
+            expected_counts=(1, 1, 1),
+            expected_codes=(),
+        ),
+        CompileJsonOutputTestCase(
+            description="a failed compile reports its diagnostic on stdout",
+            prepare=write_invalid_model,
+            expected_exit_code=1,
+            expected_ok=False,
+            expected_counts=(None, None, None),
+            expected_codes=("SQT-COMPILE-001",),
+        ),
+        CompileJsonOutputTestCase(
+            description="an unreadable project file is reported on stdout without a code",
+            prepare=write_invalid_project_file,
+            expected_exit_code=1,
+            expected_ok=False,
+            expected_counts=(None, None, None),
+            expected_codes=(None,),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_compile_json_when_compiling_then_stdout_is_one_json_document(
+    test_case: CompileJsonOutputTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project_dir: Path = tmp_path / "project"
+    copy_basic_project(project_dir=project_dir)
+    test_case.prepare(project_dir=project_dir)
+
+    exit_code: int = run_cli(("sqt", "compile", "--json", "--project-dir", str(project_dir)))
+    captured: CaptureResult[str] = capsys.readouterr()
+    payload: dict[str, object] = json.loads(captured.out)
+
+    assert exit_code == test_case.expected_exit_code
+    assert captured.err == ""
+    assert payload["ok"] is test_case.expected_ok
+    assert (payload.get("pipelines"), payload.get("models"), payload.get("sources")) == (
+        test_case.expected_counts
+    )
+    assert (
+        tuple(
+            cast(dict[str, object], diagnostic)["code"]
+            for diagnostic in cast(list[object], payload["diagnostics"])
+        )
+        == test_case.expected_codes
     )

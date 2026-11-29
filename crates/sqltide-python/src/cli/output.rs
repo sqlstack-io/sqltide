@@ -17,6 +17,37 @@ pub(crate) fn mark_command_started() {
     }
 }
 
+static LATEST_RESOLVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Record whether the running command's deployment came from `--latest`, so its result line can
+/// say so.
+pub(crate) fn note_latest_resolved(resolved: bool) {
+    LATEST_RESOLVED.store(resolved, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the running command's deployment came from `--latest`.
+pub(crate) fn latest_resolved() -> bool {
+    LATEST_RESOLVED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static SCOPE_FLAGS: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// Record the options that chose the running command's project, target and warehouse, such as
+/// ` --target staging`, so a follow-up command it prints acts on the same database.
+pub(crate) fn note_scope_flags(flags: String) {
+    if let Ok(mut scope) = SCOPE_FLAGS.lock() {
+        *scope = flags;
+    }
+}
+
+/// The running command's scope options, each with a leading space; empty without any.
+pub(crate) fn scope_flags() -> String {
+    SCOPE_FLAGS
+        .lock()
+        .map(|scope| scope.clone())
+        .unwrap_or_default()
+}
+
 /// Seconds since the running CLI command started, or `None` outside one.
 pub(crate) fn command_elapsed() -> Option<f64> {
     COMMAND_STARTED

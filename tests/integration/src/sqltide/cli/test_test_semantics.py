@@ -200,35 +200,39 @@ def doubled(value: str) -> str:
             sql_test_content=_DUPLICATE_MULTIPLICITY_TEST,
             macro_file_contents="",
             expected_exit_code=1,
-            expected_output_fragments=("FAIL", "order_items", "Results: 0 passed, 1 failed"),
+            expected_output_fragments=("✗ ", "order_items", "✗ Tests failed  0 passed, 1 failed"),
         ),
         CliTestSemanticsIntegrationTestCase(
             description="fails equal count redistributed duplicates",
             sql_test_content=_EQUAL_COUNT_REDISTRIBUTED_TEST,
             macro_file_contents="",
             expected_exit_code=1,
-            expected_output_fragments=("FAIL", "Results: 0 passed, 1 failed"),
+            expected_output_fragments=("✗ ", "✗ Tests failed  0 passed, 1 failed"),
         ),
         CliTestSemanticsIntegrationTestCase(
             description="passes when null matches null",
             sql_test_content=_NULL_MATCHES_NULL_TEST,
             macro_file_contents="",
             expected_exit_code=0,
-            expected_output_fragments=("PASS", "Results: 1 passed, 0 failed"),
+            expected_output_fragments=("✓ ", "✓ Tests passed  1 passed"),
         ),
         CliTestSemanticsIntegrationTestCase(
             description="fails when null is compared against a value",
             sql_test_content=_NULL_VERSUS_VALUE_TEST,
             macro_file_contents="",
             expected_exit_code=1,
-            expected_output_fragments=("FAIL", "NULL", "Results: 0 passed, 1 failed"),
+            expected_output_fragments=("✗ ", "NULL", "✗ Tests failed  0 passed, 1 failed"),
         ),
         CliTestSemanticsIntegrationTestCase(
             description="fails when duplicate null multiplicity drifts",
             sql_test_content=_DUPLICATE_NULL_DRIFT_TEST,
             macro_file_contents="",
             expected_exit_code=1,
-            expected_output_fragments=("FAIL", "unexpected rows", "Results: 0 passed, 1 failed"),
+            expected_output_fragments=(
+                "✗ ",
+                "unexpected rows",
+                "✗ Tests failed  0 passed, 1 failed",
+            ),
         ),
         CliTestSemanticsIntegrationTestCase(
             description="passes a zero row assertion",
@@ -236,9 +240,9 @@ def doubled(value: str) -> str:
             macro_file_contents="",
             expected_exit_code=0,
             expected_output_fragments=(
-                "PASS",
+                "✓ ",
                 "assert line_totals_are_positive",
-                "Results: 1 passed, 0 failed",
+                "✓ Tests passed  1 passed",
             ),
         ),
         CliTestSemanticsIntegrationTestCase(
@@ -247,10 +251,10 @@ def doubled(value: str) -> str:
             macro_file_contents="",
             expected_exit_code=1,
             expected_output_fragments=(
-                "FAIL",
+                "✗ ",
                 "assert line_totals_are_positive",
                 "unexpected rows",
-                "Results: 0 passed, 1 failed",
+                "✗ Tests failed  0 passed, 1 failed",
             ),
         ),
         CliTestSemanticsIntegrationTestCase(
@@ -259,9 +263,9 @@ def doubled(value: str) -> str:
             macro_file_contents="",
             expected_exit_code=0,
             expected_output_fragments=(
-                "PASS",
+                "✓ ",
                 "revenue_report",
-                "Results: 1 passed, 0 failed",
+                "✓ Tests passed  1 passed",
             ),
         ),
         CliTestSemanticsIntegrationTestCase(
@@ -270,9 +274,9 @@ def doubled(value: str) -> str:
             macro_file_contents="",
             expected_exit_code=0,
             expected_output_fragments=(
-                "PASS",
+                "✓ ",
                 "order_summary",
-                "Results: 1 passed, 0 failed",
+                "✓ Tests passed  1 passed",
             ),
         ),
         CliTestSemanticsIntegrationTestCase(
@@ -281,9 +285,9 @@ def doubled(value: str) -> str:
             macro_file_contents=_DOUBLED_MACRO,
             expected_exit_code=0,
             expected_output_fragments=(
-                "PASS",
-                "macro doubles the value",
-                "Results: 1 passed, 0 failed",
+                "✓ ",
+                "doubles the value",
+                "✓ Tests passed  1 passed",
             ),
         ),
         CliTestSemanticsIntegrationTestCase(
@@ -292,9 +296,9 @@ def doubled(value: str) -> str:
             macro_file_contents=_DOUBLED_MACRO,
             expected_exit_code=1,
             expected_output_fragments=(
-                "FAIL",
-                "macro doubles the value",
-                "Results: 0 passed, 1 failed",
+                "✗ ",
+                "doubles the value",
+                "✗ Tests failed  0 passed, 1 failed",
             ),
         ),
     ],
@@ -409,7 +413,7 @@ def test_given_executed_sql_test_when_running_test_command_then_runtime_bytes_ma
                 "order facts emit additive values",
                 "terminal kpis deduplicate facts before deriving rates",
                 "commerce expressions preserve integer money and safe rates",
-                "Results: 4 passed, 0 failed",
+                "✓ Tests passed  4 passed",
             ),
         )
     ],

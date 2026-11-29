@@ -17,17 +17,15 @@ from tests.unit.src.sqltide.cli.test._helpers.helpers import build_render_sql_te
             description="renders side by side diff for keyed row changes",
             verbose=False,
             expected_fragments=(
-                (
-                    "FAIL  order_items  tests/order_events/test_line_total.sql  "
-                    "[line total computes correctly]"
-                ),
+                "✗ order_items   line total computes correctly\n"
+                "  --> tests/order_events/test_line_total.sql",
                 "diff (1 row differs):",
                 "columns: order_id, line_total",
                 "row  state     order_id  line_total",
                 "1    expected  ord_001   25.0",
                 "1    actual    ord_001   20.0",
-                "Results: 0 passed, 1 failed",
-                "sqt test tests/order_events/test_line_total.sql",
+                "✗ Tests failed  0 passed, 1 failed",
+                "Rerun the failure:\n  sqt test tests/order_events/test_line_total.sql",
             ),
         ),
         RenderSqlTestResultsTestCase(
@@ -73,9 +71,12 @@ from tests.unit.src.sqltide.cli.test._helpers.helpers import build_render_sql_te
             description="renders a warehouse execution error without target diffs",
             verbose=False,
             expected_fragments=(
-                "ERROR  execution  tests/order_events/test_broken.sql",
+                (
+                    "✗ execution   tests/order_events/test_broken.sql\n"
+                    "  error: warehouse rejected test SQL"
+                ),
                 "error: warehouse rejected test SQL",
-                "Results: 0 passed, 0 failed, 1 error",
+                "✗ Tests failed  0 passed, 1 error",
             ),
         ),
     ],

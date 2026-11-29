@@ -61,6 +61,13 @@ def write_adopted_source(*, project_dir: Path) -> None:
     )
 
 
+def write_invalid_project_file(*, project_dir: Path) -> None:
+    project_file: Path = project_dir / "sqltide_project.toml"
+    project_file.write_text(
+        project_file.read_text(encoding="utf-8") + "\nnot = = valid [\n", encoding="utf-8"
+    )
+
+
 def write_invalid_model(*, project_dir: Path) -> None:
     (project_dir / "pipelines" / "pl__orders" / "orders_enriched.sql").write_text(
         """MODEL (

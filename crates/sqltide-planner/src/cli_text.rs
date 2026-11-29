@@ -118,6 +118,14 @@ fn titled(style: CliStyle, heading: &str, note: &str, hint: &str, items: &[Item]
         style.subsection(&plain_title),
         &heading_line[plain_title.len()..]
     )];
+    lines.extend(tree(style, items));
+    lines.push(String::new());
+    lines
+}
+
+/// `items` as tree branches without a heading, for a tree under a result or summary line.
+pub fn tree(style: CliStyle, items: &[Item]) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
     let name_width: usize = items
         .iter()
         .map(|item| width(&item.name))
@@ -135,7 +143,6 @@ fn titled(style: CliStyle, heading: &str, note: &str, hint: &str, items: &[Item]
         });
         lines.extend(detail_lines(style, &item.details, below));
     }
-    lines.push(String::new());
     lines
 }
 

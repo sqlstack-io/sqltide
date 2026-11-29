@@ -6684,8 +6684,7 @@
   "project": "generated_chain",
   "stderr": [],
   "stdout": [
-    "Wrote compile artifacts to <project>/target",
-    "Pipelines: 1",
-    "Models: 40"
+    "\u2713 Compile complete  1 pipeline, 40 models, 1 source, <elapsed>",
+    "Wrote target/"
   ]
 }

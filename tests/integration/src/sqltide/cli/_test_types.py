@@ -67,6 +67,7 @@ class CliTestCommandIntegrationTestCase:
     expected_output_fragments: tuple[str, ...]
     expected_node_result_count: int
     expected_invocation_outcome: str
+    json_output: bool = False
 
 
 @dataclass(frozen=True)

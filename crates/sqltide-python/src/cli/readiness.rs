@@ -9,8 +9,9 @@ use pyo3::types::{PyDict, PyInt, PySet, PyTuple};
 use sqltide_executor::workflow::format_general;
 use sqltide_json::JsonValue;
 use sqltide_planner::cli_style::CliStyle as Style;
+use sqltide_planner::cli_text;
 
-use crate::cli::commands::{atomicity_payload, published_view_lines, reported};
+use crate::cli::commands::{atomicity_payload, reported, switched_detail, switched_view_lines};
 use crate::cli::output::{fields, joined, json_text, json_value, object, shown, shown_field};
 use crate::cli::python::{print, print_to};
 use crate::cli::render::title;
@@ -960,50 +961,46 @@ fn run_deployment_audit(
 // ---------------------------------------------------------------------------------------------
 // Promotion
 
-fn promotion_text(style: Style, result: &Any<'_>, database: &Any<'_>) -> PyResult<String> {
-    let atomic = |name: &str| -> PyResult<&'static str> {
-        Ok(if result.getattr(name)?.is_truthy()? {
-            "atomic"
-        } else {
-            "not atomic"
-        })
-    };
-    let mut lines: Vec<String> = vec![
-        style.title("Promotion Complete"),
-        style.label_value("Database", &shown(database)?),
-        style.label_value("Deployment", &shown_field(result, "deployment_id")?),
-        String::new(),
-        style.section("Published views"),
-    ];
-    lines.extend(published_view_lines(result)?);
-    lines.extend([
-        String::new(),
-        style.section("Atomicity"),
-        format!(
-            "- Each logical binding replacement: {}",
-            atomic("per_relation_atomic_replace")?
-        ),
-        format!(
-            "- Entire deployment promotion: {}",
-            atomic("graph_atomic_publish")?
-        ),
-        "- Bindings are replaced one relation at a time".to_owned(),
-        String::new(),
-        style.section("Next"),
-        "- audit the live logical views in ClickHouse if you want a post-promotion check"
-            .to_owned(),
-    ]);
+/// The promotion result; `replaced` says whether views were live before, so a rollback can
+/// return to them.
+fn promotion_text(
+    style: Style,
+    result: &Any<'_>,
+    database: &Any<'_>,
+    replaced: bool,
+) -> PyResult<String> {
+    let deployment: String = shown_field(result, "deployment_id")?;
+    let mut target: String = format!("{deployment} in {}", shown(database)?);
+    if crate::cli::output::latest_resolved() {
+        target.push_str(" (newest staged)");
+    }
+    let mut detail: Vec<String> = vec![target];
+    detail.extend(switched_detail(result)?);
+    let mut lines: Vec<String> = vec![cli_text::summary(
+        style,
+        true,
+        "Promoted",
+        &detail.join(", "),
+    )];
+    lines.extend(switched_view_lines(style, result)?);
+    if replaced {
+        lines.push(format!(
+            "Undo with sqt deployment rollback --previous{}",
+            crate::cli::output::scope_flags()
+        ));
+    }
     Ok(lines.join("\n"))
 }
 
 /// Render a deployment promotion result for CLI output.
 #[pyfunction]
-#[pyo3(signature = (*, result, database, json_output))]
+#[pyo3(signature = (*, result, database, json_output, replaced = true))]
 fn render_promotion_result(
     py: Python<'_>,
     result: &Any<'_>,
     database: &Any<'_>,
     json_output: bool,
+    replaced: bool,
 ) -> PyResult<String> {
     if json_output {
         let views: Vec<JsonValue> = items(&result.getattr("published_views")?)?
@@ -1022,7 +1019,7 @@ fn render_promotion_result(
             Some(2),
         );
     }
-    promotion_text(terminal_style(py)?, result, database)
+    promotion_text(terminal_style(py)?, result, database, replaced)
 }
 
 /// Promote a staged deployment and print the result payload.
@@ -1037,6 +1034,7 @@ fn run_deployment_promotion(
     client: Any<'_>,
 ) -> PyResult<i64> {
     let metadata_database: Any<'_> = or(metadata_database, &database)?;
+    let mut replaced: bool = false;
     let outcome = (|| -> PyResult<Result<Any<'_>, i64>> {
         if deployment_id.is_none() {
             let candidates: Vec<Any<'_>> = items(&call(
@@ -1061,6 +1059,11 @@ fn run_deployment_promotion(
                 return Ok(Err(1));
             }
         }
+        replaced = !json_output.is_truthy()?
+            && !client
+                .call_method1("inspect_managed_table_state", (&database,))?
+                .getattr("active_bindings")?
+                .is_empty()?;
         let request: Any<'_> = build(
             py,
             "sqltide.executor.promotion.models",
@@ -1085,7 +1088,7 @@ fn run_deployment_promotion(
         Err(error) => return reported(py, Err(error), "deployment promote", &database),
     };
     let rendered: String =
-        render_promotion_result(py, &result, &database, json_output.is_truthy()?)?;
+        render_promotion_result(py, &result, &database, json_output.is_truthy()?, replaced)?;
     print(py, &rendered)?;
     Ok(0)
 }

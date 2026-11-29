@@ -14,6 +14,7 @@ use crate::build_command::{int, invocation_record, print};
 use crate::compile_command::{make_directories, remove_tree};
 use crate::direct_build::{Value, boolean, build, call, class, items, method, none, text, tuple};
 use crate::handling::while_handling;
+use sqltide_planner::cli_text::{self, ResultRow};
 
 const NATIVE: &str = "sqltide._native";
 const CLI_STYLE: &str = "sqltide._native";
@@ -305,16 +306,6 @@ pub(crate) fn styled(py: Python<'_>, name: &str, value: &str) -> PyResult<String
         .extract()
 }
 
-fn outcome_styled(py: Python<'_>, value: &str, passed: Value<'_>) -> PyResult<String> {
-    let style: Value<'_> = py.import(CLI_STYLE)?.getattr("cli_style")?.call0()?;
-    method(
-        &style,
-        "outcome",
-        &[("text", text(py, value)), ("passed", passed)],
-    )?
-    .extract()
-}
-
 fn strip_ansi(value: &str) -> String {
     ANSI_CODES.iter().fold(value.to_owned(), |stripped, code| {
         stripped.replace(code, "")
@@ -365,49 +356,61 @@ fn render(
     project_dir: &Value<'_>,
     verbose: bool,
 ) -> PyResult<String> {
+    let style = crate::cli::style::terminal_style(py)?;
     let results: Vec<Value<'_>> = items(results)?;
-    let mut passed: Vec<bool> = Vec::with_capacity(results.len());
-    for result in &results {
-        passed.push(result.getattr("passed")?.is_truthy()?);
-    }
-    let passed_count: usize = passed.iter().filter(|value| **value).count();
+    let mut rows: Vec<ResultRow> = Vec::with_capacity(results.len());
+    let mut passed_count: usize = 0;
     let mut error_count: usize = 0;
     for result in &results {
-        if !is_none_attribute(result, "error_message")? {
-            error_count += 1;
+        let passed: bool = result.getattr("passed")?.is_truthy()?;
+        passed_count += usize::from(passed);
+        error_count += usize::from(!is_none_attribute(result, "error_message")?);
+        let name: Value<'_> = result.getattr("name")?;
+        let mut target: String = target_label(py, result)?;
+        // A macro test's target is `macro <its name>`; the name already follows on the line.
+        if target.starts_with("macro ") && !name.is_none() {
+            target = "macro".to_owned();
         }
+        rows.push(ResultRow {
+            passed,
+            name: target,
+            // An unnamed test is known by its file, so the file takes the name's place.
+            outcome: if name.is_none() {
+                result_label(
+                    &result.getattr("file_path")?,
+                    &name,
+                    &result.getattr("test_index")?,
+                    project_dir,
+                )?
+            } else {
+                formatted(&name)?
+            },
+            elapsed: None,
+        });
     }
-    let failed_count: i64 = results.len() as i64 - passed_count as i64 - error_count as i64;
+    let failed_count: usize = results.len() - passed_count - error_count;
+    let row_lines: Vec<String> = cli_text::result_lines(style, &rows);
     let mut lines: Vec<String> = Vec::new();
     let mut failed_paths: Vec<Value<'_>> = Vec::new();
-    for (index, result) in results.iter().enumerate() {
-        if passed[index] && index > 0 && !passed[index - 1] {
-            lines.push(String::new());
-        }
-        if !passed[index] && !lines.is_empty() {
-            lines.push(String::new());
-        }
+    for ((result, row), row_line) in results.iter().zip(&rows).zip(row_lines) {
         let file_path: Value<'_> = result.getattr("file_path")?;
-        let label: String = result_label(
-            &file_path,
-            &result.getattr("name")?,
-            &result.getattr("test_index")?,
-            project_dir,
-        )?;
-        let has_error: bool = !is_none_attribute(result, "error_message")?;
-        let status_text: &str = if has_error {
-            "ERROR"
-        } else if passed[index] {
-            "PASS"
-        } else {
-            "FAIL"
-        };
-        let status: String = outcome_styled(py, status_text, result.getattr("passed")?)?;
-        lines.push(format!("{status}  {}  {label}", target_label(py, result)?));
+        lines.push(row_line);
+        if (!row.passed || verbose) && !result.getattr("name")?.is_none() {
+            lines.push(format!(
+                "  {} {}",
+                style.muted("-->"),
+                result_label(
+                    &file_path,
+                    &none(py),
+                    &result.getattr("test_index")?,
+                    project_dir
+                )?
+            ));
+        }
         for warning in items(&result.getattr("warnings")?)? {
             lines.push(format!("  warning: {}", formatted(&warning)?));
         }
-        if passed[index] {
+        if row.passed {
             continue;
         }
         let mut known: bool = false;
@@ -421,27 +424,122 @@ fn render(
             failed_paths.push(file_path);
         }
         lines.extend(failed_result(py, result, verbose)?);
-        if index + 1 < results.len() {
-            lines.push(String::new());
-        }
+        lines.push(String::new());
     }
-    let mut summary: String = format!("Results: {passed_count} passed, {failed_count} failed");
+    if lines.last().is_some_and(|line| !line.is_empty()) {
+        lines.push(String::new());
+    }
+    let mut detail: Vec<String> = vec![format!("{passed_count} passed")];
+    if failed_count > 0 {
+        detail.push(format!("{failed_count} failed"));
+    }
     if error_count > 0 {
-        let error_label: &str = if error_count == 1 { "error" } else { "errors" };
-        summary.push_str(&format!(", {error_count} {error_label}"));
+        detail.push(cli_text::counted(error_count, "error"));
     }
-    lines.push(outcome_styled(
-        py,
-        &summary,
-        boolean(py, !(failed_count > 0 || error_count > 0))?,
-    )?);
-    if !failed_paths.is_empty() {
-        lines.push("Failed:".to_owned());
-        for path in &failed_paths {
-            lines.push(format!("  sqt test {}", result_path(path, project_dir)?));
-        }
+    if let Some(elapsed) = crate::cli::output::command_elapsed() {
+        detail.push(cli_text::seconds(elapsed));
     }
+    let all_passed: bool = failed_count == 0 && error_count == 0;
+    lines.push(cli_text::summary(
+        style,
+        all_passed,
+        if all_passed {
+            "Tests passed"
+        } else {
+            "Tests failed"
+        },
+        &detail.join(", "),
+    ));
+    let mut reruns: Vec<(String, String)> = Vec::new();
+    for path in &failed_paths {
+        reruns.push((
+            format!("sqt test {}", result_path(path, project_dir)?),
+            String::new(),
+        ));
+    }
+    let heading: &str = if reruns.len() == 1 {
+        "Rerun the failure"
+    } else {
+        "Rerun the failures"
+    };
+    lines.extend(cli_text::next_block(heading, &reruns));
     Ok(lines.join("\n"))
+}
+
+/// The results as JSON: counts, then each test's file, targets, status and differing rows.
+fn render_json<'py>(
+    py: Python<'py>,
+    results: &Value<'py>,
+    project_dir: &Value<'py>,
+) -> PyResult<String> {
+    let cell = |value: Value<'py>| -> PyResult<Value<'py>> {
+        if value.is_none() {
+            return Ok(value);
+        }
+        Ok(value.str()?.into_any())
+    };
+    let rows = |target: &Value<'py>, name: &str| -> PyResult<Value<'py>> {
+        let mut rows: Vec<Value<'py>> = Vec::new();
+        for row in items(&target.getattr(name)?)? {
+            let cells: Vec<Value<'py>> = items(&row)?
+                .into_iter()
+                .map(cell)
+                .collect::<PyResult<_>>()?;
+            rows.push(PyList::new(py, cells)?.into_any());
+        }
+        Ok(PyList::new(py, rows)?.into_any())
+    };
+    let (mut passed, mut failed, mut errors): (usize, usize, usize) = (0, 0, 0);
+    let mut tests: Vec<Value<'py>> = Vec::new();
+    for result in items(results)? {
+        let has_error: bool = !is_none_attribute(&result, "error_message")?;
+        let status: &str = if has_error {
+            errors += 1;
+            "error"
+        } else if result.getattr("passed")?.is_truthy()? {
+            passed += 1;
+            "passed"
+        } else {
+            failed += 1;
+            "failed"
+        };
+        let mut targets: Vec<Value<'py>> = Vec::new();
+        for target in items(&result.getattr("target_results")?)? {
+            let payload: Bound<'py, PyDict> = PyDict::new(py);
+            payload.set_item("name", target.getattr("target_model_name")?)?;
+            payload.set_item("passed", target.getattr("passed")?)?;
+            payload.set_item(
+                "column_names",
+                PyList::new(py, items(&target.getattr("column_names")?)?)?,
+            )?;
+            payload.set_item("missing_rows", rows(&target, "missing_rows")?)?;
+            payload.set_item("unexpected_rows", rows(&target, "unexpected_rows")?)?;
+            targets.push(payload.into_any());
+        }
+        let warnings: Vec<String> = items(&result.getattr("warnings")?)?
+            .iter()
+            .map(formatted)
+            .collect::<PyResult<_>>()?;
+        let test: Bound<'py, PyDict> = PyDict::new(py);
+        test.set_item(
+            "path",
+            result_path(&result.getattr("file_path")?, project_dir)?,
+        )?;
+        test.set_item("test_index", result.getattr("test_index")?)?;
+        test.set_item("name", result.getattr("name")?)?;
+        test.set_item("status", status)?;
+        test.set_item("error_message", result.getattr("error_message")?)?;
+        test.set_item("warnings", warnings)?;
+        test.set_item("targets", PyList::new(py, targets)?)?;
+        tests.push(test.into_any());
+    }
+    let payload: Bound<'py, PyDict> = PyDict::new(py);
+    payload.set_item("ok", failed == 0 && errors == 0)?;
+    payload.set_item("passed", passed)?;
+    payload.set_item("failed", failed)?;
+    payload.set_item("errors", errors)?;
+    payload.set_item("tests", PyList::new(py, tests)?)?;
+    crate::artifacts::json_dumps(payload.as_any(), Some(2), false)
 }
 
 fn failed_result(py: Python<'_>, result: &Value<'_>, verbose: bool) -> PyResult<Vec<String>> {
@@ -737,7 +835,7 @@ fn table_row(py: Python<'_>, row: &[String], widths: &[usize], header: bool) -> 
             padded
         });
     }
-    Ok(cells.join("  "))
+    Ok(cells.join("  ").trim_end().to_owned())
 }
 
 /// The project-relative POSIX path of a test file, or the path itself outside the project.
@@ -975,6 +1073,7 @@ struct TestCommand<'a, 'py> {
     selectors: &'a Value<'py>,
     paths: &'a Value<'py>,
     verbose: &'a Value<'py>,
+    json_output: bool,
     client: &'a Value<'py>,
     loaded_project: &'a Value<'py>,
     adapter_profile: &'a Value<'py>,
@@ -1046,7 +1145,12 @@ impl<'py> TestCommand<'_, 'py> {
         )?;
         *selected_node_count = selected.len()? as i64;
         if !selected.is_truthy()? {
-            print(py, &text(py, "No SQL tests found."), false)?;
+            let message: String = if self.json_output {
+                render_json(py, &tuple(py, Vec::new())?, project_dir)?
+            } else {
+                "No tests under tests/.".to_owned()
+            };
+            print(py, &text(py, &message), false)?;
             let invocation: Value<'py> = self.invocation(
                 "succeeded",
                 0,
@@ -1101,7 +1205,11 @@ impl<'py> TestCommand<'_, 'py> {
             project_dir.div(DEFAULT_TARGET_DIRECTORY_NAME)?
         };
         write_test_runtime_target(py, &runtime_target, &test_cases, &results)?;
-        let rendered: String = render_sql_test_results(py, &results, project_dir, self.verbose)?;
+        let rendered: String = if self.json_output {
+            render_json(py, &results, project_dir)?
+        } else {
+            render_sql_test_results(py, &results, project_dir, self.verbose)?
+        };
         print(py, &text(py, &rendered), false)?;
         Ok(Some((test_cases, results)))
     }
@@ -1181,7 +1289,7 @@ fn test_node_result<'py>(
 #[pyfunction]
 #[pyo3(signature = (
     *, pipelines_root, project_dir, selectors, paths, verbose, client, loaded_project,
-    adapter_profile, target_dir=None, database=None
+    adapter_profile, target_dir=None, database=None, json_output=false
 ))]
 #[allow(clippy::too_many_arguments)]
 fn run_test<'py>(
@@ -1196,6 +1304,7 @@ fn run_test<'py>(
     adapter_profile: &Value<'py>,
     target_dir: Option<Value<'py>>,
     database: Option<Value<'py>>,
+    json_output: bool,
 ) -> PyResult<i64> {
     let started: Value<'py> = call(py, START_INVOCATION, "start_invocation", &[])?;
     let project_dir: Value<'py> = if project_dir.is_truthy()? {
@@ -1211,6 +1320,7 @@ fn run_test<'py>(
         selectors,
         paths,
         verbose,
+        json_output,
         client,
         loaded_project,
         adapter_profile,

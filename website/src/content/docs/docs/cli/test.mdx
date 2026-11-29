@@ -24,8 +24,10 @@ Selectors support:
 - leading `+` for upstream graph expansion
 - trailing `+` for downstream graph expansion
 
-`--verbose` shows every diff row instead of a bounded failure preview. `--target-dir` replaces the
-project-level artifact root.
+`--verbose` (`-v`) also shows each passing test's file and every diff row instead of a bounded
+failure preview. `--json` prints `ok`, the counts and each test's status, targets and differing
+rows; when the project does not compile it prints `ok: false` and the `diagnostics` instead.
+`--target-dir` replaces the project-level artifact root.
 
 SQLTide compiles the full project, executes selected cases independently, and writes the exact
 runtime SQL under `target/run/tests/`. Warehouse errors are rendered in command output but are not

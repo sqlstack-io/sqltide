@@ -11,6 +11,8 @@ from pathlib import Path
 from scripts.compiler_goldens.constants import (
     COMPILE_ENVIRONMENT,
     DEFINITIONS_SCRIPT,
+    ELAPSED_MASK,
+    ELAPSED_PATTERN,
     EXCLUDED_TARGET_DIRECTORIES,
     JSON_ARTIFACT_SUFFIX,
     PROJECT_PATH_MASK,
@@ -57,9 +59,10 @@ def _masked_lines(*, text: str, work_dir: Path) -> tuple[str, ...]:
 
 
 def _mask(*, text: str, work_dir: Path) -> str:
-    return text.replace(str(work_dir.resolve()), PROJECT_PATH_MASK).replace(
+    masked: str = text.replace(str(work_dir.resolve()), PROJECT_PATH_MASK).replace(
         str(work_dir), PROJECT_PATH_MASK
     )
+    return ELAPSED_PATTERN.sub(ELAPSED_MASK, masked)
 
 
 def _target_artifacts(*, target_dir: Path, work_dir: Path) -> dict[str, object]:

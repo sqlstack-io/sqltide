@@ -123,7 +123,7 @@ def test_given_deployment_when_showing_deployment_then_command_is_read_only(
             deployments=(_OLD, _NEW),
             published_deployment_ids=(_OLD[0],),
             expected_exit_code=0,
-            expected_error_fragments=("Promoting deployment 20260806T000200Z_new",),
+            expected_error_fragments=(),
             expected_promoted_deployment_ids=(_NEW[0],),
         ),
     ],

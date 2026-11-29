@@ -1615,7 +1615,7 @@ def test_given_reconcile_flags_when_running_reconcile_then_it_passes_kwargs_to_c
                 "target_out",
             ),
             expected_exit_code=0,
-            expected_output_fragments=("Wrote compile artifacts to", "Pipelines: 1", "Models: 1"),
+            expected_output_fragments=("✓ Compile complete  1 pipeline, 1 model, 1 source",),
             expected_written_files=(
                 "target_out/manifest.json",
                 "target_out/sqltide_dag.json",
@@ -1637,7 +1637,7 @@ def test_given_reconcile_flags_when_running_reconcile_then_it_passes_kwargs_to_c
                 ".",
             ),
             expected_exit_code=0,
-            expected_output_fragments=("Wrote compile artifacts to",),
+            expected_output_fragments=("✓ Compile complete  1 pipeline, 1 model, 1 source",),
             expected_written_files=(
                 "target/manifest.json",
                 "target/sqltide_dag.json",

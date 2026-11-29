@@ -5,6 +5,7 @@
 use pyo3::prelude::*;
 use sqltide_json::JsonValue;
 use sqltide_planner::cli_style::CliStyle as Style;
+use sqltide_planner::cli_text::{self, Item};
 
 use crate::cli::output::{
     confirmed, fields, joined, json_text, json_value, object, shown, shown_field,
@@ -671,37 +672,60 @@ pub(crate) fn atomicity_payload(result: &Any<'_>) -> PyResult<JsonValue> {
     )
 }
 
-pub(crate) fn published_view_lines(result: &Any<'_>) -> PyResult<Vec<String>> {
-    items(&result.getattr("published_views")?)?
+/// The switched views as a tree, `view  → table`, then a note when they switched one at a time.
+pub(crate) fn switched_view_lines(style: Style, result: &Any<'_>) -> PyResult<Vec<String>> {
+    let views: Vec<Any<'_>> = items(&result.getattr("published_views")?)?;
+    let tree: Vec<Item> = views
         .iter()
         .map(|view| {
-            Ok(format!(
-                "- {} -> {}",
+            Ok(Item::new(
                 shown_field(view, "view_name")?,
-                shown_field(view, "target_table_name")?
+                format!("\u{2192} {}", shown_field(view, "target_table_name")?),
             ))
         })
-        .collect()
+        .collect::<PyResult<_>>()?;
+    let mut lines: Vec<String> = cli_text::tree(style, &tree);
+    if views.len() > 1 && !result.getattr("graph_atomic_publish")?.is_truthy()? {
+        lines.push(style.muted(
+            "Each view switched on its own, so for a moment different views can read \
+             different deployments.",
+        ));
+    }
+    Ok(lines)
 }
 
-/// Render the binding-level rollback confirmation summary.
+/// `N view(s) switched` and the time since the command started.
+pub(crate) fn switched_detail(result: &Any<'_>) -> PyResult<Vec<String>> {
+    let mut detail: Vec<String> = vec![format!(
+        "{} switched",
+        cli_text::counted(result.getattr("published_views")?.len()?, "view")
+    )];
+    if let Some(elapsed) = crate::cli::output::command_elapsed() {
+        detail.push(cli_text::seconds(elapsed));
+    }
+    Ok(detail)
+}
+
+/// The views a rollback switches back, each from the current deployment to the target.
 fn render_rollback_plan(style: Style, plan: &Any<'_>, database: &Any<'_>) -> PyResult<String> {
-    let mut lines: Vec<String> = vec![
-        style.title("Rollback Preview"),
-        style.label_value("Database", &shown(database)?),
-        style.label_value(
-            "Current deployment",
-            &shown_field(plan, "current_deployment_id")?,
-        ),
-        style.label_value(
-            "Target deployment",
-            &shown_field(plan, "target_deployment_id")?,
-        ),
-        String::new(),
-        style.section("Stable bindings"),
-    ];
-    for view_name in items(&plan.getattr("logical_view_names")?)? {
-        lines.push(format!("- {}", shown(&view_name)?));
+    let change: String = format!(
+        "{} \u{2192} {}",
+        shown_field(plan, "current_deployment_id")?,
+        shown_field(plan, "target_deployment_id")?
+    );
+    let views: Vec<Item> = items(&plan.getattr("logical_view_names")?)?
+        .iter()
+        .map(|name| Ok(Item::new(shown(name)?, change.clone())))
+        .collect::<PyResult<_>>()?;
+    let mut lines: Vec<String> = cli_text::section(
+        style,
+        "Roll back",
+        &format!("in {}", shown(database)?),
+        "",
+        &views,
+    );
+    if lines.last().is_some_and(String::is_empty) {
+        lines.pop();
     }
     Ok(lines.join("\n"))
 }
@@ -732,27 +756,27 @@ fn render_rollback_result(
             Some(2),
         );
     }
-    let mut lines: Vec<String> = vec![
-        style.title("Rollback Complete"),
-        style.label_value("Database", &shown(database)?),
-        style.label_value(
-            "Previous deployment",
-            &or_shown(&result.getattr("previous_deployment_id")?, "unknown")?,
-        ),
-        style.label_value("Active deployment", &shown_field(result, "deployment_id")?),
-        String::new(),
-        style.section("Published views"),
-    ];
-    lines.extend(published_view_lines(result)?);
-    lines.extend([
-        String::new(),
-        style.section("Atomicity"),
-        "- Bindings were replaced one relation at a time".to_owned(),
-        format!(
-            "- Entire rollback graph atomic: {}",
-            shown_field(result, "graph_atomic_publish")?
-        ),
-    ]);
+    let mut detail: Vec<String> = vec![format!(
+        "to {} in {}",
+        shown_field(result, "deployment_id")?,
+        shown(database)?
+    )];
+    detail.extend(switched_detail(result)?);
+    let mut lines: Vec<String> = vec![cli_text::summary(
+        style,
+        true,
+        "Rolled back",
+        &detail.join(", "),
+    )];
+    lines.extend(switched_view_lines(style, result)?);
+    let previous: Any<'_> = result.getattr("previous_deployment_id")?;
+    if !previous.is_none() {
+        lines.push(format!(
+            "Undo with sqt deployment rollback {}{}",
+            shown(&previous)?,
+            crate::cli::output::scope_flags()
+        ));
+    }
     Ok(lines.join("\n"))
 }
 
@@ -806,14 +830,31 @@ fn run_deployment_rollback(
     if !auto_approve
         && !confirmed(
             py,
-            "\nProceed with rollback? [y/N] ",
+            &format!(
+                "\nRoll back to {}? [y/N] ",
+                shown_field(&plan, "target_deployment_id")?
+            ),
             "deployment rollback",
             "rerun with --auto-approve",
         )?
     {
-        print(py, "Rollback cancelled.")?;
+        print(py, "")?;
+        print(
+            py,
+            &cli_text::summary(
+                terminal_style(py)?,
+                false,
+                "Rollback cancelled",
+                "nothing changed",
+            ),
+        )?;
         return Ok(1);
     }
+    if !json_output {
+        print(py, "")?;
+    }
+    // The result line times the rollback itself, not the wait for an answer.
+    crate::cli::output::mark_command_started();
     let request: Any<'_> = build(
         py,
         "sqltide.executor.promotion.models",

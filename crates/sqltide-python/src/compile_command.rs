@@ -15,15 +15,17 @@ use sqltide_compile::staging::{StagingError, stage_files};
 use crate::artifacts::json_dumps;
 use crate::build_cli::formatted;
 use crate::build_command::print;
+use crate::cli::output::{json_text, object};
 use crate::direct_build::{
     Value, boolean, call, class, is_a, items, method, none, or, replace, text, tuple,
 };
 use crate::handling::while_handling;
 use crate::model_sql::chained;
+use sqltide_json::JsonValue;
+use sqltide_planner::cli_text;
 
 const NATIVE: &str = "sqltide._native";
 const COMPILE_EXCEPTIONS: &str = "sqltide.cli.compile.exceptions";
-const CONTRACT_EXCEPTIONS: &str = "sqltide.compiler.compile.exceptions";
 const ADAPTER_MODELS: &str = "sqltide.adapter.models";
 const ADAPTER_CONSTANTS: &str = "sqltide.adapter.constants";
 const COMPILE_MODELS: &str = "sqltide.compiler.compile.models";
@@ -1070,13 +1072,16 @@ fn publish_static_compile_artifacts(
 
 /// Compile one project and atomically publish its deterministic static target.
 #[pyfunction]
-#[pyo3(signature = (*, pipelines_root, loaded_project, adapter_profile, target_dir=None))]
+#[pyo3(signature = (
+    *, pipelines_root, loaded_project, adapter_profile, target_dir=None, json_output=false
+))]
 fn run_compile<'py>(
     py: Python<'py>,
     pipelines_root: &Value<'py>,
     loaded_project: &Value<'py>,
     adapter_profile: &Value<'py>,
     target_dir: Option<Value<'py>>,
+    json_output: bool,
 ) -> PyResult<i64> {
     let analysis: Value<'py> = match call(
         py,
@@ -1089,21 +1094,14 @@ fn run_compile<'py>(
         ],
     ) {
         Ok(analysis) => analysis,
-        Err(error)
-            if error.is_instance(
-                py,
-                &class(py, CONTRACT_EXCEPTIONS, "TransformSqlContractError")?,
-            ) =>
-        {
-            let report = || -> PyResult<()> {
-                let rendered: String =
-                    crate::cli::render::render_error(py, error.value(py).as_any())?;
-                print(py, pyo3::types::PyString::new(py, &rendered).as_any(), true)
+        Err(error) => {
+            let Some(diagnostics) = failure_diagnostics(py, &error)? else {
+                return Err(error);
             };
-            report().map_err(|failure| while_handling(py, failure, &error))?;
+            report_compile_failure(py, &error, &diagnostics, json_output)
+                .map_err(|failure| while_handling(py, failure, &error))?;
             return Ok(1);
         }
-        Err(error) => return Err(error),
     };
     let target_dir: Value<'py> = or(
         target_dir.unwrap_or_else(|| none(py)),
@@ -1128,21 +1126,133 @@ fn run_compile<'py>(
     .extract()?;
     publish_static_compile_artifacts(py, &files, &manifest, &dag, &target_dir)?;
     let project: Value<'py> = analysis.getattr("compiled_project")?;
-    // `str.format` keeps the f-string semantics for paths that are not valid UTF-8.
-    let message: Value<'py> = owned(
-        py,
-        "Wrote compile artifacts to {}\nPipelines: {}\nModels: {}",
-    )
-    .call_method1(
-        "format",
-        (
-            &target_dir,
-            project.getattr("pipelines")?.len()?,
-            project.getattr("models")?.len()?,
+    let counts: [(&str, usize); 3] = [
+        ("pipeline", project.getattr("pipelines")?.len()?),
+        ("model", project.getattr("models")?.len()?),
+        ("source", project.getattr("sources")?.len()?),
+    ];
+    if json_output {
+        let mut entries: Vec<(&str, JsonValue)> = vec![
+            ("ok", JsonValue::Bool(true)),
+            (
+                "target_dir",
+                crate::cli::output::json_value(&target_dir.str()?.into_any())?,
+            ),
+        ];
+        for (name, count) in counts {
+            entries.push((
+                match name {
+                    "pipeline" => "pipelines",
+                    "model" => "models",
+                    _ => "sources",
+                },
+                crate::cli::output::json_value(&count.into_pyobject(py)?.into_any())?,
+            ));
+        }
+        let mut payloads: Vec<JsonValue> = Vec::new();
+        for diagnostic in items(&analysis.getattr("diagnostics")?)? {
+            payloads.push(crate::cli::render::diagnostic_payload(&diagnostic)?);
+        }
+        entries.push(("diagnostics", JsonValue::Array(payloads)));
+        print(py, &text(py, &json_text(&object(entries), Some(2))?), false)?;
+        return Ok(0);
+    }
+    let style = crate::cli::style::terminal_style(py)?;
+    let mut detail: Vec<String> = counts
+        .iter()
+        .map(|(noun, count)| cli_text::counted(*count, noun))
+        .collect();
+    if let Some(elapsed) = crate::cli::output::command_elapsed() {
+        detail.push(cli_text::seconds(elapsed));
+    }
+    let lines: [String; 2] = [
+        cli_text::summary(style, true, "Compile complete", &detail.join(", ")),
+        format!(
+            "Wrote {}/",
+            crate::cli::render::shown_path(&target_dir.str()?.to_string()).trim_end_matches('/')
         ),
-    )?;
-    print(py, &message, false)?;
+    ];
+    print(py, &text(py, &lines.join("\n")), false)?;
     Ok(0)
+}
+
+/// The diagnostics a compile failure carries: its own, or each SQL Rules finding's; `None`
+/// when it carries none and the entry point reports it.
+fn failure_diagnostics<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Option<Vec<Value<'py>>>> {
+    let value: &Value<'py> = error.value(py).as_any();
+    let diagnostic_class: Value<'py> =
+        class(py, "sqltide.diagnostics.models", "CompilerDiagnostic")?;
+    let diagnostic: Value<'py> = crate::cli::python::getattr_none(value, "diagnostic")?;
+    if diagnostic.is_instance(&diagnostic_class)? {
+        return Ok(Some(vec![diagnostic]));
+    }
+    let findings: Value<'py> = crate::cli::python::getattr_none(value, "findings")?;
+    if findings.is_none() {
+        return Ok(None);
+    }
+    let diagnostics: Vec<Value<'py>> = items(&findings)?
+        .iter()
+        .map(|finding| finding.getattr("diagnostic"))
+        .collect::<PyResult<_>>()?;
+    Ok((!diagnostics.is_empty()).then_some(diagnostics))
+}
+
+/// `{"ok": false, "diagnostics": [...]}` for a failed `sqt compile --json` or `sqt test --json`.
+/// An error without a structured diagnostic becomes one with only its message and help.
+pub(crate) fn failure_json(py: Python<'_>, error: &PyErr) -> PyResult<String> {
+    let payloads: Vec<JsonValue> = match failure_diagnostics(py, error)? {
+        Some(diagnostics) => diagnostics
+            .iter()
+            .map(|diagnostic| crate::cli::render::diagnostic_payload(diagnostic))
+            .collect::<PyResult<_>>()?,
+        None => {
+            let value: &Value<'_> = error.value(py).as_any();
+            let hint: Value<'_> = crate::cli::python::getattr_none(value, "hint")?;
+            vec![object(vec![
+                ("code", JsonValue::Null),
+                (
+                    "help",
+                    if hint.is_none() {
+                        JsonValue::Null
+                    } else {
+                        JsonValue::String(hint.str()?.to_string())
+                    },
+                ),
+                ("location", JsonValue::Null),
+                ("message", JsonValue::String(value.str()?.to_string())),
+                ("phase", JsonValue::Null),
+                ("related_locations", JsonValue::Array(Vec::new())),
+                ("resource_name", JsonValue::Null),
+                ("severity", JsonValue::String("error".to_owned())),
+            ])]
+        }
+    };
+    let payload: JsonValue = object(vec![
+        ("ok", JsonValue::Bool(false)),
+        ("diagnostics", JsonValue::Array(payloads)),
+    ]);
+    json_text(&payload, Some(2))
+}
+
+/// A failed compile: `{"ok": false, "diagnostics": [...]}` on stdout with `--json`, otherwise
+/// the rendered error and `✗ Compile failed  N errors` on stderr.
+fn report_compile_failure(
+    py: Python<'_>,
+    error: &PyErr,
+    diagnostics: &[Value<'_>],
+    json_output: bool,
+) -> PyResult<()> {
+    if json_output {
+        return print(py, &text(py, &failure_json(py, error)?), false);
+    }
+    let rendered: String = crate::cli::render::render_error(py, error.value(py).as_any())?;
+    let summary: String = cli_text::summary(
+        crate::cli::style::terminal_style(py)?,
+        false,
+        "Compile failed",
+        &cli_text::counted(diagnostics.len(), "error"),
+    );
+    print(py, &text(py, &format!("{rendered}\n\n{summary}")), true)
 }
 
 // Path contract shared with the SQL-test runtime target, and test seams for the static target.
