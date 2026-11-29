@@ -20,6 +20,7 @@ jobs:
       e2e: ${{ steps.scope.outputs.e2e }}
       browser: ${{ steps.scope.outputs.browser }}
       packaging: ${{ steps.scope.outputs.packaging }}
+      website_only: ${{ steps.scope.outputs.website_only }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,16 +42,20 @@ jobs:
           }
 
           if [[ "${EVENT_NAME}" != "pull_request" ]]; then
+            echo "website_only=false" >> "${GITHUB_OUTPUT}"
             write_scope true true true true
             exit 0
           fi
 
+          # Website-only changes never build the native extension, so they skip checks too.
+          website_only=true
           focused=true
           packaging=false
           browser=false
           changed=false
           while IFS= read -r -d '' path; do
             changed=true
+            [[ "${path}" == website/* ]] || website_only=false
             case "${path}" in
               Cargo.*|crates/*|pyproject.toml|src/sqltide/_native.pyi|.github/workflows/build-distributions.yml|.github/workflows/publish.yml)
                 packaging=true
@@ -73,6 +78,9 @@ jobs:
             esac
           done < <(git diff --name-only -z "${BASE_SHA}" "${HEAD_SHA}")
 
+          [[ "${changed}" == "true" ]] || website_only=false
+          echo "website_only=${website_only}" >> "${GITHUB_OUTPUT}"
+
           if [[ "${changed}" != "true" || "${focused}" != "true" ]]; then
             write_scope true true true "${packaging}"
             exit 0
@@ -82,6 +90,8 @@ jobs:
 
   checks:
     name: Static, UI, and unit checks
+    needs: changes
+    if: needs.changes.outputs.website_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -245,7 +255,12 @@ jobs:
           BROWSER_RESULT: ${{ needs.browser.result }}
           DISTRIBUTIONS_RESULT: ${{ needs.distributions.result }}
           WEBSITE_RESULT: ${{ needs.website.result }}
+          WEBSITE_ONLY: ${{ needs.changes.outputs.website_only }}
         run: |
+          # Static checks may be skipped only for a website-only change.
+          if [[ "${CHECKS_RESULT}" == "skipped" && "${WEBSITE_ONLY}" == "true" ]]; then
+            CHECKS_RESULT=success
+          fi
           if [[ "${CHANGES_RESULT}" != "success" || "${CHECKS_RESULT}" != "success" || "${WEBSITE_RESULT}" != "success" ]]; then
             echo "Required classification, static or website checks did not pass" >&2
             exit 1
