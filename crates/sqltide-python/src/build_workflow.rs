@@ -201,6 +201,47 @@ fn selected_model_names_by_mode<'py>(
     Ok(names_by_mode)
 }
 
+/// One plan for a mixed build: each phase's sections under its heading, then one summary line
+/// naming what each phase does.
+fn mixed_plan_text(
+    virtual_text: &str,
+    direct_text: &str,
+    style: sqltide_planner::cli_style::CliStyle,
+) -> String {
+    use sqltide_planner::cli_text::{plain, split_summary, summary};
+    let detail = |summary_text: &str| -> String {
+        let first: String = plain(summary_text.split('\n').next().unwrap_or_default());
+        first
+            .split_once("Plan complete")
+            .map_or(String::new(), |(_, rest)| rest.trim().to_owned())
+    };
+    let (virtual_body, virtual_summary) = split_summary(virtual_text);
+    let (direct_body, direct_summary) = split_summary(direct_text);
+    let trailing: Vec<&str> = [&virtual_summary, &direct_summary]
+        .iter()
+        .flat_map(|text| text.split('\n').skip(1))
+        .filter(|line| !line.is_empty())
+        .collect();
+    let mut lines: Vec<String> = vec![
+        style.subsection("Phase 1 of 2: virtual, staged until you promote it"),
+        virtual_body,
+        style.subsection("Phase 2 of 2: direct, applied once phase 1 succeeds"),
+        direct_body,
+        summary(
+            style,
+            true,
+            "Plan complete",
+            &format!(
+                "virtual: {}; direct: {}",
+                detail(&virtual_summary),
+                detail(&direct_summary)
+            ),
+        ),
+    ];
+    lines.extend(trailing.into_iter().map(str::to_owned));
+    lines.join("\n")
+}
+
 fn mixed_preparation<'py>(
     py: Python<'py>,
     virtual_: Value<'py>,
@@ -208,19 +249,13 @@ fn mixed_preparation<'py>(
 ) -> PyResult<Value<'py>> {
     let virtual_text: String = virtual_.getattr("plan_text")?.extract()?;
     let direct_text: String = direct.getattr("plan_text")?.extract()?;
-    let plan_text: String = [
-        "Mixed Build Plan",
-        "Execution order  virtual (staged) -> direct (applied immediately)",
-        "",
-        "Phase 1/2  VIRTUAL - staged for later promotion",
+    let plan_text: String = mixed_plan_text(
         &virtual_text,
-        "",
-        "Phase 2/2  DIRECT - applied immediately after phase 1 succeeds",
         &direct_text,
-        "",
-        "The virtual deployment remains staged until it is promoted.",
-    ]
-    .join("\n");
+        sqltide_planner::cli_style::CliStyle {
+            use_color: use_color(py)?,
+        },
+    );
     let payload: Bound<'py, PyDict> = PyDict::new(py);
     payload.set_item("mode", "mixed")?;
     payload.set_item("execution_order", PyList::new(py, [VIRTUAL, DIRECT])?)?;
@@ -436,7 +471,6 @@ fn prepare_virtual<'py>(
     let policy_changes: Value<'py> = preview.getattr("row_error_policy_changes")?;
     if policy_changes.is_truthy()? {
         let mut serialized: Vec<Value<'py>> = Vec::new();
-        let mut lines: Vec<String> = vec![plan_text];
         for change in items(&policy_changes)? {
             let entry: Bound<'py, PyDict> = PyDict::new(py);
             entry.set_item("model_key", change.getattr("model_key")?.getattr("name")?)?;
@@ -456,10 +490,12 @@ fn prepare_virtual<'py>(
         }
         payload.set_item("row_error_policy_changes", PyList::new(py, serialized)?)?;
         let render_line: Value<'py> = py.import(NATIVE)?.getattr("render_row_error_policy_line")?;
+        let mut policy_lines: Vec<String> = Vec::new();
         for change in items(&policy_changes)? {
-            lines.push(render_line.call1((change,))?.extract()?);
+            policy_lines.push(render_line.call1((change,))?.extract()?);
         }
-        plan_text = lines.join("\n");
+        policy_lines.push(String::new());
+        plan_text = sqltide_planner::cli_text::insert_before_summary(&plan_text, &policy_lines);
     }
     let request: Value<'py> = build(
         py,

@@ -9,43 +9,18 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFrozenSet, PyList, PyString};
 
 use crate::artifacts::json_dumps;
-use crate::direct_build::{Value, build, class, is_a, items, method, none, string, text, tuple};
+use crate::cli::style::terminal_style;
+use crate::direct_build::{Value, build, class, is_a, items, none, string, text, tuple};
+use sqltide_planner::cli_style::CliStyle as Style;
+use sqltide_planner::cli_text::{self, Item, ResultRow};
 
 const NATIVE: &str = "sqltide._native";
-const CLI_STYLE: &str = "sqltide._native";
 const BUILD_MODELS: &str = "sqltide.cli.build.models";
 const BUILD_EXCEPTIONS: &str = "sqltide.cli.build.exceptions";
 const ENTRY_CONSTANTS: &str = "sqltide.cli.entry.constants";
 const DIRECT_MODELS: &str = "sqltide.executor.direct.models";
 const PLANNER_TYPES: &str = "sqltide.compiler.planner.types";
 const DIRECT_MODE_LABEL: &str = "direct";
-const NO_LINES: &str = "  - none";
-const NO_REPLAYS: &str = "- none";
-
-fn style<'py>(py: Python<'py>) -> PyResult<Value<'py>> {
-    py.import(CLI_STYLE)?.getattr("cli_style")?.call0()
-}
-
-fn styled(style: &Value<'_>, name: &str, value: &str) -> PyResult<String> {
-    style.call_method1(name, (value,))?.extract()
-}
-
-fn label_value(style: &Value<'_>, label: &str, value: &Value<'_>) -> PyResult<String> {
-    method(
-        style,
-        "label_value",
-        &[("label", text(style.py(), label)), ("value", value.clone())],
-    )?
-    .extract()
-}
-
-fn or_none(lines: Vec<String>) -> Vec<String> {
-    if lines.is_empty() {
-        vec![NO_LINES.to_owned()]
-    } else {
-        lines
-    }
-}
 
 fn dict<'py>(py: Python<'py>, pairs: Vec<(&str, Value<'py>)>) -> PyResult<Value<'py>> {
     let dict: Bound<'py, PyDict> = PyDict::new(py);
@@ -162,107 +137,194 @@ fn render_direct_build_json<'py>(
     json_dumps(&payload, Some(2), false)
 }
 
-/// One completed direct build as operator-facing text.
+/// `written_rows` as a count, or `None` when the warehouse did not report one.
+fn written_rows(replay: &Value<'_>) -> PyResult<Option<i64>> {
+    let rows: Value<'_> = replay.getattr("written_rows")?;
+    if rows.is_none() {
+        Ok(None)
+    } else {
+        rows.extract().map(Some)
+    }
+}
+
+fn rows_text(rows: Option<i64>) -> String {
+    match rows {
+        Some(rows) => cli_text::counted(rows.max(0) as usize, "row"),
+        None => "rows not reported".to_owned(),
+    }
+}
+
+/// One line per audit: `✓ audit name` when it passed, `✗ audit name   N failing rows` when not.
+fn audit_rows(audit_result: &Value<'_>) -> PyResult<Vec<ResultRow>> {
+    let mut rows: Vec<ResultRow> = Vec::new();
+    for audit in items(&audit_result.getattr("audit_results")?)? {
+        let passed: bool = audit.getattr("passed")?.is_truthy()?;
+        let failing: String = match audit.getattr("failing_row_count")?.extract()? {
+            Some(count) => cli_text::counted(count, "failing row"),
+            None => "failed".to_owned(),
+        };
+        let severity: String = audit.getattr("severity")?.str()?.extract()?;
+        rows.push(ResultRow {
+            passed,
+            name: format!("audit {}", audit_label(&audit)?.str()?),
+            outcome: if passed {
+                String::new()
+            } else if severity.ends_with("warn") || severity.ends_with("warning") {
+                format!("{failing} (warning)")
+            } else {
+                failing
+            },
+            elapsed: None,
+        });
+    }
+    Ok(rows)
+}
+
+/// One completed direct build as operator-facing text: a line per replayed model and audit,
+/// then the summary line. `verbose` adds the relations dropped and created and the replay
+/// boundaries.
 #[pyfunction]
-#[pyo3(signature = (*, result, adapter_name, audit_result))]
+#[pyo3(signature = (*, result, adapter_name, audit_result, verbose=false, elapsed_seconds=None))]
 fn render_direct_build_text<'py>(
     py: Python<'py>,
     result: &Value<'py>,
     adapter_name: &Value<'py>,
     audit_result: &Value<'py>,
+    verbose: bool,
+    elapsed_seconds: Option<f64>,
 ) -> PyResult<String> {
-    let style: Value<'py> = style(py)?;
-    let mut lines: Vec<String> = vec![
-        styled(&style, "title", "Direct Build Complete")?,
-        label_value(&style, "Adapter", adapter_name)?,
-        label_value(&style, "Mode", &text(py, DIRECT_MODE_LABEL))?,
-        label_value(&style, "Database", &result.getattr("database")?)?,
-    ];
+    let style: Style = terminal_style(py)?;
+    let boundaries: Vec<Value<'py>> = items(&result.getattr("boundaries")?)?;
+    let mut rows: Vec<ResultRow> = Vec::new();
+    let created_sources: Vec<String> = items(&result.getattr("created_source_relation_names")?)?
+        .iter()
+        .map(|name| name.str()?.extract())
+        .collect::<PyResult<_>>()?;
+    if !created_sources.is_empty() {
+        rows.push(ResultRow {
+            passed: true,
+            name: "sources".to_owned(),
+            outcome: format!("created {}", created_sources.join(", ")),
+            elapsed: None,
+        });
+    }
+    let mut total_rows: Option<i64> = None;
+    let replays: Vec<Value<'py>> = items(&result.getattr("replay_results")?)?;
+    for replay in &replays {
+        let model: String = replay.getattr("model_name")?.str()?.extract()?;
+        let rows_written: Option<i64> = written_rows(replay)?;
+        if let Some(written) = rows_written {
+            total_rows = Some(total_rows.unwrap_or(0) + written);
+        }
+        let mut source: Option<String> = None;
+        for boundary in &boundaries {
+            if boundary.getattr("model_name")?.str()?.to_str()? == model {
+                source = Some(
+                    boundary
+                        .getattr("driving_input_relation_name")?
+                        .str()?
+                        .extract()?,
+                );
+            }
+        }
+        rows.push(ResultRow {
+            passed: true,
+            name: model,
+            outcome: match source {
+                Some(source) => format!(
+                    "rebuilt in place, {} from {source}",
+                    rows_text(rows_written)
+                ),
+                None => format!("rebuilt in place, {}", rows_text(rows_written)),
+            },
+            elapsed: None,
+        });
+    }
+    rows.extend(audit_rows(audit_result)?);
+    let mut lines: Vec<String> = cli_text::result_lines(style, &rows);
+    if verbose {
+        let names = |field: &str| -> PyResult<String> {
+            let names: Vec<String> = items(&result.getattr(field)?)?
+                .iter()
+                .map(|name| name.str()?.extract())
+                .collect::<PyResult<_>>()?;
+            Ok(if names.is_empty() {
+                "none".to_owned()
+            } else {
+                names.join(", ")
+            })
+        };
+        let mut details: Vec<Item> = vec![
+            Item::new("dropped", names("dropped_relation_names")?),
+            Item::new("created", names("created_relation_names")?),
+            Item::new("kept sources", names("preserved_source_relation_names")?),
+            Item::new(
+                "boundary time",
+                result.getattr("boundary_time")?.str()?.to_string(),
+            ),
+        ];
+        for boundary in &boundaries {
+            let edge: &str = if boundary.getattr("cutoff_inclusive")?.is_truthy()? {
+                "<="
+            } else {
+                "<"
+            };
+            details.push(Item::new(
+                format!("replay {}", boundary.getattr("model_name")?.str()?),
+                format!(
+                    "{} where {} {edge} {}",
+                    boundary.getattr("driving_input_relation_name")?.str()?,
+                    boundary.getattr("boundary_key")?.str()?,
+                    boundary.getattr("cutoff_value")?.str()?,
+                ),
+            ));
+        }
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(cli_text::facts(
+            style,
+            "Relations",
+            &format!(
+                "{} ({})",
+                result.getattr("database")?.str()?,
+                adapter_name.str()?
+            ),
+            &details,
+        ));
+    } else if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    let mut detail: Vec<String> = vec![format!(
+        "{} rebuilt in place in {}",
+        cli_text::counted(result.getattr("created_relation_names")?.len()?, "relation"),
+        result.getattr("database")?.str()?
+    )];
+    if let Some(total_rows) = total_rows {
+        detail.push(cli_text::counted(total_rows.max(0) as usize, "row"));
+    }
     let start_time: Value<'py> = result.getattr("effective_start_time")?;
     if !start_time.is_none() {
-        lines.push(label_value(&style, "Effective start time", &start_time)?);
+        detail.push(format!("replayed from {}", start_time.str()?));
     }
-    let preserved: usize = result.getattr("preserved_source_relation_names")?.len()?;
-    let replays: Vec<Value<'py>> = items(&result.getattr("replay_results")?)?;
-    lines.push(label_value(
-        &style,
-        "Preserved sources",
-        &text(py, &preserved.to_string()),
-    )?);
-    lines.push(label_value(
-        &style,
-        "Replay roots executed",
-        &text(py, &replays.len().to_string()),
-    )?);
-    lines.push(String::new());
-    lines.push(styled(&style, "section", "Relations")?);
-    let mut dropped: Vec<String> = Vec::new();
-    for name in items(&result.getattr("dropped_relation_names")?)? {
-        dropped.push(format!("  dropped  {}", name.str()?));
+    let failed: usize = audit_result.getattr("error_failure_count")?.extract()?;
+    if failed > 0 {
+        detail.push(format!("{} failed", cli_text::counted(failed, "audit")));
     }
-    lines.extend(or_none(dropped));
-    for name in items(&result.getattr("created_relation_names")?)? {
-        lines.push(format!("  created  {}", name.str()?));
+    if let Some(elapsed) = elapsed_seconds {
+        detail.push(cli_text::seconds(elapsed));
     }
-    lines.push(String::new());
-    lines.push(styled(&style, "section", "Replay boundaries")?);
-    lines.push(label_value(
-        &style,
-        "Boundary time",
-        &result.getattr("boundary_time")?,
-    )?);
-    let mut boundaries: Vec<String> = Vec::new();
-    for boundary in items(&result.getattr("boundaries")?)? {
-        let edge: &str = if boundary.getattr("cutoff_inclusive")?.is_truthy()? {
-            "<="
-        } else {
-            "<"
-        };
-        boundaries.push(format!(
-            "  {} replays {} where {} {edge} {}",
-            boundary.getattr("model_name")?.str()?,
-            boundary.getattr("driving_input_relation_name")?.str()?,
-            boundary.getattr("boundary_key")?.str()?,
-            boundary.getattr("cutoff_value")?.str()?,
-        ));
-    }
-    lines.extend(or_none(boundaries));
-    lines.push(String::new());
-    lines.push(styled(&style, "section", "Replay execution")?);
-    let mut executed: Vec<String> = Vec::new();
-    for replay in &replays {
-        let written: Value<'py> = replay.getattr("written_rows")?;
-        let written: String = if written.is_none() {
-            "unavailable".to_owned()
-        } else {
-            written.str()?.extract()?
-        };
-        executed.push(format!(
-            "  {}  warehouse-written rows: {written}",
-            replay.getattr("model_name")?.str()?
-        ));
-    }
-    lines.extend(or_none(executed));
-    lines.push(String::new());
-    lines.push(styled(&style, "section", "Audits")?);
-    let mut audits: Vec<String> = Vec::new();
-    for audit in items(&audit_result.getattr("audit_results")?)? {
-        // `_AUDIT_STATUS_BY_OUTCOME[audit.passed]`: a dict lookup keyed by `True` and `False`.
-        let passed: Value<'py> = audit.getattr("passed")?;
-        let status: &str = if passed.eq(true)? {
-            "pass"
-        } else if passed.eq(false)? {
-            "FAIL"
-        } else {
-            return Err(pyo3::exceptions::PyKeyError::new_err(passed.unbind()));
-        };
-        audits.push(format!(
-            "  {status}  {}  ({} failing rows)",
-            audit_label(&audit)?.str()?,
-            audit.getattr("failing_row_count")?.str()?
-        ));
-    }
-    lines.extend(or_none(audits));
+    let title: &str = if failed > 0 {
+        "Build failed"
+    } else {
+        "Build complete"
+    };
+    lines.push(cli_text::summary(
+        style,
+        failed == 0,
+        title,
+        &detail.join(", "),
+    ));
     Ok(lines.join("\n"))
 }
 
@@ -270,8 +332,13 @@ fn render_direct_build_text<'py>(
 #[pyfunction]
 fn render_interrupted_build_message(py: Python<'_>) -> PyResult<String> {
     Ok(format!(
-        "\n{}  Build interrupted and recorded as cancelled.",
-        styled(&style(py)?, "warning", "Cancelled")?
+        "\n{}",
+        cli_text::summary(
+            terminal_style(py)?,
+            false,
+            "Build cancelled",
+            "interrupted; recorded as cancelled"
+        )
     ))
 }
 
@@ -535,12 +602,9 @@ fn print_error(py: Python<'_>, message: &str) -> PyResult<()> {
     Ok(())
 }
 
-/// `input(prompt).strip()`.
-fn answer<'py>(py: Python<'py>, prompt: &str) -> PyResult<Value<'py>> {
-    py.import("builtins")?
-        .getattr("input")?
-        .call1((prompt,))?
-        .call_method0("strip")
+/// `input(prompt).strip()`; without a terminal, an error whose help is `help`.
+fn answer<'py>(py: Python<'py>, prompt: &str, help: &str) -> PyResult<Value<'py>> {
+    crate::cli::output::answered(py, prompt, "build", help)
 }
 
 /// Render the connected plan and apply the common build confirmation policy.
@@ -554,7 +618,8 @@ fn confirm_build<'py>(
 ) -> PyResult<bool> {
     let json_output: bool = options.getattr("json_output")?.is_truthy()?;
     let events_output: bool = options.getattr("events_output")?.is_truthy()?;
-    if !json_output && !events_output {
+    let human: bool = !json_output && !events_output;
+    if human {
         py.import("builtins")?
             .getattr("print")?
             .call1((plan_text,))?;
@@ -596,21 +661,37 @@ fn confirm_build<'py>(
                     "Type {} to build protected pipeline '{pipeline_name}': ",
                     confirmation.str()?
                 ),
+                &format!("rerun with --confirm {}", confirmation.str()?),
             )?;
             if entered.ne(&confirmation)? {
                 print_error(py, "Protected pipeline confirmation did not match.")?;
                 return Ok(false);
             }
         }
+        crate::cli::output::mark_command_started();
         return Ok(true);
     }
-    if auto_approve()? {
-        return Ok(true);
+    if !auto_approve()? {
+        let response: Value<'py> = answer(
+            py,
+            "\nProceed with build? [y/N] ",
+            "rerun with --auto-approve",
+        )?
+        .call_method0("lower")?;
+        if !py
+            .import(ENTRY_CONSTANTS)?
+            .getattr("AFFIRMATIVE_RESPONSES")?
+            .contains(response)?
+        {
+            return Ok(false);
+        }
     }
-    let response: Value<'py> = answer(py, "Proceed with build? [y/N] ")?.call_method0("lower")?;
-    py.import(ENTRY_CONSTANTS)?
-        .getattr("AFFIRMATIVE_RESPONSES")?
-        .contains(response)
+    if human {
+        py.import("builtins")?.getattr("print")?.call0()?;
+    }
+    // The summary line times the build itself, not the planning and the wait for an answer.
+    crate::cli::output::mark_command_started();
+    Ok(true)
 }
 
 /// The logical model keys a prepared build executes.
@@ -713,12 +794,14 @@ fn validate_build_pipeline_limit<'py>(
 
 /// A virtual-environment build result for CLI output.
 #[pyfunction]
-#[pyo3(signature = (*, result, database, json_output))]
+#[pyo3(signature = (*, result, database, json_output, verbose=false, elapsed_seconds=None))]
 fn render_virtual_build_result<'py>(
     py: Python<'py>,
     result: &Value<'py>,
     database: &Value<'py>,
     json_output: bool,
+    verbose: bool,
+    elapsed_seconds: Option<f64>,
 ) -> PyResult<String> {
     let bootstrap: Value<'py> = result.getattr("bootstrap")?;
     let deployment_id: Value<'py> = bootstrap.getattr("deployment_id")?;
@@ -761,67 +844,93 @@ fn render_virtual_build_result<'py>(
         )?;
         return json_dumps(&payload, Some(2), false);
     }
-    let style: Value<'py> = style(py)?;
-    let object_name = |name: Value<'py>| -> PyResult<String> {
-        method(&style, "object_name", &[("text", name)])?.extract()
-    };
+    let style: Style = terminal_style(py)?;
     let deployment: String = formatted(&deployment_id)?;
-    let mut lines: Vec<String> = vec![
-        styled(&style, "title", "Virtual Build Ready")?,
-        label_value(&style, "Database", database)?,
-        label_value(&style, "Deployment", &deployment_id)?,
-        label_value(&style, "Boundary time", &result.getattr("boundary_time")?)?,
-        String::new(),
-        styled(&style, "section", "Roots")?,
-    ];
-    for report in items(&root_reports)? {
-        lines.push(format!(
-            "- {}",
-            object_name(report.getattr("root_key")?.getattr("name")?)?
-        ));
-        lines.push(format!(
-            "  {}: {}",
-            styled(&style, "label", "state")?,
-            formatted(&report.getattr("state_kind")?)?
-        ));
-        lines.push(format!(
-            "  {}: {}",
-            styled(&style, "label", "strategy")?,
-            formatted(&report.getattr("replay_strategy")?)?
-        ));
-        let active: Value<'py> = report.getattr("active_deployment_id")?;
-        if !active.is_none() {
-            lines.push(format!(
-                "  {}: {}",
-                styled(&style, "label", "active deployment")?,
-                formatted(&active)?
-            ));
+    let mut rows: Vec<ResultRow> = Vec::new();
+    let mut total_rows: Option<i64> = None;
+    let reports: Vec<Value<'py>> = items(&root_reports)?;
+    for replay in items(&replay_results)? {
+        let root_key: Value<'py> = replay.getattr("root_key")?;
+        let rows_written: Option<i64> = written_rows(&replay)?;
+        if let Some(written) = rows_written {
+            total_rows = Some(total_rows.unwrap_or(0) + written);
         }
+        let mut active: Option<String> = None;
+        for report in &reports {
+            if report.getattr("root_key")?.eq(&root_key)? {
+                let id: Value<'py> = report.getattr("active_deployment_id")?;
+                if !id.is_none() {
+                    active = Some(formatted(&id)?);
+                }
+            }
+        }
+        rows.push(ResultRow {
+            passed: true,
+            name: formatted(&root_key.getattr("name")?)?,
+            outcome: match active {
+                Some(active) => format!(
+                    "{}, staged beside published {active}",
+                    rows_text(rows_written)
+                ),
+                None => format!("{}, staged", rows_text(rows_written)),
+            },
+            elapsed: None,
+        });
     }
-    lines.push(String::new());
-    lines.push(styled(&style, "section", "Replay execution")?);
-    let replays: Vec<Value<'py>> = items(&replay_results)?;
-    for replay in &replays {
-        let written_rows: Value<'py> = replay.getattr("written_rows")?;
-        let written_rows: String = if written_rows.is_none() {
-            "unavailable".to_owned()
-        } else {
-            written_rows.str()?.extract()?
-        };
-        lines.push(format!(
-            "- {}  warehouse-written rows: {written_rows}",
-            object_name(replay.getattr("root_key")?.getattr("name")?)?
-        ));
+    let mut lines: Vec<String> = cli_text::result_lines(style, &rows);
+    if verbose {
+        let mut details: Vec<Item> = vec![Item::new(
+            "boundary time",
+            formatted(&result.getattr("boundary_time")?)?,
+        )];
+        for report in &reports {
+            details.push(
+                Item::new(
+                    formatted(&report.getattr("root_key")?.getattr("name")?)?,
+                    formatted(&report.getattr("replay_strategy")?)?.replace('_', " "),
+                )
+                .detail(
+                    "state",
+                    formatted(&report.getattr("state_kind")?)?.replace('_', " "),
+                ),
+            );
+        }
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(cli_text::facts(style, "Deployment", &deployment, &details));
+    } else if !lines.is_empty() {
+        lines.push(String::new());
     }
-    if !replay_results.is_truthy()? {
-        lines.push(NO_REPLAYS.to_owned());
+    let mut detail: Vec<String> = vec![format!(
+        "deployment {deployment} staged in {}",
+        database.str()?
+    )];
+    if let Some(total_rows) = total_rows {
+        detail.push(cli_text::counted(total_rows.max(0) as usize, "row"));
     }
-    lines.extend([
-        String::new(),
-        styled(&style, "section", "Next")?,
-        format!("- sqt deployment audit {deployment}"),
-        format!("- sqt deployment promote {deployment}"),
-    ]);
+    if let Some(elapsed) = elapsed_seconds {
+        detail.push(cli_text::seconds(elapsed));
+    }
+    lines.push(cli_text::summary(
+        style,
+        true,
+        "Build complete",
+        &detail.join(", "),
+    ));
+    lines.extend(cli_text::next_block(
+        "Next",
+        &[
+            (
+                format!("sqt deployment audit {deployment}"),
+                "check it".to_owned(),
+            ),
+            (
+                format!("sqt deployment promote {deployment}"),
+                "publish it to consumers".to_owned(),
+            ),
+        ],
+    ));
     Ok(lines.join("\n"))
 }
 

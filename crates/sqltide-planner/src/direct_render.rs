@@ -3,6 +3,7 @@
 use sqltide_json::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions, dumps};
 
 use crate::cli_style::CliStyle;
+use crate::cli_text::{self, Item};
 use crate::direct::split_lines;
 use crate::plan_render::{Key, Warning, object};
 
@@ -111,10 +112,6 @@ pub struct DirectPlan {
     pub source_drift_selections: Vec<SourceDriftSelection>,
 }
 
-fn plural(count: usize) -> &'static str {
-    if count == 1 { "" } else { "s" }
-}
-
 /// The plan line for one in-place row-error policy change, landing-view repairs apart.
 pub fn render_row_error_policy_line(change: &RowErrorPolicyChange) -> String {
     if change.landing_repair_only {
@@ -168,7 +165,9 @@ fn render_source_drift_selection(selection: &SourceDriftSelection) -> String {
     )
 }
 
-/// The operator-facing text of one direct plan, without a trailing newline.
+/// The operator-facing text of one direct plan, without a trailing newline: the models rebuilt
+/// in place with why and from where, source and view-only changes, warnings, then one summary
+/// line. `verbose` adds each replay root's boundary mode and the complete SQL diffs.
 pub fn render_direct_plan_text(
     plan: &DirectPlan,
     adapter_name: &str,
@@ -177,174 +176,188 @@ pub fn render_direct_plan_text(
     row_error_policy_changes: &[RowErrorPolicyChange],
     style: CliStyle,
 ) -> String {
-    let mut lines: Vec<String> = vec![
-        style.title(&format!("Direct plan  {}", plan.database)),
-        String::new(),
-    ];
+    let mut note: String = format!("in place in {}", plan.database);
     if verbose {
-        lines.push(style.label_value("Adapter", adapter_name));
-        lines.push(String::new());
-    }
-    push_rebuild_paths(&mut lines, plan, style);
-    lines.push(style.section("Model decisions"));
-    lines.push(String::new());
-    for entry in &plan.entries {
-        lines.push(style.object_name(&entry.model_key.name));
-        if let Some(sql_change) = &entry.sql_change {
-            push_sql_change(&mut lines, sql_change, verbose, style);
-        }
-        lines.push(format!("  {}  {}", style.label("reason"), entry.reason));
-        lines.push(format!(
-            "  {}  {}",
-            style.label("rebuild"),
-            entry.relation_names.join(", ")
-        ));
-        lines.push(String::new());
-    }
-    for selection in &plan.source_drift_selections {
-        lines.push(format!(
-            "{}  {}",
-            style.label("source"),
-            render_source_drift_selection(selection)
-        ));
-    }
-    for recreation in source_recreations {
-        lines.push(format!(
-            "{}  {}",
-            style.label("source"),
-            render_source_recreation_notice(recreation)
-        ));
+        note = format!("{note} ({adapter_name})");
     }
     if let Some(start_time) = &plan.effective_start_time {
-        lines.push(style.label_value("Start time", start_time));
+        note = format!("{note}, from {start_time}");
     }
-    for warning in &plan.warnings {
-        lines.push(style.warning(&format!("warning  {}", warning.message)));
-    }
-    lines.extend(
-        row_error_policy_changes
-            .iter()
-            .map(render_row_error_policy_line),
-    );
-    let policy_count: usize = row_error_policy_changes.len();
-    let policy_suffix: String = if policy_count == 0 {
-        String::new()
-    } else {
-        format!(
-            ", {policy_count} view-only row-error policy change{} (no replay)",
-            plural(policy_count)
+    note.push_str(": live as soon as each model finishes");
+    let models: Vec<Item> = plan
+        .entries
+        .iter()
+        .map(|entry| entry_item(plan, entry, verbose, style))
+        .collect();
+    let mut lines: Vec<String> = cli_text::section(style, "Rebuild", &note, "sqt build", &models);
+    let mut sources: Vec<Item> = plan
+        .source_drift_selections
+        .iter()
+        .map(|selection| {
+            Item::new(
+                &selection.source_key.name,
+                render_source_drift_selection(selection),
+            )
+        })
+        .collect();
+    sources.extend(source_recreations.iter().map(|recreation| {
+        Item::new(
+            &recreation.relation_name,
+            render_source_recreation_notice(recreation),
         )
-    };
+    }));
+    lines.extend(cli_text::section(style, "Sources", "", "", &sources));
+    let view_only: Vec<Item> = row_error_policy_changes
+        .iter()
+        .map(|change| {
+            let action: String = if change.landing_repair_only {
+                format!(
+                    "recreate landing view {}, no replay",
+                    change.landing_view_names.join(", ")
+                )
+            } else {
+                format!(
+                    "on_row_error -> {}, recreate {}, no replay",
+                    change.desired_policy, change.view_name
+                )
+            };
+            Item::new(&change.model_key.name, action)
+        })
+        .collect();
+    lines.extend(cli_text::section(style, "View only", "", "", &view_only));
+    let warnings: Vec<Item> = plan
+        .warnings
+        .iter()
+        .map(|warning| Item::new(&warning.root_key.name, style.warning(&warning.message)))
+        .collect();
+    lines.extend(cli_text::section(style, "Warnings", "", "", &warnings));
     let model_count: usize = plan.execution_scope.len();
-    let relation_count: usize = plan.creation_operations.len();
-    let replay_count: usize = plan.replay_roots.len();
-    lines.push(format!(
-        "{model_count} model{} selected, {relation_count} relation{} rebuilt, \
-         {replay_count} replay root{}{policy_suffix}",
-        plural(model_count),
-        plural(relation_count),
-        plural(replay_count)
-    ));
+    let mut counts: Vec<String> = Vec::new();
+    if model_count > 0 {
+        counts.push(format!(
+            "{} to rebuild in place",
+            cli_text::counted(model_count, "model")
+        ));
+        if !plan.creation_operations.is_empty() {
+            counts.push(cli_text::counted(
+                plan.creation_operations.len(),
+                "relation",
+            ));
+        }
+        counts.push(cli_text::counted(plan.replay_roots.len(), "replay root"));
+    }
+    if !view_only.is_empty() {
+        counts.push(format!(
+            "{} (no replay)",
+            cli_text::counted(view_only.len(), "view-only change")
+        ));
+    }
+    let detail: String = if counts.is_empty() {
+        format!("nothing to rebuild in {}", plan.database)
+    } else {
+        counts.join(", ")
+    };
+    lines.push(cli_text::summary(style, true, "Plan complete", &detail));
     lines.join("\n")
 }
 
-/// Replay roots grouped by driving source and boundary mode, then models outside every root.
-fn push_rebuild_paths(lines: &mut Vec<String>, plan: &DirectPlan, style: CliStyle) {
-    lines.push(style.section("Rebuild paths"));
-    lines.push(String::new());
-    let mut roots_by_source: Vec<((&str, &str), Vec<&ReplayRoot>)> = Vec::new();
-    for root in &plan.replay_roots {
-        let identity = (
-            root.driving_input_relation_name.as_str(),
-            root.replay_boundary_mode.as_str(),
-        );
-        match roots_by_source
-            .iter_mut()
-            .find(|(known, _)| *known == identity)
-        {
-            Some((_, roots)) => roots.push(root),
-            None => roots_by_source.push((identity, vec![root])),
-        }
+/// Why a model is rebuilt, in the operator's words.
+fn selection_reason(reason: &str) -> Option<&'static str> {
+    match reason {
+        "selected" => Some("selected"),
+        "changed" => Some("changed since the last build"),
+        "downstream_of_selected" => Some("downstream of a selected model"),
+        "missing_upstream" => Some("missing upstream of the selection"),
+        "source_drift" => Some("its source's settings changed"),
+        _ => None,
     }
-    let mut covered: Vec<&LogicalKey> = Vec::new();
-    for (source_index, ((relation_name, mode), roots)) in roots_by_source.iter().enumerate() {
-        if source_index > 0 {
-            lines.push(String::new());
-        }
-        lines.push(format!("[replay source] {relation_name} [{mode}]"));
-        for (root_index, root) in roots.iter().enumerate() {
-            let root_is_last: bool = root_index == roots.len() - 1;
-            let root_branch: &str = if root_is_last {
-                "└──"
-            } else {
-                "├──"
-            };
-            lines.push(format!(
-                "{root_branch} [replay root] {}",
-                root.model_key.name
-            ));
-            let propagated: Vec<&LogicalKey> = root
-                .propagated_model_keys
-                .iter()
-                .filter(|key| **key != root.model_key)
-                .collect();
-            let child_prefix: &str = if root_is_last { "    " } else { "│   " };
-            for (child_index, key) in propagated.iter().enumerate() {
-                let child_branch: &str = if child_index == propagated.len() - 1 {
-                    "└──"
-                } else {
-                    "├──"
-                };
-                lines.push(format!(
-                    "{child_prefix}{child_branch} [rebuild] {}",
-                    key.name
-                ));
-            }
-            covered.extend(&root.propagated_model_keys);
-        }
-    }
-    for entry in &plan.entries {
-        if !covered.contains(&&entry.model_key) {
-            lines.push(format!("[rebuild] {}", entry.model_key.name));
-        }
-    }
-    lines.push(String::new());
 }
 
-/// The SQL baseline status, its warning and a diff capped unless `verbose`.
-fn push_sql_change(
-    lines: &mut Vec<String>,
-    sql_change: &SqlChange,
-    verbose: bool,
-    style: CliStyle,
-) {
-    let label: &str = match sql_change.status.as_str() {
-        "first_baseline" => "first SQL baseline",
-        "query_changed" => "SQL changed",
-        "no_query_change" => "no SQL change",
-        "baseline_unavailable" => "SQL baseline unavailable",
+fn sql_status(status: &str) -> &str {
+    match status {
+        "first_baseline" => "first build of this model",
+        "query_changed" => "query changed",
+        "no_query_change" => "no query change",
+        "baseline_unavailable" => "no record of the last build's SQL",
         other => other,
+    }
+}
+
+/// One model: what is rebuilt and from where, why, and its SQL diff.
+fn entry_item(plan: &DirectPlan, entry: &Entry, verbose: bool, style: CliStyle) -> Item {
+    let relations: String = entry.relation_names.join(", ");
+    let root: Option<&ReplayRoot> = plan
+        .replay_roots
+        .iter()
+        .find(|root| root.model_key == entry.model_key);
+    let fed_by: Option<&ReplayRoot> = plan.replay_roots.iter().find(|root| {
+        root.model_key != entry.model_key && root.propagated_model_keys.contains(&entry.model_key)
+    });
+    let action: String = match (root, fed_by) {
+        (Some(root), _) => format!(
+            "rebuild {relations}, replaying {}",
+            root.driving_input_relation_name
+        ),
+        (None, Some(root)) => format!("rebuild {relations}, fed by {}", root.model_key.name),
+        (None, None) => format!("recreate {relations}, no replay"),
     };
-    lines.push(format!("  {label}"));
+    let mut reasons: Vec<&str> = Vec::new();
+    if let Some(sql_change) = &entry.sql_change {
+        reasons.push(sql_status(&sql_change.status));
+    }
+    reasons.extend(selection_reason(&entry.reason));
+    if reasons.is_empty() {
+        reasons.push("full build");
+    }
+    let mut item: Item =
+        Item::new(&entry.model_key.name, action).detail("reason", reasons.join("; "));
+    if let (true, Some(root)) = (verbose, root) {
+        item = item.detail(
+            "replay",
+            format!(
+                "{} boundary on {}",
+                root.replay_boundary_mode, root.driving_input_relation_name
+            ),
+        );
+    }
+    let Some(sql_change) = &entry.sql_change else {
+        return item;
+    };
     if let Some(warning) = &sql_change.warning {
-        lines.push(format!("    {}", style.warning(warning)));
+        item = item.detail("warning", style.warning(warning));
     }
     if let Some(unified_diff) = &sql_change.unified_diff {
-        let diff_lines: Vec<&str> = split_lines(unified_diff, false);
+        let diff_lines: Vec<&str> = without_file_headers(split_lines(unified_diff, false));
         let visible: usize = if verbose {
             diff_lines.len()
         } else {
             diff_lines.len().min(DEFAULT_DIFF_LINE_LIMIT)
         };
-        lines.extend(
-            diff_lines[..visible]
-                .iter()
-                .map(|line| format!("    {}", style.diff_line(line))),
-        );
+        let mut text: Vec<String> = diff_lines[..visible]
+            .iter()
+            .map(|line| style.diff_line(line))
+            .collect();
         if visible < diff_lines.len() {
-            lines.push(style.muted("    ... use --verbose for the complete diff"));
+            text.push(style.muted("... sqt plan -v shows the whole diff"));
+        }
+        if !text.is_empty() {
+            item = item.detail("diff", text.join("\n"));
         }
     }
+    item
+}
+
+/// A unified diff's lines without its leading `---`/`+++` file headers.
+pub(crate) fn without_file_headers<T: AsRef<str>>(lines: impl IntoIterator<Item = T>) -> Vec<T> {
+    lines
+        .into_iter()
+        .enumerate()
+        .filter(|(index, line)| {
+            let line: &str = line.as_ref();
+            !(*index < 2 && (line.starts_with("--- ") || line.starts_with("+++ ")))
+        })
+        .map(|(_, line)| line)
+        .collect()
 }
 
 /// `json.dumps(payload, indent=2) + "\n"` of one direct plan.

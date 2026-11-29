@@ -7,6 +7,24 @@ use sqltide_json::{JsonDialect, JsonInteger, JsonKey, JsonValue, StdlibJsonOptio
 
 use crate::dev_server::support::attr;
 
+static COMMAND_STARTED: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Start the clock summary lines read: when a CLI command starts, and again once a build is
+/// confirmed.
+pub(crate) fn mark_command_started() {
+    if let Ok(mut started) = COMMAND_STARTED.lock() {
+        *started = Some(std::time::Instant::now());
+    }
+}
+
+/// Seconds since the running CLI command started, or `None` outside one.
+pub(crate) fn command_elapsed() -> Option<f64> {
+    COMMAND_STARTED
+        .lock()
+        .ok()
+        .and_then(|started| started.map(|instant| instant.elapsed().as_secs_f64()))
+}
+
 /// A Python `str` as JSON text, keeping lone surrogates as UTF-16 units.
 fn text_value(text: &Bound<'_, PyString>) -> PyResult<JsonValue> {
     match text.to_str() {
@@ -156,11 +174,30 @@ pub(crate) fn joined(value: &Bound<'_, PyAny>, name: &str) -> PyResult<String> {
         .join(", "))
 }
 
-/// `input(prompt).strip().lower() in AFFIRMATIVE_RESPONSES`.
-pub(crate) fn confirmed(py: Python<'_>, prompt: &str) -> PyResult<bool> {
-    let response: Bound<'_, PyAny> = attr(py, "builtins", "input")?
-        .call1((prompt,))?
-        .call_method0("strip")?
-        .call_method0("lower")?;
+/// `input(prompt).strip()`, or a user error naming `command` and `help` when standard input
+/// has ended, as it has with no terminal to answer on.
+pub(crate) fn answered<'py>(
+    py: Python<'py>,
+    prompt: &str,
+    command: &str,
+    help: &str,
+) -> PyResult<Bound<'py, PyAny>> {
+    match attr(py, "builtins", "input")?.call1((prompt,)) {
+        Ok(response) => response.call_method0("strip"),
+        Err(error) if error.is_instance_of::<pyo3::exceptions::PyEOFError>(py) => {
+            attr(py, "builtins", "print")?.call0()?;
+            Err(crate::cli::python::user_error(
+                py,
+                &format!("sqt {command} needs confirmation, and there is no terminal to ask on"),
+                Some(help),
+            ))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether the answer to `prompt` is affirmative; see [`answered`] for no terminal.
+pub(crate) fn confirmed(py: Python<'_>, prompt: &str, command: &str, help: &str) -> PyResult<bool> {
+    let response: Bound<'_, PyAny> = answered(py, prompt, command, help)?.call_method0("lower")?;
     attr(py, "sqltide.cli.entry.constants", "AFFIRMATIVE_RESPONSES")?.contains(response)
 }

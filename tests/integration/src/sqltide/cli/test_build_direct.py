@@ -1512,7 +1512,7 @@ def test_given_second_precision_landing_view_when_rebuilding_then_landing_storag
             ),
             late_landing_rows=(("order-7", 0, 7),),
             expected_exit_code=1,
-            expected_stdout_fragment="FAIL",
+            expected_stdout_fragment="✗ audit first_nonempty_order_ids",
             expected_final_order_ids=(
                 "order-1",
                 "order-2",

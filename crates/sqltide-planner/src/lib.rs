@@ -3,6 +3,7 @@
 pub mod actual;
 pub mod actual_assembly;
 pub mod cli_style;
+pub mod cli_text;
 pub mod deployment;
 pub mod desired;
 pub mod diff;

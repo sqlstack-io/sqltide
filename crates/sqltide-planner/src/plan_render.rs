@@ -3,6 +3,8 @@
 use sqltide_json::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions, dumps};
 
 use crate::cli_style::CliStyle;
+use crate::cli_text::{self, Item};
+use crate::direct_render::without_file_headers;
 
 const TABLE: &str = "table";
 const VIEW: &str = "view";
@@ -316,7 +318,9 @@ pub(crate) fn object(fields: Vec<(&str, JsonValue)>) -> JsonValue {
     )
 }
 
-/// The human plan: header, subtrees, then compact or verbose change sections and warnings.
+/// The human plan: what a virtual build creates and rebuilds, why, how it replays, any
+/// warnings, then one summary line. `verbose` adds the staged objects, what is left to do after
+/// the build and the SQL diffs under each item.
 pub fn render_plan_text(
     plan: &Plan,
     desired: &DesiredObjects,
@@ -328,51 +332,79 @@ pub fn render_plan_text(
         plan,
         desired,
         style,
+        verbose,
     };
-    let mut lines: Vec<String> = vec![
-        style.title("Plan Ready"),
-        style.label_value("Database", database),
-        style.label_value(
-            "Subtrees to rebuild",
-            &plan.rebuild_subtrees.len().to_string(),
-        ),
-        style.label_value("Planned steps", &plan.steps.len().to_string()),
-        String::new(),
-    ];
-    renderer.subtrees(&mut lines);
-    if verbose {
-        renderer.changed_objects(&mut lines);
-        renderer.sql_diffs(&mut lines);
-    } else {
-        renderer.compact_summary(&mut lines);
-        renderer.compact_diffs(&mut lines);
+    let (created, rebuilt) = renderer.target_items();
+    let note: String = format!("as a new deployment in {database}");
+    let mut lines: Vec<String> = Vec::new();
+    lines.extend(cli_text::section(
+        style, "Create", &note, BUILD_HINT, &created,
+    ));
+    let rebuild_note: &str = if created.is_empty() { &note } else { "" };
+    let rebuild_hint: &str = if created.is_empty() { BUILD_HINT } else { "" };
+    lines.extend(cli_text::section(
+        style,
+        "Rebuild",
+        rebuild_note,
+        rebuild_hint,
+        &rebuilt,
+    ));
+    let others: Vec<Item> = renderer.other_change_items();
+    lines.extend(cli_text::section(
+        style,
+        "Supporting objects",
+        "sources and objects no rebuild covers",
+        "",
+        &others,
+    ));
+    let warnings: Vec<Item> = plan
+        .warnings
+        .iter()
+        .map(|warning| Item::new(&warning.root_key.name, style.warning(&warning.message)))
+        .collect();
+    lines.extend(cli_text::section(style, "Warnings", "", "", &warnings));
+    let mut counts: Vec<String> = Vec::new();
+    if !created.is_empty() {
+        counts.push(format!("{} to create", created.len()));
     }
-    if verbose && !plan.rebuild_subtrees.is_empty() {
-        renderer.rollout_objects(&mut lines);
+    if !rebuilt.is_empty() {
+        counts.push(format!("{} to rebuild", rebuilt.len()));
     }
-    if verbose && !plan.steps.is_empty() {
-        lines.push(style.section("Workflow"));
-        renderer.workflow_summary(&mut lines);
-        lines.push(String::new());
+    if !others.is_empty() {
+        counts.push(cli_text::counted(others.len(), "supporting object"));
     }
-    lines.push(style.section("Warnings"));
-    if plan.warnings.is_empty() {
-        lines.push("- none".to_owned());
-    }
-    for warning in &plan.warnings {
-        lines.push(format!(
-            "- {}: {}",
-            style.warning(&warning.root_key.name),
-            style.warning(&warning.message)
+    if counts.is_empty() {
+        lines.push(cli_text::summary(
+            style,
+            true,
+            "Plan complete",
+            &format!("nothing to change in {database}"),
         ));
+        return lines.join("\n");
+    }
+    lines.push(cli_text::summary(
+        style,
+        true,
+        "Plan complete",
+        &format!(
+            "{}; consumers see it only after sqt deployment promote",
+            counts.join(", ")
+        ),
+    ));
+    if !verbose && !plan.sql_diffs.is_empty() {
+        lines.push(style.muted("  (-v shows the SQL diff)"));
     }
     lines.join("\n")
 }
+
+const BUILD_HINT: &str = "sqt build";
+const NEXT_AFTER_BUILD: &str = "sqt deployment audit, then sqt deployment promote to publish";
 
 struct Renderer<'a> {
     plan: &'a Plan,
     desired: &'a DesiredObjects,
     style: CliStyle,
+    verbose: bool,
 }
 
 fn is_live_type(key: &Key) -> bool {
@@ -385,36 +417,137 @@ fn is_new_change(change: &Change) -> bool {
 }
 
 impl Renderer<'_> {
-    fn subtrees(&self, lines: &mut Vec<String>) {
-        if self.plan.rebuild_subtrees.is_empty() {
-            return;
-        }
-        lines.push(self.style.section("Subtrees"));
-        for (index, subtree) in self.plan.rebuild_subtrees.iter().enumerate() {
-            if index > 0 {
-                lines.push(String::new());
-            }
-            lines.push(self.style.subsection(&format!("Subtree {}", index + 1)));
-            lines.push(if subtree.replay_required {
-                format!("[replay start] {}", subtree.upstream_boundary_key.name)
+    /// One item per live target, new targets first, the rest rebuilt; a target several
+    /// subtrees reach is listed once with the reasons of each.
+    fn target_items(&self) -> (Vec<Item>, Vec<Item>) {
+        let mut created: Vec<Item> = Vec::new();
+        let mut rebuilt: Vec<Item> = Vec::new();
+        for subtree in &self.plan.rebuild_subtrees {
+            let live: Vec<&str> = self.live_target_names(subtree);
+            let names: Vec<&str> = if live.is_empty() {
+                vec![subtree.root_key.name.as_str()]
             } else {
-                format!("[deploy] {}", subtree.root_key.name)
-            });
-            let live_targets: Vec<&str> = self.live_target_names(subtree);
-            if live_targets.is_empty() {
-                lines.push(format!("└── [live target] {}", subtree.root_key.name));
+                live
+            };
+            for name in names {
+                let is_new: bool = self.target_is_new(name, subtree);
+                let item: Item = self.target_item(name, subtree, is_new);
+                let list: &mut Vec<Item> = if is_new { &mut created } else { &mut rebuilt };
+                match list.iter_mut().find(|known| known.name == name) {
+                    Some(known) => merge_details(known, item),
+                    None => list.push(item),
+                }
+            }
+        }
+        rebuilt.retain(|item| !created.iter().any(|known| known.name == item.name));
+        (created, rebuilt)
+    }
+
+    fn target_item(&self, name: &str, subtree: &Subtree, is_new: bool) -> Item {
+        let boundary: &str = &subtree.upstream_boundary_key.name;
+        let action: String = match (is_new, subtree.replay_required) {
+            (true, true) => format!("new, filled from {boundary}"),
+            (true, false) => "new".to_owned(),
+            (false, true) => format!("replay {boundary}, {}", replay_extent(subtree)),
+            (false, false) => "redeploy, no replay".to_owned(),
+        };
+        let mut item: Item = Item::new(name, action);
+        let reasons: Vec<String> = self.changed_target_details(name, subtree);
+        if !is_new && !reasons.is_empty() {
+            item = item.detail("reason", reasons.join("; "));
+        }
+        if !self.verbose {
+            return item;
+        }
+        let staged: Vec<&str> = self.staged_names(subtree);
+        if !staged.is_empty() {
+            item = item.detail(
+                "creates",
+                format!("{} under deployment names", staged.join(", ")),
+            );
+        }
+        item = item.detail("then", NEXT_AFTER_BUILD);
+        for sql_diff in &self.plan.sql_diffs {
+            if self
+                .subtree_for_key(&sql_diff.key)
+                .map(|found| &found.root_key)
+                != Some(&subtree.root_key)
+            {
                 continue;
             }
-            for (position, name) in live_targets.iter().enumerate() {
-                let branch = if position + 1 == live_targets.len() {
-                    "└──"
-                } else {
-                    "├──"
-                };
-                lines.push(format!("{branch} [live target] {name}"));
+            let mut text: Vec<String> = vec![sql_diff.name.clone()];
+            text.extend(
+                without_file_headers(&sql_diff.diff_lines)
+                    .into_iter()
+                    .map(|line| self.style.diff_line(line)),
+            );
+            item = item.detail("diff", text.join("\n"));
+        }
+        item
+    }
+
+    /// The logical names of the objects a subtree stages, tables first.
+    fn staged_names<'s>(&'s self, subtree: &'s Subtree) -> Vec<&'s str> {
+        let mut names: Vec<&str> = Vec::new();
+        for object_type in [TABLE, "materialized_view", VIEW] {
+            for key in &subtree.affected_keys {
+                if key.object_type == object_type && !key.name.starts_with(RAW_TABLE_NAME_PREFIX) {
+                    push_unique(&mut names, key.name.as_str());
+                }
             }
         }
-        lines.push(String::new());
+        names
+    }
+
+    /// Changed objects no rebuild subtree covers, such as a source's landing tables.
+    fn other_change_items(&self) -> Vec<Item> {
+        let mut items: Vec<Item> = Vec::new();
+        for change in &self.plan.object_changes {
+            if change.change_type == NO_OP || self.subtree_for_key(&change.key).is_some() {
+                continue;
+            }
+            let item: Item = Item::new(
+                &change.key.name,
+                format!(
+                    "{} {}",
+                    if change.change_type == CREATE {
+                        "new".to_owned()
+                    } else {
+                        change.change_type.replace('_', " ")
+                    },
+                    humanize_object_type(&change.key.object_type)
+                ),
+            );
+            if !items.contains(&item) {
+                items.push(item);
+            }
+        }
+        for sql_diff in &self.plan.sql_diffs {
+            if self.subtree_for_key(&sql_diff.key).is_some() {
+                continue;
+            }
+            let text: String = without_file_headers(&sql_diff.diff_lines)
+                .into_iter()
+                .map(|line| self.style.diff_line(line))
+                .collect::<Vec<String>>()
+                .join("\n");
+            let index: usize = match items.iter().position(|item| item.name == sql_diff.name) {
+                Some(index) => index,
+                None => {
+                    items.push(Item::new(
+                        &sql_diff.name,
+                        format!("{} changed", humanize_object_type(&sql_diff.object_type)),
+                    ));
+                    items.len() - 1
+                }
+            };
+            if self.verbose && !text.is_empty() {
+                items[index]
+                    .details
+                    .push(cli_text::Detail::new("diff", text));
+            }
+        }
+        items
     }
 
     /// The live tables and views a subtree publishes, by name.
@@ -427,6 +560,7 @@ impl Renderer<'_> {
             .collect();
         if !live.is_empty() {
             live.sort_unstable();
+            live.dedup();
             return live;
         }
         match self.desired.get(&subtree.root_key) {
@@ -454,6 +588,7 @@ impl Renderer<'_> {
             .find(|subtree| *key == subtree.root_key || subtree.affected_keys.contains(key))
     }
 
+    /// Whether the subtree creates `target_name` rather than changing an existing one.
     fn target_is_new(&self, target_name: &str, subtree: &Subtree) -> bool {
         self.plan.object_changes.iter().any(|change| {
             subtree.affected_keys.contains(&change.key)
@@ -463,68 +598,7 @@ impl Renderer<'_> {
         })
     }
 
-    fn compact_summary(&self, lines: &mut Vec<String>) {
-        let mut new_targets: Vec<&str> = Vec::new();
-        for subtree in &self.plan.rebuild_subtrees {
-            let subtree_new: Vec<&str> = self
-                .plan
-                .object_changes
-                .iter()
-                .filter(|change| {
-                    subtree.affected_keys.contains(&change.key)
-                        && is_live_type(&change.key)
-                        && is_new_change(change)
-                })
-                .map(|change| change.key.name.as_str())
-                .collect();
-            if !subtree_new.is_empty() {
-                for name in subtree_new {
-                    push_unique(&mut new_targets, name);
-                }
-                continue;
-            }
-            for name in self.live_target_names(subtree) {
-                if self.target_is_new(name, subtree) {
-                    push_unique(&mut new_targets, name);
-                }
-            }
-        }
-        if !new_targets.is_empty() {
-            lines.push(self.style.section("New targets"));
-            lines.extend(new_targets.iter().map(|name| format!("- {name}")));
-            lines.push(String::new());
-        }
-
-        let mut summaries: Vec<(&str, Vec<String>)> = Vec::new();
-        for subtree in &self.plan.rebuild_subtrees {
-            for name in self.live_target_names(subtree) {
-                if self.target_is_new(name, subtree) {
-                    continue;
-                }
-                let details: Vec<String> = self.changed_target_details(name, subtree);
-                if details.is_empty() {
-                    continue;
-                }
-                match summaries.iter_mut().find(|(known, _)| *known == name) {
-                    Some((_, known)) => known.extend(details),
-                    None => summaries.push((name, details)),
-                }
-            }
-        }
-        if summaries.is_empty() {
-            return;
-        }
-        lines.push(self.style.section("Changes detected"));
-        for (index, (name, details)) in summaries.into_iter().enumerate() {
-            if index > 0 {
-                lines.push(String::new());
-            }
-            lines.push(name.to_owned());
-            lines.extend(unique(details).iter().map(|line| format!("- {line}")));
-        }
-        lines.push(String::new());
-    }
-
+    /// Why an existing target is rebuilt, in the operator's words.
     fn changed_target_details(&self, target_name: &str, subtree: &Subtree) -> Vec<String> {
         let mut details: Vec<String> = Vec::new();
         for change in &self.plan.object_changes {
@@ -535,11 +609,11 @@ impl Renderer<'_> {
                 Some(Desired::MaterializedView { target_table_name })
                     if target_table_name == target_name && change.schema_change_kind.is_none() =>
                 {
-                    details.push("transform query changed".to_owned());
+                    details.push(format!("query changed ({})", change.key.name));
                     continue;
                 }
                 Some(Desired::View) => {
-                    details.push("view query changed".to_owned());
+                    details.push(format!("view query changed ({})", change.key.name));
                     continue;
                 }
                 _ => {}
@@ -547,10 +621,8 @@ impl Renderer<'_> {
             if change.key.object_type != TABLE || change.key.name != target_name {
                 continue;
             }
-            let plan_line = || format!("plan: {}", describe_rebuild_behavior(subtree));
             if change.force_full_refresh {
                 details.push("full refresh requested".to_owned());
-                details.push(plan_line());
                 continue;
             }
             let requested: Option<&String> = subtree
@@ -561,203 +633,77 @@ impl Renderer<'_> {
             if let Some(requested) = requested {
                 details.push(format!("start time requested: {requested}"));
                 details.extend(unsupported_replay_details(subtree));
-                details.push(plan_line());
                 continue;
             }
             if change.schema_change_kind.is_some() {
                 details.push("table schema changed".to_owned());
                 if subtree.configured_backfill_mode.is_some() {
                     details.push(format!(
-                        "replay on change: {}",
+                        "replay on change is {}",
                         format_backfill_policy(subtree)
                     ));
                 }
                 details.extend(unsupported_replay_details(subtree));
-                details.push(plan_line());
                 continue;
             }
             if change.change_type == REPLACE || change.change_type == REBUILD {
                 details.push("table definition changed".to_owned());
             }
         }
+        if details.is_empty() && subtree.replay_required {
+            details.push("an upstream model changed".to_owned());
+        }
         unique(details)
     }
+}
 
-    fn compact_diffs(&self, lines: &mut Vec<String>) {
-        if self.plan.sql_diffs.is_empty() {
-            return;
-        }
-        lines.push(self.style.section("Diffs"));
-        let mut names: Vec<&str> = Vec::new();
-        for sql_diff in &self.plan.sql_diffs {
-            let live: Vec<&str> = self
-                .subtree_for_key(&sql_diff.key)
-                .map(|subtree| self.live_target_names(subtree))
-                .unwrap_or_default();
-            if live.is_empty() {
-                push_unique(&mut names, sql_diff.name.as_str());
-            }
-            for name in live {
-                push_unique(&mut names, name);
-            }
-        }
-        lines.extend(names.iter().map(|name| format!("- {name}")));
-        lines.push("Run `sqt plan --verbose` to show full diffs".to_owned());
-        lines.push(String::new());
-    }
-
-    fn changed_objects(&self, lines: &mut Vec<String>) {
-        let model_tables: Vec<&str> = self.desired.model_table_names();
-        let mut entries: Vec<(String, &str)> = Vec::new();
-        for change in &self.plan.object_changes {
-            if change.change_type == NO_OP {
-                continue;
-            }
-            let entry: (String, &str) = match self.desired.get(&change.key) {
-                Some(Desired::MaterializedView { target_table_name })
-                    if model_tables.contains(&target_table_name.as_str()) =>
+/// `item`'s details added to `known`'s: reasons joined into one line, others once each.
+fn merge_details(known: &mut Item, item: Item) {
+    for detail in item.details {
+        let reason: Option<usize> = known
+            .details
+            .iter()
+            .position(|seen| seen.label == "reason" && detail.label == "reason");
+        if let Some(index) = reason {
+            let seen: &mut cli_text::Detail = &mut known.details[index];
+            for reason in detail.text.split("; ") {
+                if !seen
+                    .text
+                    .split("; ")
+                    .any(|known_reason| known_reason == reason)
                 {
-                    ("transform".to_owned(), change.key.name.as_str())
+                    seen.text = format!("{}; {reason}", seen.text);
                 }
-                _ => (
-                    humanize_object_type(&change.key.object_type),
-                    change.key.name.as_str(),
-                ),
-            };
-            push_unique(&mut entries, entry);
+            }
+        } else if !known.details.contains(&detail) {
+            known.details.push(detail);
         }
-        if entries.is_empty() {
-            return;
-        }
-        lines.push(self.style.section("Changed objects"));
-        lines.extend(
-            entries
-                .iter()
-                .map(|(kind, name)| format!("- {kind}: {name}")),
-        );
-        lines.push(String::new());
     }
+}
 
-    fn sql_diffs(&self, lines: &mut Vec<String>) {
-        if self.plan.sql_diffs.is_empty() {
-            return;
-        }
-        lines.push(self.style.section("SQL diffs"));
-        for sql_diff in &self.plan.sql_diffs {
-            lines.push(String::new());
-            lines.push(self.style.subsection(&format!(
-                "{}: {}",
-                python_title(&sql_diff.object_type),
-                self.style.object_name(&sql_diff.name)
-            )));
-            self.sql_diff_context(sql_diff, lines);
-            lines.extend(
-                sql_diff
-                    .diff_lines
-                    .iter()
-                    .map(|line| self.style.diff_line(line)),
-            );
-        }
-        lines.push(String::new());
-    }
-
-    fn sql_diff_context(&self, sql_diff: &SqlDiff, lines: &mut Vec<String>) {
-        let Some(subtree) = self.subtree_for_key(&sql_diff.key) else {
-            return;
+/// How much history a rebuild replays, in a few words for the plan line.
+fn replay_extent(subtree: &Subtree) -> String {
+    let fallback: Option<&str> = subtree.resolved_bounded_replay_fallback.as_deref();
+    if subtree.execution_mode == FULL_REBUILD {
+        return if fallback == Some(FALLBACK_FULL) {
+            "all retained history (bounded replay not possible)".to_owned()
+        } else {
+            "all retained history".to_owned()
         };
-        let live: Vec<&str> = self.live_target_names(subtree);
-        if !live.is_empty() {
-            let label: &str =
-                if sql_diff.object_type == TABLE && live.contains(&sql_diff.name.as_str()) {
-                    "Live target"
-                } else {
-                    "Affects live target"
-                };
-            lines.push(self.style.label_value(label, &live.join(", ")));
-        }
-        let schema_changes: Vec<&Change> = self
-            .plan
-            .object_changes
-            .iter()
-            .filter(|change| {
-                subtree.affected_keys.contains(&change.key) && change.schema_change_kind.is_some()
-            })
-            .collect();
-        let schema_change: Option<&Change> = schema_changes
-            .iter()
-            .find(|change| change.key.object_type == TABLE)
-            .or(schema_changes.first())
-            .copied();
-        if sql_diff.object_type == TABLE && schema_change.is_some() {
-            if subtree.configured_backfill_mode.is_some() {
-                lines.push(
-                    self.style
-                        .label_value("Replay on change", &format_backfill_policy(subtree)),
-                );
-            }
-            lines.push(
-                self.style
-                    .label_value("Plan", &describe_rebuild_behavior(subtree)),
-            );
-        }
     }
-
-    fn rollout_objects(&self, lines: &mut Vec<String>) {
-        lines.push(self.style.section("Staged rollout objects"));
-        let mut entries: Vec<(&str, &str)> = Vec::new();
-        for subtree in &self.plan.rebuild_subtrees {
-            if subtree.replay_required {
-                push_unique(
-                    &mut entries,
-                    ("replay source", subtree.upstream_boundary_key.name.as_str()),
-                );
-            }
-            match self.desired.get(&subtree.root_key) {
-                Some(Desired::MaterializedView { .. }) => {
-                    push_unique(&mut entries, ("transform", subtree.root_key.name.as_str()));
-                }
-                Some(Desired::View) => {
-                    push_unique(&mut entries, ("view", subtree.root_key.name.as_str()));
-                }
-                _ => {}
-            }
-            for name in self.live_target_names(subtree) {
-                push_unique(&mut entries, ("live target", name));
-            }
-        }
-        if entries.is_empty() {
-            lines.push("- none".to_owned());
-        }
-        lines.extend(
-            entries
-                .iter()
-                .map(|(kind, name)| format!("- {kind}: {name}")),
-        );
-        lines.push(String::new());
+    if let Some(start_time) = &subtree.forced_start_time {
+        return format!("from {start_time}");
     }
-
-    fn workflow_summary(&self, lines: &mut Vec<String>) {
-        for subtree in &self.plan.rebuild_subtrees {
-            let live: Vec<&str> = self.live_target_names(subtree);
-            let target: &str = live.first().copied().unwrap_or(&subtree.root_key.name);
-            lines.push(format!(
-                "- prepare staged objects for subtree rooted at {target}"
-            ));
-            if subtree.replay_required {
-                lines.push(format!(
-                    "- backfill from {}",
-                    subtree.upstream_boundary_key.name
-                ));
-            }
-            if live.is_empty() {
-                lines.push(format!("- audit subtree rooted at {target}"));
-                lines.push(format!("- publish subtree rooted at {target}"));
-            } else {
-                lines.push(format!("- audit staged {}", live.join(", ")));
-                lines.push(format!("- publish {}", live.join(", ")));
-            }
-        }
+    let lookback: String = subtree.execution_lookback_seconds.map_or_else(
+        || "the recent tail".to_owned(),
+        |seconds| format!("the last {}", format_duration_seconds(seconds)),
+    );
+    if fallback == Some(FALLBACK_BOUNDED_WITHOUT_HISTORY)
+        || subtree.execution_mode != SEEDED_BOUNDED_REBUILD
+    {
+        return format!("{lookback} only; older rows are not kept");
     }
+    format!("{lookback}, keeping older rows")
 }
 
 fn format_backfill_policy(subtree: &Subtree) -> String {
@@ -767,49 +713,6 @@ fn format_backfill_policy(subtree: &Subtree) -> String {
     match subtree.execution_lookback_seconds {
         None => "bounded".to_owned(),
         Some(seconds) => format!("bounded-{}", format_duration_seconds(seconds)),
-    }
-}
-
-/// How the subtree rebuild replays history, in the operator's terms.
-pub fn describe_rebuild_behavior(subtree: &Subtree) -> String {
-    let fallback: Option<&str> = subtree.resolved_bounded_replay_fallback.as_deref();
-    if subtree.execution_mode == FULL_REBUILD {
-        return if subtree.forced_full_refresh {
-            "full refresh requested; replay all history for this subtree"
-        } else if fallback == Some(FALLBACK_FULL) {
-            "full refresh will be used instead of bounded replay"
-        } else {
-            "refresh all history for this subtree"
-        }
-        .to_owned();
-    }
-    if let Some(start_time) = &subtree.forced_start_time {
-        return format!("bounded replay with history from {start_time} onward");
-    }
-    if fallback == Some(FALLBACK_BOUNDED_WITHOUT_HISTORY) {
-        return "bounded replay without history; older rows will not be preserved".to_owned();
-    }
-    let lookback: Option<String> = subtree
-        .execution_lookback_seconds
-        .map(format_duration_seconds);
-    if subtree.execution_mode == SEEDED_BOUNDED_REBUILD {
-        return match lookback {
-            None => {
-                "bounded replay with history will keep older active rows and replay the recent tail"
-                    .to_owned()
-            }
-            Some(lookback) => format!(
-                "bounded replay with history will keep older active rows and replay the last \
-                 {lookback}"
-            ),
-        };
-    }
-    match lookback {
-        None => "bounded replay without history will replay only the recent tail in the new schema"
-            .to_owned(),
-        Some(lookback) => format!(
-            "bounded replay without history will replay only the last {lookback} in the new schema"
-        ),
     }
 }
 
@@ -847,21 +750,6 @@ fn humanize_object_type(value: &str) -> String {
     }
 }
 
-/// Python's `str.title()`: upper-case each character that follows an uncased one.
-fn python_title(text: &str) -> String {
-    let mut titled: String = String::with_capacity(text.len());
-    let mut previous_cased: bool = false;
-    for character in text.chars() {
-        if previous_cased {
-            titled.extend(character.to_lowercase());
-        } else {
-            titled.extend(character.to_uppercase());
-        }
-        previous_cased = character.is_lowercase() || character.is_uppercase();
-    }
-    titled
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -878,12 +766,5 @@ mod tests {
         for (seconds, expected) in cases {
             assert_eq!(format_duration_seconds(seconds), expected);
         }
-    }
-
-    #[test]
-    fn title_matches_python_for_display_types() {
-        assert_eq!(python_title("kafka table"), "Kafka Table");
-        assert_eq!(python_title("materialized view"), "Materialized View");
-        assert_eq!(python_title("x2y_zAB"), "X2Y_Zab");
     }
 }

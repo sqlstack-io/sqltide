@@ -1,4 +1,7 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from tests.unit.src.sqltide.cli.helpers import RecordingAdapterConnection
 
 
 @dataclass(frozen=True)
@@ -48,6 +51,14 @@ class CliBuildArtifactTestCase:
     expected_mode: str
     expected_adapter: str
     expected_artifact_path: str
+
+
+@dataclass(frozen=True)
+class CliDirectDroppedRelationsTestCase:
+    description: str
+    connection_factory: Callable[[], RecordingAdapterConnection]
+    expected_dropped: tuple[str, ...]
+    expected_created_count: int
 
 
 @dataclass(frozen=True)

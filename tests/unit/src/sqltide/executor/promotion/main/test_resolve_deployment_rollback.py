@@ -1,12 +1,14 @@
 import pytest
 
-from sqltide._native import resolve_deployment_rollback
+from sqltide._native import resolve_deployment_rollback, run_deployment_rollback
 from sqltide.adapter.models import InspectedManagedTableState
+from sqltide.cli.entry.exceptions import CliUserError
 from sqltide.executor.promotion.exceptions import PublishExecutionError
 from sqltide.executor.promotion.models import RollbackPlan, RollbackRequest
 from tests.unit.src.sqltide.cli.helpers import RecordingAdapterConnection
 from tests.unit.src.sqltide.executor.promotion.main._test_types import (
     RollbackInventoryErrorTestCase,
+    RollbackNoTerminalTestCase,
     RollbackPublicationOrderTestCase,
     RollbackResolutionErrorTestCase,
     RollbackResolutionSuccessTestCase,
@@ -206,3 +208,47 @@ def test_given_equal_publication_times_when_rolling_back_previous_then_uses_publ
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RollbackNoTerminalTestCase(
+            description="closed stdin asks for --auto-approve instead of raising EOFError",
+            expected_message=(
+                "sqt deployment rollback needs confirmation, and there is no terminal to ask on"
+            ),
+            expected_hint="rerun with --auto-approve",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_no_terminal_when_confirming_rollback_then_asks_for_auto_approve(
+    test_case: RollbackNoTerminalTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def closed_stdin(_prompt: str) -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed_stdin)
+    connection: RecordingAdapterConnection = RecordingAdapterConnection(
+        deployment_inventory=rollback_deployment_inventory(),
+        managed_table_state=rollback_active_state(),
+        relations=rollback_catalog_relations(),
+    )
+
+    with pytest.raises(CliUserError) as raised:
+        run_deployment_rollback(
+            database="analytics",
+            metadata_database="metadata",
+            deployment_id=None,
+            previous=True,
+            auto_approve=False,
+            json_output=False,
+            client=connection,
+        )
+
+    assert (str(raised.value), raised.value.hint) == (
+        test_case.expected_message,
+        test_case.expected_hint,
+    )

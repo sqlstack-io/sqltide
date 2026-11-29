@@ -10,15 +10,23 @@ pub struct PipelineTransforms {
     pub transforms: Vec<(String, String)>,
 }
 
+/// Why a pipeline's source could not be resolved.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceError {
+    pub message: String,
+    /// The transform whose driving input names neither a source nor a transform, and that
+    /// input, when that is the failure.
+    pub unknown_input: Option<(String, String)>,
+}
+
 /// The source name of each pipeline in order, `None` when it has no transforms, stopping at
-/// the first pipeline that fails with its error message. Resolved chains are cached across
-/// pipelines.
+/// the first pipeline that fails with its error. Resolved chains are cached across pipelines.
 #[must_use]
 pub fn pipeline_sources(
     pipelines: &[PipelineTransforms],
     inputs_by_transform: &HashMap<String, String>,
     sources: &HashSet<String>,
-) -> (Vec<Option<String>>, Option<String>) {
+) -> (Vec<Option<String>>, Option<SourceError>) {
     let mut cache: HashMap<String, String> = HashMap::new();
     let mut resolved: Vec<Option<String>> = Vec::with_capacity(pipelines.len());
     for pipeline in pipelines {
@@ -35,7 +43,11 @@ fn pipeline_source(
     inputs_by_transform: &HashMap<String, String>,
     sources: &HashSet<String>,
     cache: &mut HashMap<String, String>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, SourceError> {
+    let failed = |message: String| SourceError {
+        message,
+        unknown_input: None,
+    };
     let directory: &str = &pipeline.directory;
     let mut found: BTreeSet<String> = BTreeSet::new();
     for (name, input) in &pipeline.transforms {
@@ -48,20 +60,23 @@ fn pipeline_source(
             }
             if !visiting.insert(current) {
                 let names: Vec<&str> = visiting.into_iter().collect();
-                return Err(format!(
+                return Err(failed(format!(
                     "Pipeline directory '{directory}' has a driving-input cycle: {}",
                     names.join(", ")
-                ));
+                )));
             }
             path.push(current);
             if sources.contains(current_input) {
                 break current_input.to_owned();
             }
             let Some((next, next_input)) = inputs_by_transform.get_key_value(current_input) else {
-                return Err(format!(
-                    "Pipeline directory '{directory}' references unknown driving input \
-                     '{current_input}'"
-                ));
+                return Err(SourceError {
+                    message: format!(
+                        "Pipeline directory '{directory}' references unknown driving input \
+                         '{current_input}'"
+                    ),
+                    unknown_input: Some((current.to_owned(), current_input.to_owned())),
+                });
             };
             (current, current_input) = (next, next_input);
         };
@@ -72,10 +87,10 @@ fn pipeline_source(
     }
     if found.len() > 1 {
         let names: Vec<String> = found.into_iter().collect();
-        return Err(format!(
+        return Err(failed(format!(
             "Pipeline directory '{directory}' must resolve to exactly one source; found {}",
             names.join(", ")
-        ));
+        )));
     }
     Ok(found.into_iter().next())
 }
@@ -94,7 +109,7 @@ mod tests {
         }
     }
 
-    fn run(pipelines: &[PipelineTransforms]) -> (Vec<Option<String>>, Option<String>) {
+    fn run(pipelines: &[PipelineTransforms]) -> (Vec<Option<String>>, Option<SourceError>) {
         let inputs: HashMap<String, String> = pipelines
             .iter()
             .flat_map(|pipeline| pipeline.transforms.iter().cloned())
@@ -131,16 +146,29 @@ mod tests {
             ]),
             (
                 vec![Some("orders".to_owned())],
-                Some("Pipeline directory 'b' must resolve to exactly one source; found customers, orders".to_owned())
+                Some(SourceError {
+                    message: "Pipeline directory 'b' must resolve to exactly one source; found customers, orders".to_owned(),
+                    unknown_input: None,
+                })
             )
         );
         assert_eq!(
-            run(&[pipeline("a", &[("p", "q"), ("q", "p")])]).1,
+            run(&[pipeline("a", &[("p", "q"), ("q", "p")])])
+                .1
+                .map(|error| error.message),
             Some("Pipeline directory 'a' has a driving-input cycle: p, q".to_owned())
         );
         assert_eq!(
-            run(&[pipeline("a", &[("p", "missing")])]).1,
-            Some("Pipeline directory 'a' references unknown driving input 'missing'".to_owned())
+            run(&[pipeline(
+                "a",
+                &[("o", "orders"), ("p", "o"), ("q", "p"), ("r", "missing")]
+            )])
+            .1,
+            Some(SourceError {
+                message: "Pipeline directory 'a' references unknown driving input 'missing'"
+                    .to_owned(),
+                unknown_input: Some(("r".to_owned(), "missing".to_owned())),
+            })
         );
     }
 }

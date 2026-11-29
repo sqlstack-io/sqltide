@@ -79,3 +79,10 @@ class RollbackPublicationOrderTestCase:
     description: str
     inventory: AdapterDeploymentInventory
     expected_target_deployment_id: str
+
+
+@dataclass(frozen=True)
+class RollbackNoTerminalTestCase:
+    description: str
+    expected_message: str
+    expected_hint: str

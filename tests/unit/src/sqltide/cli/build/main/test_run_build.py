@@ -19,6 +19,7 @@ from tests.unit.src.sqltide.cli.build.main._test_types import (
     CliBuildArtifactTestCase,
     CliBuildGateTestCase,
     CliBuildInterruptTestCase,
+    CliDirectDroppedRelationsTestCase,
     CliMixedBuildTestCase,
     CliMixedFailureTestCase,
     CliNoOpChangedBuildTestCase,
@@ -165,7 +166,7 @@ confirmation = "{test_case.confirmation}"
             expected_lock_database="analytics",
             expected_exit_code=130,
             expected_invocation_outcome="cancelled",
-            expected_stderr_fragment="Cancelled  Build interrupted and recorded as cancelled.",
+            expected_stderr_fragment="✗ Build cancelled  interrupted; recorded as cancelled",
             expected_execution_status="cancelled",
         )
     ],
@@ -236,6 +237,54 @@ def test_given_approved_direct_build_when_running_then_connected_plan_is_publish
 @pytest.mark.parametrize(
     "test_case",
     [
+        CliDirectDroppedRelationsTestCase(
+            description="a first direct build reports nothing dropped",
+            connection_factory=lambda: RecordingAdapterConnection(relations=()),
+            expected_dropped=(),
+            expected_created_count=8,
+        ),
+        CliDirectDroppedRelationsTestCase(
+            description="a rebuild reports the relations that existed as dropped",
+            connection_factory=build_scope_project_connection,
+            expected_dropped=(
+                "mv__delta",
+                "mv__gamma",
+                "mv__beta",
+                "mv__alpha",
+                "tbl__delta",
+                "tbl__gamma",
+                "tbl__beta",
+                "tbl__alpha",
+            ),
+            expected_created_count=8,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_direct_build_when_reporting_then_only_existing_relations_are_dropped(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    test_case: CliDirectDroppedRelationsTestCase,
+) -> None:
+    write_direct_scope_project(project_root=tmp_path)
+    connection: RecordingAdapterConnection = test_case.connection_factory()
+
+    exit_code: int = run_scope_project_build_with_connection(
+        project_root=tmp_path,
+        json_output=True,
+        auto_approve=True,
+        connection=connection,
+    )
+
+    payload: dict[str, object] = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert tuple(cast(list[str], payload["dropped"])) == test_case.expected_dropped
+    assert len(cast(list[str], payload["created"])) == test_case.expected_created_count
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
         CliVirtualBuildArtifactTestCase(
             description=(
                 "virtual artifacts retain one fixed deployment identity and exact step bytes"
@@ -294,9 +343,11 @@ def test_given_fixed_virtual_identity_when_publishing_then_plan_and_steps_are_ex
             expected_exit_code=0,
             expected_mode="mixed",
             expected_execution_order=("virtual", "direct"),
-            expected_virtual_phase_fragment="Phase 1/2  VIRTUAL",
-            expected_direct_phase_fragment="Phase 2/2  DIRECT",
-            expected_completion_fragment=("Direct changes are live. Virtual changes remain staged"),
+            expected_virtual_phase_fragment="Phase 1 of 2: virtual, staging the deployment",
+            expected_direct_phase_fragment="Phase 2 of 2: direct, applying in place",
+            expected_completion_fragment=(
+                "✓ Mixed build complete  direct changes are live; virtual changes stay staged"
+            ),
         )
     ],
     ids=lambda case: case.description,
@@ -327,7 +378,7 @@ def test_given_mixed_pipeline_modes_when_building_then_virtual_runs_before_direc
     captured: CaptureResult[str] = capsys.readouterr()
     output: str = captured.out
     assert exit_code == test_case.expected_exit_code, captured
-    assert "Mixed Build Plan" in output
+    assert "Phase 1 of 2: virtual, staged until you promote it" in output
     assert output.index(test_case.expected_virtual_phase_fragment) < output.index(
         test_case.expected_direct_phase_fragment
     )

@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use pyo3::exceptions::{PyException, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PySet, PyString, PyTuple};
+use sqltide_discovery::sources::{PipelineTransforms, SourceError, pipeline_sources};
 
 use crate::config::{parse_pipeline_mode, parse_pipeline_settings};
-use crate::discovery::infer_pipeline_sources;
 use crate::model_sql::{call, chained, discovery_error, load_transform_from_sql_file, object};
 use crate::project_discovery::{
     discover_macro_files, discover_source_registry, source_registry_by_name,
@@ -249,6 +249,107 @@ fn discovery_error_from(
     Ok(raised)
 }
 
+/// The discovery error for an unresolved pipeline source. An unknown driving input points at
+/// its quoted name in the model that reads it, with the declared sources as help.
+fn source_resolution_error(
+    py: Python<'_>,
+    error: &SourceError,
+    drafts: &[Draft<'_>],
+    sources: &HashSet<String>,
+) -> PyResult<PyErr> {
+    let raised: PyErr = discovery_error(py, error.message.clone());
+    let Some((transform, input)) = &error.unknown_input else {
+        return Ok(raised);
+    };
+    let Some(model) = drafts
+        .iter()
+        .flat_map(|draft| &draft.transforms)
+        .find(|model| {
+            model
+                .getattr("name")
+                .and_then(|name| text(&name))
+                .is_ok_and(|name| name == *transform)
+        })
+    else {
+        return Ok(raised);
+    };
+    let path: Bound<'_, PyAny> = model.getattr("source_file_path")?;
+    if path.is_none() {
+        return Ok(raised);
+    }
+    let contents: String = fs::read_to_string(text(&path)?).unwrap_or_default();
+    let (line, column, end_column): (i64, i64, Option<i64>) =
+        quoted_name_position(&contents, input).map_or_else(
+            || {
+                Ok::<_, PyErr>((
+                    model.getattr("source_line")?.extract()?,
+                    model.getattr("source_column")?.extract()?,
+                    None,
+                ))
+            },
+            |(line, column, width)| Ok((line, column, Some(column + width - 1))),
+        )?;
+    let diagnostics: Bound<'_, PyModule> = py.import("sqltide.diagnostics.models")?;
+    let types: Bound<'_, PyModule> = py.import("sqltide.diagnostics.types")?;
+    let location: Bound<'_, PyAny> = call(
+        &diagnostics.getattr("SourceLocation")?,
+        &[
+            ("path", path),
+            ("line", object(py, line)?),
+            ("column", object(py, column)?),
+            ("end_line", object(py, end_column.map(|_| line))?),
+            ("end_column", object(py, end_column)?),
+        ],
+    )?;
+    let mut declared: Vec<&str> = sources.iter().map(String::as_str).collect();
+    declared.sort_unstable();
+    let help: String = if declared.is_empty() {
+        format!("declare a source named '{input}' under sources/")
+    } else {
+        format!(
+            "name a declared source ({}) or another model, or declare '{input}' under sources/",
+            declared.join(", ")
+        )
+    };
+    let diagnostic: Bound<'_, PyAny> = call(
+        &diagnostics.getattr("CompilerDiagnostic")?,
+        &[
+            (
+                "phase",
+                types.getattr("DiagnosticPhase")?.getattr("DISCOVERY")?,
+            ),
+            (
+                "severity",
+                types.getattr("DiagnosticSeverity")?.getattr("ERROR")?,
+            ),
+            ("code", object(py, "SQT-DISCOVERY-001")?),
+            ("message", object(py, error.message.as_str())?),
+            ("resource_name", object(py, transform.as_str())?),
+            ("location", location),
+            ("help", object(py, help)?),
+        ],
+    )?;
+    raised.value(py).setattr("diagnostic", diagnostic)?;
+    Ok(raised)
+}
+
+/// The 1-based line and column of the first `'name'` or `"name"` in `contents`, and its width.
+fn quoted_name_position(contents: &str, name: &str) -> Option<(i64, i64, i64)> {
+    let offset: usize = ['\'', '"']
+        .iter()
+        .filter_map(|quote| contents.find(&format!("{quote}{name}{quote}")))
+        .min()?;
+    let before: &str = &contents[..offset];
+    let line: usize = before.matches('\n').count() + 1;
+    let column: usize = before.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    let width: usize = name.chars().count() + 2;
+    Some((
+        i64::try_from(line).ok()?,
+        i64::try_from(column).ok()?,
+        i64::try_from(width).ok()?,
+    ))
+}
+
 /// Require the configured pipeline prefix and, when configured, the naming macro's name.
 fn validate_pipeline_name(
     py: Python<'_>,
@@ -464,7 +565,7 @@ pub(crate) fn load_pipeline_directories<'py>(
     let inputs: HashMap<String, String> = transforms_by_name(py, &drafts)?.into_iter().collect();
     let transform_step: Bound<'py, PyAny> =
         py.import(DISCOVERY_MODELS)?.getattr("TransformStep")?;
-    let pipelines: Vec<(String, Vec<(String, String)>)> = drafts
+    let pipelines: Vec<PipelineTransforms> = drafts
         .iter()
         .map(|draft| {
             let mut transforms: Vec<(String, String)> = Vec::new();
@@ -476,21 +577,24 @@ pub(crate) fn load_pipeline_directories<'py>(
                     ));
                 }
             }
-            Ok((text(&draft.pipeline_dir)?, transforms))
+            Ok(PipelineTransforms {
+                directory: text(&draft.pipeline_dir)?,
+                transforms,
+            })
         })
         .collect::<PyResult<_>>()?;
     let sources: HashSet<String> = sources_by_name
         .try_iter()?
         .map(|name| name?.extract::<String>())
         .collect::<PyResult<_>>()?;
-    let (source_names, source_error) = infer_pipeline_sources(pipelines, inputs, sources);
+    let (source_names, source_error) = pipeline_sources(&pipelines, &inputs, &sources);
     let pipeline_class: Bound<'py, PyAny> = py.import(DISCOVERY_MODELS)?.getattr("Pipeline")?;
     let mut loaded: Vec<Bound<'py, PyAny>> = Vec::new();
     for (index, draft) in drafts.iter().enumerate() {
         if index == source_names.len()
-            && let Some(message) = &source_error
+            && let Some(error) = &source_error
         {
-            return Err(discovery_error(py, message.clone()));
+            return Err(source_resolution_error(py, error, &drafts, &sources)?);
         }
         let source: Option<Bound<'py, PyAny>> = match &source_names[index] {
             None => None,

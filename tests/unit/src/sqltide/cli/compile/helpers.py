@@ -95,6 +95,19 @@ SELECT CAST(1 AS UInt64) AS order_id FROM __ref("orders)
     )
 
 
+def write_unknown_driving_input_model(*, project_dir: Path) -> None:
+    (project_dir / "pipelines" / "pl__orders" / "orders_enriched.sql").write_text(
+        """MODEL (
+  engine "MergeTree()",
+  order_by ["order_id"],
+);
+
+SELECT CAST(1 AS UInt64) AS order_id FROM __source("orderz")
+""",
+        encoding="utf-8",
+    )
+
+
 def write_cross_pipeline_model_reference(*, project_dir: Path) -> None:
     project_path: Path = project_dir / "sqltide_project.toml"
     project_path.write_text(

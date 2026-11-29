@@ -333,6 +333,13 @@ fn execute_confirmed_direct_build<'py>(
                 ("request", request.clone()),
                 ("execution", execution.clone()),
                 ("captures", captures.clone()),
+                (
+                    "existing_relation_names",
+                    preview
+                        .getattr("warehouse_snapshot")?
+                        .getattr("catalog")?
+                        .call_method0("relation_names")?,
+                ),
             ],
         )?;
         let audit_result: Value<'py> = result.getattr("audit_result")?;
@@ -1012,20 +1019,24 @@ fn execute_direct_build_command<'py>(
                 true,
             )?;
         }
+        let mut arguments: Vec<(&str, Value<'py>)> = vec![
+            ("result", execution.getattr("build_result")?),
+            ("adapter_name", preview.getattr("adapter_name")?),
+            ("audit_result", audit_result),
+        ];
         let renderer: &str = if options.getattr("json_output")?.is_truthy()? {
             "render_direct_build_json"
         } else {
+            arguments.push(("verbose", options.getattr("verbose")?));
+            arguments.push((
+                "elapsed_seconds",
+                crate::cli::output::command_elapsed()
+                    .into_pyobject(py)?
+                    .into_any(),
+            ));
             "render_direct_build_text"
         };
-        let rendered: Value<'py> = native(
-            py,
-            renderer,
-            &[
-                ("result", execution.getattr("build_result")?),
-                ("adapter_name", preview.getattr("adapter_name")?),
-                ("audit_result", audit_result),
-            ],
-        )?;
+        let rendered: Value<'py> = native(py, renderer, &arguments)?;
         print(py, &rendered, false)?;
     }
     Ok(exit_code)
@@ -1453,6 +1464,13 @@ fn execute_virtual_build_command<'py>(
             ("result", result),
             ("database", preview.getattr("database")?),
             ("json_output", options.getattr("json_output")?),
+            ("verbose", options.getattr("verbose")?),
+            (
+                "elapsed_seconds",
+                crate::cli::output::command_elapsed()
+                    .into_pyobject(py)?
+                    .into_any(),
+            ),
         ],
     )?;
     print(py, &rendered, false)?;
@@ -1539,21 +1557,21 @@ fn execute_mixed_build_command<'py>(
         }
         let events_output: bool = options.getattr("events_output")?.is_truthy()?;
         if !events_output {
-            print_text(py, "\nPhase 1/2  VIRTUAL - staging deployment", false)?;
+            print_text(py, "\nPhase 1 of 2: virtual, staging the deployment", false)?;
         }
         let virtual_exit_code: Value<'py> = virtual_phase()?;
         if virtual_exit_code.is_truthy()? {
             if !events_output {
                 print_text(
                     py,
-                    "Direct phase skipped because virtual staging failed.",
+                    "\u{2717} Direct phase skipped  virtual staging failed, so nothing was applied in place",
                     true,
                 )?;
             }
             return Ok(virtual_exit_code);
         }
         if !events_output {
-            print_text(py, "\nPhase 2/2  DIRECT - applying immediately", false)?;
+            print_text(py, "\nPhase 2 of 2: direct, applying in place", false)?;
         }
         let direct_exit_code: Value<'py> = direct_phase()?;
         if !events_output {
@@ -1564,8 +1582,8 @@ fn execute_mixed_build_command<'py>(
                 print_text(
                     py,
                     &format!(
-                        "Mixed build failed during the direct phase. The virtual deployment \
-                         remains staged as {deployment_id}."
+                        "\u{2717} Direct phase failed  the virtual deployment {deployment_id} \
+                         stays staged"
                     ),
                     true,
                 )?;
@@ -1573,8 +1591,9 @@ fn execute_mixed_build_command<'py>(
                 print_text(
                     py,
                     &format!(
-                        "\nMixed Build Complete\nDirect changes are live. Virtual changes remain \
-                         staged until promoted with:\n  sqt deployment promote {deployment_id}"
+                        "\n\u{2713} Mixed build complete  direct changes are live; virtual \
+                         changes stay staged as {deployment_id}\nNext:\n  sqt deployment \
+                         promote {deployment_id}    publish them to consumers"
                     ),
                     false,
                 )?;

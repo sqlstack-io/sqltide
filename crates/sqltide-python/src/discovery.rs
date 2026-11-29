@@ -201,7 +201,8 @@ pub(crate) fn infer_pipeline_sources(
             transforms,
         })
         .collect();
-    pipeline_sources(&pipelines, &inputs_by_transform, &sources)
+    let (resolved, error) = pipeline_sources(&pipelines, &inputs_by_transform, &sources);
+    (resolved, error.map(|error| error.message))
 }
 
 /// `(name, is table, defines replay_on_change, defines bounded_replay_fallback)`.

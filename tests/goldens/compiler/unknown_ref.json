@@ -4,9 +4,13 @@
   "exit_code": 1,
   "project": "unknown_ref",
   "stderr": [
-    "error [SQT-DISCOVERY-001] Pipeline directory '<project>/pipelines/pl__orders' references unknown driving input 'missing_model'",
-    "phase: discovery",
-    "--> <project>/sqltide_project.toml:1:1"
+    "error[SQT-DISCOVERY-001]: Pipeline directory '<project>/pipelines/pl__orders' references unknown driving input 'missing_model'",
+    "  --> pipelines/pl__orders/orders_enriched.sql:30:12",
+    "   |",
+    "30 | FROM __ref(\"missing_model\")",
+    "   |            ^^^^^^^^^^^^^^^",
+    "  = note: in orders_enriched",
+    "  = help: name a declared source (orders) or another model, or declare 'missing_model' under sources/"
   ],
   "stdout": []
 }

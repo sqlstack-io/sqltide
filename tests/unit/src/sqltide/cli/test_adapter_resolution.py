@@ -126,40 +126,23 @@ max_table_size_to_drop = "100GiB"
             expected_catalog_load_count=1,
             expected_query_count=1,
             expected_connection_closed=True,
-            expected_stdout="""Plan Ready
-Database: analytics
-Subtrees to rebuild: 2
-Planned steps: 12
+            expected_stdout="""\
+Create (3)  as a new deployment in analytics                                    sqt build
+\u251c\u2500\u2500 tbl__orders_clean       new, filled from raw__orders
+\u251c\u2500\u2500 tbl__orders_enriched    new, filled from raw__orders
+\u2514\u2500\u2500 tbl__payments_enriched  new, filled from raw__payments
 
-Subtrees:
-Subtree 1
-[replay start] raw__orders
-\u251c\u2500\u2500 [live target] tbl__orders_clean
-\u2514\u2500\u2500 [live target] tbl__orders_enriched
+Supporting objects (6)  sources and objects no rebuild covers
+\u251c\u2500\u2500 kafka__orders    new kafka table
+\u251c\u2500\u2500 kafka__payments  new kafka table
+\u251c\u2500\u2500 mv__orders       new materialized view
+\u251c\u2500\u2500 mv__payments     new materialized view
+\u251c\u2500\u2500 raw__orders      new table
+\u2514\u2500\u2500 raw__payments    new table
 
-Subtree 2
-[replay start] raw__payments
-\u2514\u2500\u2500 [live target] tbl__payments_enriched
-
-New targets:
-- tbl__orders_clean
-- tbl__orders_enriched
-- tbl__payments_enriched
-
-Diffs:
-- kafka__orders
-- kafka__payments
-- mv__orders
-- tbl__orders_clean
-- tbl__orders_enriched
-- mv__payments
-- tbl__payments_enriched
-- raw__orders
-- raw__payments
-Run `sqt plan --verbose` to show full diffs
-
-Warnings:
-- none
+\u2713 Plan complete  3 to create, 6 supporting objects; consumers see it only after sqt \
+deployment promote
+  (-v shows the SQL diff)
 """,
             expected_redacted_secret="project-secret",
         )

@@ -207,13 +207,12 @@ def test_given_direct_plan_when_serializing_then_preserves_complete_nested_ident
         CliDirectPlanRenderingTestCase(
             description="renders replay propagation and standalone rebuilds as a compact forest",
             expected_fragments=(
-                "Rebuild paths:",
-                "[replay source] raw__orders [offsets]",
-                "├── [replay root] order_cancellations",
-                "└── [replay root] orders",
-                "    └── [rebuild] enriched_orders",
-                "[rebuild] region_lookup",
-                "Model decisions:",
+                "Rebuild (4)  in place in analytics",
+                "├── order_cancellations  rebuild tbl__order_cancellations, replaying raw__orders",
+                "├── orders               rebuild tbl__orders, replaying raw__orders",
+                "├── enriched_orders      rebuild tbl__enriched_orders, fed by orders",
+                "└── region_lookup        recreate tbl__region_lookup, no replay",
+                "✓ Plan complete  4 models to rebuild in place, 2 replay roots",
             ),
         )
     ],
