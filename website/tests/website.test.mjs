@@ -88,7 +88,7 @@ test('homepage shows promotion and rollback without JavaScript', async ({ browse
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change live pipelines without downtime.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change streaming pipelines without downtime.');
   const hero = page.locator('.hero .actions').getByRole('link');
   await expect(hero).toHaveText(['Try the demo', 'Read the docs']);
   await expect(hero.first()).toHaveAttribute('href', '/demo/');
