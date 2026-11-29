@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.74.0](https://github.com/sqlstack-io/sqltide/compare/v0.73.0...v0.74.0) (2026-11-29)
+
+
+### Features
+
+* **cli:** say what sqt build and sqt dev are doing ([#437](https://github.com/sqlstack-io/sqltide/issues/437)) ([418d319](https://github.com/sqlstack-io/sqltide/commit/418d31944751d41e76c65710cf8d00ce294a96b4))
+
+
+### Bug Fixes
+
+* **cli:** pluralise the sqt test rerun heading by failures ([#436](https://github.com/sqlstack-io/sqltide/issues/436)) ([2d7e752](https://github.com/sqlstack-io/sqltide/commit/2d7e75207c9c4704516f24abe85aba4fe1142c0c))
+
+
+### Documentation
+
+* **website:** refresh homepage terminal output for 0.73.0 ([#433](https://github.com/sqlstack-io/sqltide/issues/433)) ([4502377](https://github.com/sqlstack-io/sqltide/commit/4502377bc601d66614264fab2f609f009c90cd11))
+
 ## [0.73.0](https://github.com/sqlstack-io/sqltide/compare/v0.72.0...v0.73.0) (2026-11-29)
 
 
