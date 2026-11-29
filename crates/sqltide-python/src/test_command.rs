@@ -457,7 +457,7 @@ fn render(
             String::new(),
         ));
     }
-    let heading: &str = if reruns.len() == 1 {
+    let heading: &str = if failed_count + error_count == 1 {
         "Rerun the failure"
     } else {
         "Rerun the failures"
