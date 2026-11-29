@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.73.0](https://github.com/sqlstack-io/sqltide/compare/v0.72.0...v0.73.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* human output of sqt playground, the sqt dev banner and warehouse connection errors changed; scripts should read --json. Existing --json shapes are unchanged.
+* human output of sqt deployment promote, sqt deployment rollback, sqt test and sqt compile changed; scripts should read --json. Existing --json shapes are unchanged.
+
+### Features
+
+* quiet sqt playground, rework sqt dev startup and warehouse errors ([#432](https://github.com/sqlstack-io/sqltide/issues/432)) ([6a2716b](https://github.com/sqlstack-io/sqltide/commit/6a2716b50fe26f8f738fdf1c8ffe0724f7de7f02))
+* rewrite deployment promote/rollback, sqt test and sqt compile output ([#430](https://github.com/sqlstack-io/sqltide/issues/430)) ([f717424](https://github.com/sqlstack-io/sqltide/commit/f7174241d81eaec83d5abf0361ab8be4b3e4791a))
+
 ## [0.72.0](https://github.com/sqlstack-io/sqltide/compare/v0.71.0...v0.72.0) (2026-11-29)
 
 
