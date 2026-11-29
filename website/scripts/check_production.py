@@ -1,4 +1,4 @@
-"""Check production indexing and ensure unselected hero routes cannot be published."""
+"""Check production indexing: canonical links, sitemap and robots."""
 
 from html.parser import HTMLParser
 from pathlib import Path
@@ -36,8 +36,6 @@ for page in pages:
     assert head.canonical == ORIGIN + route, (page, head.canonical)
     assert not head.noindex, page
     validated += 1
-for concept in ["virtual-lifecycle", "sql-plan", "ingestion-replay"]:
-    assert not (ROOT / "concepts" / concept).exists(), "Unselected concept reached production"
 locations = {
     element.text
     for sitemap in ROOT.glob("sitemap-*.xml")
@@ -46,15 +44,6 @@ locations = {
     )
 }
 assert {ORIGIN + "/", ORIGIN + "/docs/", ORIGIN + "/docs/quickstart/"} <= locations
-assert all(
-    url.startswith(ORIGIN + "/") and not url.startswith(ORIGIN + "/concepts/") for url in locations
-)
+assert all(url.startswith(ORIGIN + "/") for url in locations)
 assert "Disallow: /\n" not in (ROOT / "robots.txt").read_text()
-home = (ROOT / "index.html").read_text()
-assert 'data-showcase="virtual"' in home, "Selected virtual hero missing from production"
-assert 'class="deployment-status status-b">Getting new events' in home, "Static explanation missing"
-assert home.count("Switching moves one view at a time") == 1
-print(
-    f"Production: {validated} indexable canonical pages; "
-    "selected virtual hero; sitemap includes homepage/docs; no review concepts"
-)
+print(f"Production: {validated} indexable canonical pages; sitemap includes homepage/docs")

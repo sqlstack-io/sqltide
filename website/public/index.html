@@ -4,13 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SQLTide · Streaming SQL pipelines for ClickHouse</title>
-    <meta name="description" content="Write streaming pipelines for ClickHouse in SQL. Check a change on real data before your queries switch to it.">
+    <meta name="description" content="Streaming SQL pipelines for ClickHouse. SQLTide builds each change beside the live version, so you can promote it, or roll it back, with one command.">
     <meta name="color-scheme" content="light dark">
     <link rel="canonical" href="https://sqltide.io/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="SQLTide">
     <meta property="og:title" content="SQLTide · Streaming SQL pipelines for ClickHouse">
-    <meta property="og:description" content="Write streaming pipelines for ClickHouse in SQL. Check a change on real data before your queries switch to it.">
+    <meta property="og:description" content="Streaming SQL pipelines for ClickHouse. SQLTide builds each change beside the live version, so you can promote it, or roll it back, with one command.">
     <meta property="og:url" content="https://sqltide.io/">
     <meta property="og:image" content="https://sqltide.io/assets/og-sqltide-card.png">
     <meta property="og:image:width" content="1200">
@@ -29,9 +29,7 @@
       })();
     </script>
     <link rel="stylesheet" href="/styles.css">
-    <link rel="stylesheet" href="/hero-showcase.css">
     <script src="/site.js" defer></script>
-    <script src="/hero-showcase.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -61,85 +59,239 @@
       </div>
     </header>
     <main id="main">
-      <div class="wrap">
-        <section class="hero" aria-labelledby="hero-title">
-          <div>
-            <p class="eyebrow">Streaming SQL pipelines for ClickHouse</p>
-            <h1 id="hero-title">Change live pipelines without downtime.</h1>
-            <p class="lede">Write each step of your pipeline as SQL. When you change a step, SQLTide can build the new version alongside the running one and fill it with the events already stored in ClickHouse. Check the results, then point your queries at the new version.</p>
-            <div class="actions">
-              <a class="button primary" href="/demo/">Try the demo</a>
-              <a class="button" href="/docs/quickstart/">Quickstart</a>
-              <a class="button" href="https://github.com/sqlstack-io/sqltide">View on GitHub</a>
-            </div>
+      <div class="wrap hero">
+        <div class="hero-text">
+          <p class="eyebrow">SQL pipelines for ClickHouse</p>
+          <h1 id="hero-title">Change streaming pipelines without downtime.</h1>
+          <p class="tagline"><span>Declarative SQL.</span> <span>Instant promotion.</span> <span>Instant rollback.</span></p>
+          <p class="lede">SQLTide builds each change beside the live version, so your queries move to it, or back again, with one command.</p>
+          <div class="actions">
             <div class="command install"><code><span aria-hidden="true">$ </span>pip install sqltide</code><button type="button" class="copy" data-copy="pip install sqltide" aria-label="Copy install command" hidden>Copy</button></div>
+            <span class="actions-break" aria-hidden="true"></span>
+            <a class="button primary" href="/demo/">Try the demo</a>
+            <a class="button" href="/docs/quickstart/">Read the docs</a>
           </div>
-          <figure class="showcase virtual-showcase" data-showcase="virtual" data-stage="2" aria-labelledby="showcase-title">
-            <div class="showcase-top"><span>Example</span><span>Orders pipeline</span></div>
-            <h2 id="showcase-title">Change a filter, compare the results, then switch your query to the new version.</h2>
-            <div class="virtual-change"><span>The change: only report orders of $1 or more</span><code>amount_cents &gt;= 0 → <mark>&gt;= 100</mark></code></div>
-            <div class="consumer-binding">
-              <span>Your query doesn’t change</span>
-              <code>SELECT * FROM tbl__order_report</code>
-              <strong class="binding-status">Reads the current version</strong>
-            </div>
-            <div class="virtual-bindings" aria-hidden="true">
-              <svg viewBox="0 0 400 36" preserveAspectRatio="none"><path class="binding-a" d="M200 0V12H96V32m-5-6 5 6 5-6"/><path class="binding-b" d="M200 12H304V32m-5-6 5 6 5-6"/></svg>
-            </div>
-            <div class="deployment-pair" aria-label="The two versions behind your query">
-              <div class="deployment-card deployment-a">
-                <strong class="version-a">Current version</strong>
-                <span class="deployment-status status-a">Serving queries</span>
-              </div>
-              <div class="deployment-card deployment-b">
-                <strong>New version</strong>
-                <span class="deployment-status status-b">Getting new events</span>
-              </div>
-            </div>
-            <div class="virtual-input"><span class="input-status">New events reach both versions; stored history fills the new one</span></div>
-            <div class="showcase-steps" aria-label="Explanation steps" hidden>
-              <button type="button" data-step="0">Plan</button><button type="button" data-step="1">Build</button><button type="button" data-step="2" aria-pressed="true">Check</button><button type="button" data-step="3">Switch</button>
-            </div>
-            <div class="showcase-summary">
-              <p class="stage-description">Compare the two versions. Your queries still read the current one, and both keep getting new events.</p>
-            </div>
-            <div class="showcase-controls" hidden><button type="button" data-play>Play walkthrough</button><a href="/docs/quickstart/">Try it yourself →</a></div>
-            <figcaption>Switching moves one view at a time, not the whole pipeline. <a href="/docs/concepts/deployments/#promote">How switching works</a></figcaption>
-          </figure>
-        </section>
-        <ul class="languages" aria-label="Product requirements"><li>ClickHouse</li><li>Python 3.12+</li><li>Open source · Apache-2.0</li></ul>
-        <section class="workflow" id="how" aria-labelledby="workflow-title">
-          <h2 id="workflow-title">How a change goes live</h2>
-          <p class="section-intro">By default <code>sqt build</code> drops the selected tables and refills them in place, while queries keep reading them. In virtual mode it builds next to the current tables instead, so you can check a change before your queries move to it. The steps below follow virtual mode.</p>
-          <ol class="steps">
-            <li><span class="step-number">01 · Write</span><h3>Write the pipeline in SQL</h3><p>Each model is a SQL file with typed columns. <code>sqt compile</code> checks them on your machine, without connecting to ClickHouse.</p><a class="detail-link" href="/docs/cli/compile/">Compile your models →</a></li>
-            <li><span class="step-number">02 · Plan</span><h3>See what will change</h3><p><code>sqt plan</code> lists the tables a change rebuilds and the history it replays. It doesn’t change anything in ClickHouse.</p><a class="detail-link" href="/docs/cli/plan/">Read a plan →</a></li>
-            <li><span class="step-number">03 · Build and check</span><h3>Check the new version</h3><p>In virtual mode, <code>sqt build</code> creates the new tables next to the current ones and fills them. Your queries keep reading the current version while you compare.</p><a class="detail-link" href="/docs/concepts/deployments/#build">Build and check →</a></li>
-            <li><span class="step-number">04 · Promote</span><h3>Switch your queries over</h3><p>Promoting points the views your queries read at the version you checked. A build never does this on its own.</p><a class="detail-link" href="/docs/concepts/deployments/#promote">Promote a version →</a></li>
-          </ol>
-          <p class="workflow-limit"><a href="/docs/concepts/deployments/#promote">What promotion switches, and what it doesn’t →</a></p>
-        </section>
-        <section class="more" aria-labelledby="operate-title">
-          <h2 id="operate-title">Replay, tests and a local UI</h2>
-          <div class="more-grid">
-            <article><h3>Replay stored history</h3><p>Rebuild a table from the source history SQLTide keeps in ClickHouse. Replay can deliver a row twice, so your SQL and table engine need to handle duplicates.</p><a class="detail-link" href="/docs/concepts/replay-lineage/">How replay works →</a></article>
-            <article><h3>Test models with example data</h3><p>Write SQL tests with fixed inputs and run them before you deploy.</p><div class="command"><code>sqt test</code></div><a class="detail-link" href="/docs/concepts/testing/">SQL testing →</a></article>
-            <article><h3>See what’s running</h3><p>A local UI shows your models, sources, runs and deployments.</p><div class="command"><code>sqt dev</code></div><a class="detail-link" href="/demo/">Open the UI demo →</a></article>
-          </div>
-        </section>
-        <section class="closing" aria-labelledby="closing-title">
-          <h2 id="closing-title">Try it</h2>
-          <p class="section-intro">Look around the UI in your browser, or run the playground on your machine with Docker.</p>
-          <div class="actions"><a class="button primary" href="/demo/">Try the demo</a><a class="button" href="/docs/quickstart/">Quickstart</a></div>
-          <div class="command try-commands"><code><span aria-hidden="true">$ </span>pip install sqltide
-<span aria-hidden="true">$ </span>sqt playground</code></div>
-          <p><code>sqt playground</code> creates a small orders project and starts ClickHouse for it. <a href="/docs/cli/playground/">How the playground works →</a></p>
-        </section>
+        </div>
+<pre class="terminal hero-terminal"><span class="cmd">sqt build</span>
+<span class="dim">…</span>
+Virtual Build Ready
+Database: sqltide_playground
+Deployment: 20261129T091123Z_4d42c3
+
+<span class="cmd">sqt deployment promote --latest</span>
+<span class="dim">…</span>
+Published views:
+- tbl__order_report -&gt; <span class="ok">tbl__order_report__20261129T091123Z_4d42c3</span>
+
+<span class="cmd">sqt deployment rollback --previous</span>
+<span class="dim">…</span>
+Proceed with rollback? [y/N] y
+Rollback Complete
+<span class="dim">…</span>
+Published views:
+- tbl__order_report -&gt; <span class="ok">tbl__order_report__20261129T091117Z_64e563</span></pre>
       </div>
+
+      <section aria-labelledby="problems-title">
+        <div class="wrap">
+          <h2 id="problems-title">Where pipeline changes go wrong</h2>
+          <div class="problems">
+            <div class="card"><h3>Rebuilds happen in front of users</h3><p>Change a materialized view and its table empties and refills while people query it.</p></div>
+            <div class="card"><h3>History gets left behind</h3><p>A new version only sees events from now on, unless someone backfills it by hand.</p></div>
+            <div class="card"><h3>There’s no way back</h3><p>Once the old table is gone, undoing a bad change means rebuilding it.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" aria-labelledby="workflow-title">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 id="workflow-title">How a change goes live</h2>
+            <p>Your query reads the same view throughout. Only what it points at changes.</p>
+          </div>
+          <div class="steps">
+            <div class="step">
+              <div class="step-text">
+                <span class="step-number">01 · Write</span>
+                <h3>Declare the pipeline in SQL</h3>
+                <p>Each model is a typed SQL file. <code>sqt plan</code> shows what a change rebuilds, and changes nothing.</p>
+                <a class="detail-link" href="/docs/cli/plan/">Read a plan →</a>
+              </div>
+<pre class="terminal"><span class="cm">-- pipelines/pl__orders/order_report.sql</span>
+SELECT
+  order_id::UInt64 AS order_id,
+  status::String AS status,
+  total_cents::Int64 AS total_cents,
+  <span class="dim">…</span>
+FROM __source("orders")
+WHERE status = 'completed'
+
+<span class="cmd">sqt plan --verbose</span>
+<span class="dim">…</span>
+Transform: mv__order_report
+Affects live target: tbl__order_report
+<span class="dim">…</span>
+<span class="ok">+WHERE status = 'completed'</span>
+<span class="dim">…</span>
+Workflow:
+- prepare staged objects for subtree rooted at tbl__order_report
+- backfill from playground_orders
+- audit staged tbl__order_report
+- publish tbl__order_report</pre>
+            </div>
+
+            <div class="step">
+              <div class="step-text">
+                <span class="step-number">02 · Build</span>
+                <h3>Build beside the live version</h3>
+                <p>The new version fills from the events already stored in ClickHouse. Your queries keep reading the current one.</p>
+                <a class="detail-link" href="/docs/concepts/deployments/#build">Build a version →</a>
+              </div>
+<pre class="terminal"><span class="cm"># sqltide_project.toml</span>
+[defaults]
+pipeline_mode = "virtual"
+
+<span class="cmd">sqt build</span>
+<span class="dim">…</span>
+Proceed with build? [y/N] y
+Virtual Build Ready
+Database: sqltide_playground
+Deployment: 20261129T091123Z_4d42c3
+<span class="dim">…</span>
+Roots:
+- tbl__order_report
+  state: active_view_present
+  strategy: bounded_replay
+  active deployment: 20261129T091117Z_64e563
+
+Replay execution:
+- tbl__order_report  warehouse-written rows: 2</pre>
+            </div>
+
+            <div class="step">
+              <div class="step-text">
+                <span class="step-number">03 · Check</span>
+                <h3>Compare on live data</h3>
+                <p>New events reach both versions, so you can compare them side by side before anyone sees the change.</p>
+                <a class="detail-link" href="/docs/concepts/deployments/#audit-staged-data">Compare and audit →</a>
+              </div>
+<pre class="terminal"><span class="cm"># two new orders arrive, then the same query runs against both versions</span>
+<span class="cmd">sqt playground query consumer.sql --compare</span>
+Published (what consumers read):
+order_id  status     total_cents
+1         completed  2500
+2         pending    1800
+3         completed  4200
+4         completed  3100
+5         pending    900
+(5 rows)
+
+Unpublished deployment 20261129T091123Z_4d42c3:
+order_id  status     total_cents
+1         completed  2500
+3         completed  4200
+4         completed  3100
+(3 rows)</pre>
+            </div>
+
+            <div class="step">
+              <div class="step-text">
+                <span class="step-number">04 · Promote</span>
+                <h3>Switch over in one command</h3>
+                <p>Promoting points the views your queries read at the new version. No data moves, so it takes moments.</p>
+                <a class="detail-link" href="/docs/concepts/deployments/#promote">Promote a version →</a>
+              </div>
+<pre class="terminal"><span class="cmd">sqt deployment promote --latest</span>
+Promoting deployment 20261129T091123Z_4d42c3
+<span class="ok">Promotion Complete</span>
+<span class="dim">…</span>
+Published views:
+- tbl__order_report -&gt; tbl__order_report__20261129T091123Z_4d42c3
+
+<span class="cmd">sqt playground query consumer.sql</span>
+order_id  status     total_cents
+1         completed  2500
+3         completed  4200
+4         completed  3100
+(3 rows)</pre>
+            </div>
+
+            <div class="step">
+              <div class="step-text">
+                <span class="step-number">05 · Roll back</span>
+                <h3>Go back just as fast</h3>
+                <p>The previous version keeps running after promotion. Rolling back points the views at it again, with every event it received in the meantime.</p>
+                <a class="detail-link" href="/docs/concepts/deployments/#roll-back">Roll back →</a>
+              </div>
+<pre class="terminal"><span class="cmd">sqt deployment rollback --previous</span>
+Rollback Preview
+Database: sqltide_playground
+Current deployment: 20261129T091123Z_4d42c3
+Target deployment: 20261129T091117Z_64e563
+<span class="dim">…</span>
+Proceed with rollback? [y/N] y
+<span class="ok">Rollback Complete</span>
+<span class="dim">…</span>
+
+<span class="cmd">sqt playground query consumer.sql</span>
+order_id  status     total_cents
+1         completed  2500
+2         pending    1800
+3         completed  4200
+4         completed  3100
+5         pending    900
+(5 rows)</pre>
+            </div>
+          </div>
+          <p class="caption">Real <code>sqt</code> output from the playground, cut down where marked <code>…</code>.</p>
+        </div>
+      </section>
+
+      <section aria-labelledby="more-title">
+        <div class="wrap">
+          <h2 id="more-title">Built for streaming</h2>
+          <div class="problems">
+            <div class="card"><h3>Replay stored history</h3><p>Rebuild a table from the source history SQLTide keeps in ClickHouse.</p><a class="detail-link" href="/docs/concepts/replay-lineage/">How replay works →</a></div>
+            <div class="card"><h3>Test models with example data</h3><p>Write SQL tests with fixed inputs and run them with <code>sqt test</code> before you deploy.</p><a class="detail-link" href="/docs/concepts/testing/">SQL testing →</a></div>
+            <div class="card"><h3>See what’s running</h3><p><code>sqt dev</code> opens a local UI with your models, sources, runs and deployments.</p><a class="detail-link" href="/demo/">Open the UI demo →</a></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="start" aria-labelledby="start-title">
+        <div class="wrap start">
+          <div>
+            <h2 id="start-title">Start in a minute</h2>
+            <p class="lede">The playground creates a small orders project and runs ClickHouse for it in Docker.</p>
+            <ul>
+              <li>ClickHouse, with Python 3.12 or newer.</li>
+              <li>Free and open source, Apache-2.0.</li>
+            </ul>
+          </div>
+<pre class="terminal"><span class="cmd">pip install sqltide</span>
+<span class="cmd">sqt playground</span>
+<span class="dim">…</span>
+<span class="ok">The playground is running.</span>
+
+Next:
+  sqt build</pre>
+        </div>
+      </section>
+
+      <section class="closing" aria-labelledby="closing-title">
+        <div class="wrap">
+          <h2 id="closing-title">Ship your next change without downtime</h2>
+          <p>Look around the UI in your browser, or follow the quickstart on your machine.</p>
+          <div class="actions">
+            <a class="button primary" href="/demo/">Try the demo</a>
+            <a class="button" href="/docs/quickstart/">Quickstart</a>
+          </div>
+        </div>
+      </section>
     </main>
     <footer class="wrap">
       <div class="footer-main"><span>SQLTide · Apache-2.0</span><nav aria-label="Resources"><a href="/docs/">Docs</a><a href="/demo/">Demo</a><a href="https://github.com/sqlstack-io/sqltide">GitHub</a><a href="https://discord.com/invite/gATNYuBK6">Discord</a><a href="https://pypi.org/project/sqltide/">PyPI</a></nav></div>
-      <div class="sqlstack-family"><a class="sqlstack-brand" href="https://sqlstack.io"><img class="sqlstack-light" src="/assets/sqlstack.png" alt="" width="28" height="23"><img class="sqlstack-dark" src="/assets/sqlstack-dark.png" alt="" width="28" height="23"><span>Part of SQLStack</span></a><nav aria-label="SQLStack tools"><a href="https://sqlbuild.com">SQLBuild</a><a href="https://sqlclean.io">SQLClean</a><a href="/">SQLTide</a><a href="https://fensu.io">Fensu</a></nav></div>
+      <div class="sqlstack-family"><a class="sqlstack-brand" href="https://sqlstack.io"><img class="sqlstack-light" src="/assets/sqlstack.png" alt="" width="28" height="23"><img class="sqlstack-dark" src="/assets/sqlstack-dark.png" alt="" width="28" height="23"><span>Part of SQLStack</span></a><nav aria-label="SQLStack tools"><a href="https://sqlbuild.com">SQLBuild</a><a href="https://sqlclean.io">SQLClean</a><a href="https://sqlbabel.io">SQLBabel</a><a href="https://sqlload.io">SQLLoad</a><a href="/">SQLTide</a><a href="https://fensu.io">Fensu</a></nav></div>
     </footer>
     <div id="copy-status" role="status" aria-live="polite" class="sr-only"></div>
   </body>
