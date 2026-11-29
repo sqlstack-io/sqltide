@@ -3,7 +3,9 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import cast
 
 from clickhouse_connect.driver.exceptions import OperationalError
-from urllib3.exceptions import ProxyError
+from urllib3 import HTTPConnectionPool
+from urllib3.connection import HTTPConnection
+from urllib3.exceptions import NewConnectionError, ProxyError, ReadTimeoutError
 
 from sqltide._native import UnreachableHostLogFilter, sql_canonicalize
 from sqltide.adapter.exceptions import AdapterWarehouseError
@@ -354,6 +356,22 @@ def connection_failure(
     setattr(driver_error, link, transport_error)
     driver_error.__suppress_context__ = suppress_context
     return driver_error
+
+
+def new_connection_error(cause: BaseException) -> NewConnectionError:
+    """urllib3's wrapper for a failed connection, a subclass of its ConnectTimeoutError."""
+    error: NewConnectionError = NewConnectionError(
+        HTTPConnection("warehouse.example.com", 8123), "Failed to establish a new connection"
+    )
+    error.__cause__ = cause
+    return error
+
+
+def read_timeout() -> ReadTimeoutError:
+    """urllib3's error for a response that did not arrive in time after connecting."""
+    return ReadTimeoutError(
+        HTTPConnectionPool("warehouse.example.com", 8123), "/", "Read timed out. (read timeout=30)"
+    )
 
 
 def proxy_failure(message: str, *, cause: BaseException) -> OperationalError:

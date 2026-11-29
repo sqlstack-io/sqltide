@@ -5,7 +5,7 @@ from typing import cast
 import clickhouse_connect
 import pytest
 from clickhouse_connect.driver.exceptions import DatabaseError, OperationalError
-from urllib3.exceptions import ConnectTimeoutError, NewConnectionError, ReadTimeoutError
+from urllib3.exceptions import ConnectTimeoutError
 
 from sqltide._native import UnreachableHostLogFilter, translate_clickhouse_driver_error
 from sqltide.adapter.exceptions import (
@@ -27,7 +27,9 @@ from tests.unit.src.sqltide.adapters.clickhouse._test_types import (
 from tests.unit.src.sqltide.adapters.clickhouse.helpers import (
     connection_failure,
     filter_driver_record,
+    new_connection_error,
     proxy_failure,
+    read_timeout,
 )
 
 _AUTHENTICATION_FAILED_MESSAGE: str = (
@@ -64,13 +66,6 @@ _REFUSED_WITH_TIMEOUT_SETTING_MESSAGE: str = (
     "Error HTTPConnectionPool(host='warehouse.example.com', port=8123): Max retries exceeded "
     "with url: /?receive_timeout=30&database=orders executing HTTP request attempt 1"
 )
-
-
-def new_connection_error(cause: BaseException) -> NewConnectionError:
-    """urllib3's wrapper for a failed connection, a subclass of its ConnectTimeoutError."""
-    error: NewConnectionError = NewConnectionError(None, "Failed to establish a new connection")
-    error.__cause__ = cause
-    return error
 
 
 @pytest.mark.parametrize(
@@ -155,7 +150,7 @@ def new_connection_error(cause: BaseException) -> NewConnectionError:
             description="keeps a read timeout as a timeout error",
             driver_error=connection_failure(
                 _CONNECT_TIMEOUT_MESSAGE,
-                cause=ReadTimeoutError(None, "/", "Read timed out. (read timeout=30)"),
+                cause=read_timeout(),
                 link="__cause__",
             ),
             expected_error_type=AdapterTimeoutError,
@@ -344,7 +339,9 @@ def test_given_unreachable_host_when_translating_then_endpoint_and_reason_are_at
             handled_errors=(
                 connection_failure(
                     _CONNECT_TIMEOUT_MESSAGE,
-                    cause=ConnectTimeoutError(None, "Connection to warehouse.example.com timed out."),
+                    cause=ConnectTimeoutError(
+                        None, "Connection to warehouse.example.com timed out."
+                    ),
                     link="__cause__",
                 ),
             ),
