@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://docs.streambuild.dev"
+Documentation = "https://sqltide.io/docs/"
 Issues = "https://github.com/sqlstack-io/sqltide/issues"
 Repository = "https://github.com/sqlstack-io/sqltide"
 
