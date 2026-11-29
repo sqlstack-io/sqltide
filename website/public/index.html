@@ -74,22 +74,20 @@
         </div>
 <pre class="terminal hero-terminal"><span class="cmd">sqt build</span>
 <span class="dim">…</span>
-<span class="ok strong">Virtual Build Ready</span>
-<span class="dim">Database:</span> sqltide_playground
-<span class="dim">Deployment:</span> <span class="arg">20261129T091123Z_4d42c3</span>
+<span class="ok">✓</span> <span class="strong">tbl__order_report</span>   2 rows, staged beside published <span class="dim">…</span>
+
+<span class="ok">✓</span> <span class="strong">Build complete</span>  deployment <span class="arg">20261129T135149Z_85b78c</span> staged <span class="dim">…</span>
 
 <span class="cmd">sqt deployment promote --latest</span>
-<span class="dim">…</span>
-<span class="dim">Published views:</span>
-- <span class="arg">tbl__order_report</span> -&gt; <span class="arg">tbl__order_report__20261129T091123Z_4d42c3</span>
+<span class="ok">✓</span> <span class="strong">Promoted</span>  <span class="arg">20261129T135149Z_85b78c</span> <span class="dim">…</span>, 1 view switched, <span class="dim">0.49s</span>
+└── <span class="strong">tbl__order_report</span>  → <span class="arg">tbl__order_report__20261129T135149Z_85b78c</span>
+Undo with sqt deployment rollback --previous
 
 <span class="cmd">sqt deployment rollback --previous</span>
 <span class="dim">…</span>
-Proceed with rollback? <span class="prompt">[y/N] y</span>
-<span class="ok strong">Rollback Complete</span>
-<span class="dim">…</span>
-<span class="dim">Published views:</span>
-- <span class="arg">tbl__order_report</span> -&gt; <span class="arg">tbl__order_report__20261129T091117Z_64e563</span></pre>
+Roll back to <span class="arg">20261129T135141Z_530e63</span>? <span class="prompt">[y/N] y</span>
+<span class="ok">✓</span> <span class="strong">Rolled back</span>  to <span class="arg">20261129T135141Z_530e63</span> <span class="dim">…</span>, 1 view switched, <span class="dim">0.14s</span>
+└── <span class="strong">tbl__order_report</span>  → <span class="arg">tbl__order_report__20261129T135141Z_530e63</span></pre>
       </div>
 
       <section aria-labelledby="problems-title">
@@ -126,18 +124,16 @@ Proceed with rollback? <span class="prompt">[y/N] y</span>
 <span class="kw">FROM</span> __source(<span class="str">"orders"</span>)
 <span class="kw">WHERE</span> status = <span class="str">'completed'</span>
 
-<span class="cmd">sqt plan --verbose</span>
+<span class="cmd">sqt plan -v</span>
 <span class="dim">…</span>
-<span class="dim">Transform:</span> <span class="arg">mv__order_report</span>
-<span class="dim">Affects live target:</span> <span class="arg">tbl__order_report</span>
-<span class="dim">…</span>
-<span class="ok">+WHERE status = 'completed'</span>
-<span class="dim">…</span>
-<span class="dim">Workflow:</span>
-- prepare staged objects for subtree rooted at tbl__order_report
-- backfill from playground_orders
-- audit staged tbl__order_report
-- publish tbl__order_report</pre>
+<span class="strong">Rebuild (1)  as a new deployment in sqltide_playground</span>  <span class="dim">…</span>
+└── <span class="strong">tbl__order_report</span>  replay playground_orders, all retained history
+    ├── <span class="dim">reason</span>   query changed (mv__order_report)
+    ├── <span class="dim">creates</span>  tbl__order_report, mv__order_report under deployment names
+    ├── <span class="dim">…</span>
+    └── <span class="dim">diff</span>     mv__order_report
+                 <span class="dim">…</span>
+                 <span class="ok">+WHERE status = 'completed'</span></pre>
             </div>
 
             <div class="step">
@@ -153,19 +149,17 @@ Proceed with rollback? <span class="prompt">[y/N] y</span>
 
 <span class="cmd">sqt build</span>
 <span class="dim">…</span>
-Proceed with build? <span class="prompt">[y/N] y</span>
-<span class="ok strong">Virtual Build Ready</span>
-<span class="dim">Database:</span> sqltide_playground
-<span class="dim">Deployment:</span> <span class="arg">20261129T091123Z_4d42c3</span>
+<span class="strong">Rebuild (1)  as a new deployment in sqltide_playground</span>  <span class="dim">…</span>
+└── <span class="strong">tbl__order_report</span>  replay playground_orders, all retained history
+    └── <span class="dim">reason</span>  query changed (mv__order_report)
 <span class="dim">…</span>
-<span class="dim">Roots:</span>
-- <span class="arg">tbl__order_report</span>
-  <span class="dim">state:</span> active_view_present
-  <span class="dim">strategy:</span> bounded_replay
-  <span class="dim">active deployment:</span> <span class="arg">20261129T091117Z_64e563</span>
+Proceed with build? <span class="prompt">[y/N] y</span>
+<span class="ok">✓</span> <span class="strong">tbl__order_report</span>   2 rows, staged beside published <span class="dim">…</span>
 
-<span class="dim">Replay execution:</span>
-- <span class="arg">tbl__order_report</span>  <span class="dim">warehouse-written rows:</span> 2</pre>
+<span class="ok">✓</span> <span class="strong">Build complete</span>  deployment <span class="arg">20261129T135149Z_85b78c</span> staged <span class="dim">…</span>, 2 rows, <span class="dim">5.56s</span>
+Next:
+  sqt deployment audit 20261129T135149Z_85b78c      check it
+  sqt deployment promote 20261129T135149Z_85b78c    publish it to consumers</pre>
             </div>
 
             <div class="step">
@@ -186,7 +180,7 @@ Published (what consumers read):
 <span class="warn">5         pending    900</span>
 <span class="dim">(5 rows)</span>
 
-Unpublished deployment <span class="arg">20261129T091123Z_4d42c3</span>:
+Unpublished deployment <span class="arg">20261129T135149Z_85b78c</span>:
 <span class="dim">order_id  status     total_cents</span>
 1         completed  2500
 3         completed  4200
@@ -202,11 +196,9 @@ Unpublished deployment <span class="arg">20261129T091123Z_4d42c3</span>:
                 <a class="detail-link" href="/docs/concepts/deployments/#promote">Promote a version →</a>
               </div>
 <pre class="terminal"><span class="cmd">sqt deployment promote --latest</span>
-Promoting deployment <span class="arg">20261129T091123Z_4d42c3</span>
-<span class="ok strong">Promotion Complete</span>
-<span class="dim">…</span>
-<span class="dim">Published views:</span>
-- <span class="arg">tbl__order_report</span> -&gt; <span class="arg">tbl__order_report__20261129T091123Z_4d42c3</span>
+<span class="ok">✓</span> <span class="strong">Promoted</span>  <span class="arg">20261129T135149Z_85b78c</span> <span class="dim">…</span>, 1 view switched, <span class="dim">0.49s</span>
+└── <span class="strong">tbl__order_report</span>  → <span class="arg">tbl__order_report__20261129T135149Z_85b78c</span>
+Undo with sqt deployment rollback --previous
 
 <span class="cmd">sqt playground query consumer.sql</span>
 <span class="dim">order_id  status     total_cents</span>
@@ -224,14 +216,13 @@ Promoting deployment <span class="arg">20261129T091123Z_4d42c3</span>
                 <a class="detail-link" href="/docs/concepts/deployments/#roll-back">Roll back →</a>
               </div>
 <pre class="terminal"><span class="cmd">sqt deployment rollback --previous</span>
-<span class="strong">Rollback Preview</span>
-<span class="dim">Database:</span> sqltide_playground
-<span class="dim">Current deployment:</span> <span class="arg">20261129T091123Z_4d42c3</span>
-<span class="dim">Target deployment:</span> <span class="arg">20261129T091117Z_64e563</span>
-<span class="dim">…</span>
-Proceed with rollback? <span class="prompt">[y/N] y</span>
-<span class="ok strong">Rollback Complete</span>
-<span class="dim">…</span>
+<span class="strong">Roll back (1)  in sqltide_playground</span>
+└── <span class="strong">tbl__order_report</span>  <span class="arg">20261129T135149Z_85b78c</span> → <span class="arg">20261129T135141Z_530e63</span>
+
+Roll back to <span class="arg">20261129T135141Z_530e63</span>? <span class="prompt">[y/N] y</span>
+<span class="ok">✓</span> <span class="strong">Rolled back</span>  to <span class="arg">20261129T135141Z_530e63</span> <span class="dim">…</span>, 1 view switched, <span class="dim">0.14s</span>
+└── <span class="strong">tbl__order_report</span>  → <span class="arg">tbl__order_report__20261129T135141Z_530e63</span>
+Undo with sqt deployment rollback 20261129T135149Z_85b78c
 
 <span class="cmd">sqt playground query consumer.sql</span>
 <span class="dim">order_id  status     total_cents</span>
@@ -270,10 +261,12 @@ Proceed with rollback? <span class="prompt">[y/N] y</span>
           </div>
 <pre class="terminal"><span class="cmd">pip install sqltide</span>
 <span class="cmd">sqt playground</span>
+<span class="ok">✓</span> <span class="strong">Created</span>  sqltide-playground <span class="dim">…</span>
 <span class="dim">…</span>
-<span class="ok">The playground is running.</span>
+<span class="ok">✓</span> <span class="strong">Playground running</span>  <span class="dim">…</span>, <span class="dim">4.90s</span>
 
 Next:
+  cd sqltide-playground
   sqt build</pre>
         </div>
       </section>
