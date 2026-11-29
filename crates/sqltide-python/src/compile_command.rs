@@ -1166,9 +1166,10 @@ fn run_compile<'py>(
         detail.push(cli_text::seconds(elapsed));
     }
     let lines: [String; 2] = [
-        cli_text::summary(style, true, "Compile complete", &detail.join(", ")),
+        cli_text::summary(style, true, "Project compiled", &detail.join(", ")),
         format!(
-            "Wrote {}/",
+            "  {} {}/",
+            style.muted("Wrote:"),
             crate::cli::render::shown_path(&target_dir.str()?.to_string()).trim_end_matches('/')
         ),
     ];
@@ -1235,7 +1236,7 @@ pub(crate) fn failure_json(py: Python<'_>, error: &PyErr) -> PyResult<String> {
 }
 
 /// A failed compile: `{"ok": false, "diagnostics": [...]}` on stdout with `--json`, otherwise
-/// the rendered error and `✗ Compile failed  N errors` on stderr.
+/// the rendered error and `✗ Project compiled  N errors` on stderr.
 fn report_compile_failure(
     py: Python<'_>,
     error: &PyErr,
@@ -1249,7 +1250,7 @@ fn report_compile_failure(
     let summary: String = cli_text::summary(
         crate::cli::style::terminal_style(py)?,
         false,
-        "Compile failed",
+        "Project compiled",
         &cli_text::counted(diagnostics.len(), "error"),
     );
     print(py, &text(py, &format!("{rendered}\n\n{summary}")), true)

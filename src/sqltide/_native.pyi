@@ -6174,6 +6174,7 @@ def confirm_build(
     options: BuildCommandOptions,
     plan_text: str,
     protection_requirements: tuple[BuildProtectionRequirement, ...] = (),
+    question: str = "Proceed with build?",
 ) -> bool: ...
 def validate_build_pipeline_limit(
     *,

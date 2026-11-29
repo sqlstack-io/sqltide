@@ -5,6 +5,7 @@ from typing import cast
 import clickhouse_connect
 import pytest
 from clickhouse_connect.driver.exceptions import DatabaseError, OperationalError
+from urllib3.exceptions import ConnectTimeoutError
 
 from sqltide._native import UnreachableHostLogFilter, translate_clickhouse_driver_error
 from sqltide.adapter.exceptions import (
@@ -26,7 +27,9 @@ from tests.unit.src.sqltide.adapters.clickhouse._test_types import (
 from tests.unit.src.sqltide.adapters.clickhouse.helpers import (
     connection_failure,
     filter_driver_record,
+    new_connection_error,
     proxy_failure,
+    read_timeout,
 )
 
 _AUTHENTICATION_FAILED_MESSAGE: str = (
@@ -44,6 +47,11 @@ _TIMEOUT_MESSAGE: str = (
 _CONNECTION_FAILED_MESSAGE: str = (
     "Error HTTPConnectionPool(host='warehouse.example.com', port=8123): Max retries exceeded "
     "executing HTTP request attempt 1 (http://warehouse.example.com:8123)"
+)
+_CONNECT_TIMEOUT_MESSAGE: str = (
+    "Error HTTPConnectionPool(host='warehouse.example.com', port=8123): Max retries exceeded "
+    "(Caused by ConnectTimeoutError('Connection to warehouse.example.com timed out. "
+    "(connect timeout=10)')) executing HTTP request attempt 1"
 )
 _DRIVER_FAILURE_LOG: str = "Unexpected Http Driver Exception"
 _IPV6_CONNECTION_FAILED_MESSAGE: str = (
@@ -129,6 +137,26 @@ _REFUSED_WITH_TIMEOUT_SETTING_MESSAGE: str = (
             expected_message=_CONNECTION_FAILED_MESSAGE,
         ),
         DriverErrorTranslationTestCase(
+            description="treats a connect timeout as an unavailable warehouse",
+            driver_error=connection_failure(
+                _CONNECT_TIMEOUT_MESSAGE,
+                cause=ConnectTimeoutError(None, "Connection to warehouse.example.com timed out."),
+                link="__cause__",
+            ),
+            expected_error_type=AdapterUnavailableError,
+            expected_message=_CONNECT_TIMEOUT_MESSAGE,
+        ),
+        DriverErrorTranslationTestCase(
+            description="keeps a read timeout as a timeout error",
+            driver_error=connection_failure(
+                _CONNECT_TIMEOUT_MESSAGE,
+                cause=read_timeout(),
+                link="__cause__",
+            ),
+            expected_error_type=AdapterTimeoutError,
+            expected_message=_CONNECT_TIMEOUT_MESSAGE,
+        ),
+        DriverErrorTranslationTestCase(
             description="keeps other transport failures as generic warehouse errors",
             driver_error=connection_failure(
                 _CONNECTION_FAILED_MESSAGE,
@@ -208,6 +236,28 @@ def test_given_driver_error_when_translating_then_it_returns_the_neutral_equival
             expected_through_proxy=True,
         ),
         UnreachableHostDetailsTestCase(
+            description="names the endpoint and a connect timeout",
+            driver_error=connection_failure(
+                _CONNECT_TIMEOUT_MESSAGE,
+                cause=ConnectTimeoutError(None, "Connection to warehouse.example.com timed out."),
+                link="__cause__",
+            ),
+            expected_endpoint="warehouse.example.com:8123",
+            expected_reason="connection timed out",
+            expected_through_proxy=False,
+        ),
+        UnreachableHostDetailsTestCase(
+            description="reports a refusal under urllib3's NewConnectionError as refused",
+            driver_error=connection_failure(
+                _CONNECTION_FAILED_MESSAGE,
+                cause=new_connection_error(ConnectionRefusedError(111, "Connection refused")),
+                link="__cause__",
+            ),
+            expected_endpoint="warehouse.example.com:8123",
+            expected_reason="connection refused",
+            expected_through_proxy=False,
+        ),
+        UnreachableHostDetailsTestCase(
             description="reports EAI_AGAIN as a temporary DNS failure",
             driver_error=connection_failure(
                 _CONNECTION_FAILED_MESSAGE,
@@ -282,6 +332,22 @@ def test_given_unreachable_host_when_translating_then_endpoint_and_reason_are_at
             logger_level=logging.DEBUG,
             expected_kept=True,
             expected_level="DEBUG",
+        ),
+        DriverLogFilterTestCase(
+            description="hides the driver line for a connect timeout without debug logging",
+            message=_DRIVER_FAILURE_LOG,
+            handled_errors=(
+                connection_failure(
+                    _CONNECT_TIMEOUT_MESSAGE,
+                    cause=ConnectTimeoutError(
+                        None, "Connection to warehouse.example.com timed out."
+                    ),
+                    link="__cause__",
+                ),
+            ),
+            logger_level=logging.WARNING,
+            expected_kept=False,
+            expected_level="WARNING",
         ),
         DriverLogFilterTestCase(
             description="keeps the driver line for other transport failures",

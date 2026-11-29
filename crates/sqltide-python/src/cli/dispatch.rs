@@ -778,6 +778,24 @@ fn dispatch_dev<'py>(
     let optional = |value: Option<&Bound<'py, PyAny>>| -> Bound<'py, PyAny> {
         value.cloned().unwrap_or_else(|| none.clone())
     };
+    if client.is_none() && connection_factory.is_some() {
+        // The banner waits for a first connection attempt, which can take the driver's whole
+        // connect timeout, so say what is happening before it starts.
+        let config = crate::cli::invocation::resolve_invocation_connection_config(py, invocation)?;
+        let host: String = config.getattr("host")?.str()?.to_string();
+        let host: String = if host.contains(':') && !host.starts_with('[') {
+            format!("[{host}]")
+        } else {
+            host
+        };
+        let line: String = crate::cli::style::terminal_style(py)?.muted(&format!(
+            "Connecting to ClickHouse at {host}:{}…",
+            config.getattr("port")?.str()?
+        ));
+        let kwargs: Bound<'py, PyDict> = PyDict::new(py);
+        kwargs.set_item("flush", true)?;
+        attr(py, "builtins", "print")?.call((line,), Some(&kwargs))?;
+    }
     let loaded_project: &Bound<'py, PyAny> = &invocation.loaded_project;
     let effective_target: Bound<'py, PyAny> = if loaded_project.is_none()
         || loaded_project.getattr("effective_configuration")?.is_none()

@@ -36,8 +36,11 @@ SQLTide inspects current warehouse state and assembles the complete workflow bef
 the destructive plan and asking:
 
 ```text
-Proceed with build? [y/N]
+Build 1 model as a new deployment? [y/N]
 ```
+
+The question names how many models the build runs and whether they are staged as a new
+deployment or rebuilt in place.
 
 Only `y` or `yes` approves. `--auto-approve` skips the prompt. JSON execution requires
 `--auto-approve`.

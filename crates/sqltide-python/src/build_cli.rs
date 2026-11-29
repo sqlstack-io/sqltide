@@ -609,12 +609,13 @@ fn answer<'py>(py: Python<'py>, prompt: &str, help: &str) -> PyResult<Value<'py>
 
 /// Render the connected plan and apply the common build confirmation policy.
 #[pyfunction]
-#[pyo3(signature = (*, options, plan_text, protection_requirements=None))]
+#[pyo3(signature = (*, options, plan_text, protection_requirements=None, question="Proceed with build?"))]
 fn confirm_build<'py>(
     py: Python<'py>,
     options: &Value<'py>,
     plan_text: &Value<'py>,
     protection_requirements: Option<&Value<'py>>,
+    question: &str,
 ) -> PyResult<bool> {
     let json_output: bool = options.getattr("json_output")?.is_truthy()?;
     let events_output: bool = options.getattr("events_output")?.is_truthy()?;
@@ -674,7 +675,7 @@ fn confirm_build<'py>(
     if !auto_approve()? {
         let response: Value<'py> = answer(
             py,
-            "\nProceed with build? [y/N] ",
+            &format!("\n{question} [y/N] "),
             "rerun with --auto-approve",
         )?
         .call_method0("lower")?;

@@ -261,7 +261,10 @@ pub(crate) fn playground_project<'py>(
 }
 
 /// `docker compose ARGS` in `project`; the failure to report. Docker's output is kept back and
-/// printed to stderr only when the command fails, so a start shows no progress redraws.
+/// printed to stderr only when the command fails, so a start shows no progress redraws. Its
+/// stdin is closed: a question such as Compose's "Recreate (data will be lost)?" for a changed
+/// volume would otherwise wait unseen, and on end of input Compose takes the answer "no". A
+/// volume kept that way is reported, since its settings no longer match `compose.yaml`.
 fn compose(
     py: Python<'_>,
     project: &Bound<'_, PyAny>,
@@ -271,6 +274,7 @@ fn compose(
     command.extend(arguments);
     let options: Bound<'_, PyDict> = PyDict::new(py);
     options.set_item("cwd", project)?;
+    options.set_item("stdin", attr(py, "subprocess", "DEVNULL")?)?;
     options.set_item("stdout", attr(py, "subprocess", "PIPE")?)?;
     options.set_item("stderr", attr(py, "subprocess", "STDOUT")?)?;
     options.set_item("encoding", "utf-8")?;
@@ -278,10 +282,20 @@ fn compose(
     match attr(py, "subprocess", "run")?.call((PyList::new(py, command)?,), Some(&options)) {
         Ok(completed) => {
             let code: i64 = completed.getattr("returncode")?.extract()?;
+            let output: String = completed.getattr("stdout")?.extract()?;
             if code == 0 {
+                for volume in kept_volumes(&output) {
+                    print(
+                        py,
+                        &terminal_style(py)?.muted(&format!(
+                            "Kept volume {volume} and its data, but its settings no longer match \
+                             compose.yaml; sqt playground down --volumes, then sqt playground up, \
+                             recreates it and deletes the data"
+                        )),
+                    )?;
+                }
                 return Ok(None);
             }
-            let output: String = completed.getattr("stdout")?.extract()?;
             if !output.trim().is_empty() {
                 print_to(py, "stderr", output.trim_end())?;
             }
@@ -295,6 +309,22 @@ fn compose(
         }
         Err(error) => Err(error),
     }
+}
+
+/// The volumes Compose kept with old settings because it could not ask before recreating them:
+/// `Volume "NAME" exists but doesn't match configuration in compose file. Recreate …?`.
+fn kept_volumes(output: &str) -> Vec<&str> {
+    output
+        .split("Volume \"")
+        .skip(1)
+        .filter_map(|rest| {
+            let (name, after) = rest.split_once('"')?;
+            after
+                .trim_start()
+                .starts_with("exists but doesn't match configuration")
+                .then_some(name)
+        })
+        .collect()
 }
 
 /// Wait until the project's ClickHouse answers from this machine. Compose's health check runs
@@ -823,6 +853,14 @@ pub(crate) fn run_playground_query(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_only_volumes_compose_kept_with_old_settings() {
+        let output: &str = "Volume \"pg_playground-data\" exists but doesn't match configuration \
+            in compose file. Recreate (data will be lost)? Container pg-clickhouse-1  Running\n \
+            Volume \"pg_other\"  Created\n";
+        assert_eq!(kept_volumes(output), vec!["pg_playground-data"]);
+    }
 
     #[test]
     fn splits_statements_outside_quotes_and_comments() {

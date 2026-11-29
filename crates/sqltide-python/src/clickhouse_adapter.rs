@@ -27,6 +27,7 @@ const DRIVER_HTTP_FAILURE_LOG: &str = "Unexpected Http Driver Exception";
 const REFUSED_REASON: &str = "connection refused";
 const UNRESOLVED_REASON: &str = "host not found";
 const TEMPORARY_DNS_REASON: &str = "temporary DNS failure";
+const CONNECT_TIMEOUT_REASON: &str = "connection timed out";
 const DEAD_LETTERS_TABLE: &str = "_sqltide_dead_letters";
 const MATERIALIZED_VIEW_NAME_PREFIX: &str = "mv__";
 const DEAD_LETTERS_VIEW_SUFFIX: &str = "__dead_letters";
@@ -100,21 +101,29 @@ struct Unreachable {
     through_proxy: bool,
 }
 
-/// The refused connection or unresolvable host that caused the driver error, as the HTTP
-/// client chains them under the driver's own error. Like a traceback, it follows `__context__`
-/// only when `__cause__` is unset and the context is not suppressed. A `socket.gaierror` with
-/// errno `EAI_AGAIN` is a temporary DNS failure; any other is a host that was not found.
+/// The refused connection, unresolvable host or connect timeout that caused the driver error,
+/// as the HTTP client chains them under the driver's own error. Like a traceback, it follows
+/// `__context__` only when `__cause__` is unset and the context is not suppressed. A
+/// `socket.gaierror` with errno `EAI_AGAIN` is a temporary DNS failure; any other is a host that
+/// was not found. A connect timeout is urllib3's `ConnectTimeoutError`, except its subclass
+/// `NewConnectionError`, which wraps refusals and DNS failures too; a read timeout is not one.
 fn unreachable_host(error: &Bound<'_, PyAny>) -> PyResult<Option<Unreachable>> {
     let py: Python<'_> = error.py();
     let refused: Value<'_> = py.import("builtins")?.getattr("ConnectionRefusedError")?;
     let socket: Bound<'_, PyModule> = py.import("socket")?;
     let unresolved: Value<'_> = socket.getattr("gaierror")?;
     let temporary: Value<'_> = socket.getattr("EAI_AGAIN")?;
-    let proxy: Value<'_> = py.import("urllib3.exceptions")?.getattr("ProxyError")?;
+    let urllib3: Bound<'_, PyModule> = py.import("urllib3.exceptions")?;
+    let proxy: Value<'_> = urllib3.getattr("ProxyError")?;
+    let connect_timeout: Value<'_> = urllib3.getattr("ConnectTimeoutError")?;
+    let new_connection: Value<'_> = urllib3.getattr("NewConnectionError")?;
     let mut through_proxy: bool = false;
+    let mut timed_out: bool = false;
     let mut current: Value<'_> = error.clone();
     for _ in 0..MAX_CAUSE_DEPTH {
         through_proxy |= current.is_instance(&proxy)?;
+        timed_out |=
+            current.is_instance(&connect_timeout)? && !current.is_instance(&new_connection)?;
         let reason: Option<&'static str> = if current.is_instance(&refused)? {
             Some(REFUSED_REASON)
         } else if current.is_instance(&unresolved)? {
@@ -136,15 +145,18 @@ fn unreachable_host(error: &Bound<'_, PyAny>) -> PyResult<Option<Unreachable>> {
         current = if !cause.is_none() {
             cause
         } else if current.getattr("__suppress_context__")?.is_truthy()? {
-            return Ok(None);
+            break;
         } else {
             current.getattr("__context__")?
         };
         if current.is_none() {
-            return Ok(None);
+            break;
         }
     }
-    Ok(None)
+    Ok(timed_out.then_some(Unreachable {
+        reason: CONNECT_TIMEOUT_REASON,
+        through_proxy,
+    }))
 }
 
 /// `host:port` of the HTTP connection pool a driver message names, as urllib3 renders it:
