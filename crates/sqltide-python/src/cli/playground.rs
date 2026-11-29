@@ -11,7 +11,7 @@ use crate::dev_server::support::attr;
 const TEMPLATES: &str = "playground_templates";
 
 /// `shlex.quote`: the text unchanged when it is shell-safe, else single-quoted.
-fn shell_quote(text: &str) -> String {
+pub(crate) fn shell_quote(text: &str) -> String {
     if text.is_empty() {
         return "''".to_owned();
     }

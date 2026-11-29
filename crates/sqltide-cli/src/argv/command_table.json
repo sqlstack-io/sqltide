@@ -942,6 +942,18 @@
        {
         "kind": "store_true",
         "options": [
+         "--json"
+        ],
+        "dest": "json",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "Output the compile summary and any diagnostics as JSON",
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
          "--no-sql-analysis"
         ],
         "dest": "no_sql_analysis",
@@ -1090,13 +1102,26 @@
        {
         "kind": "store_true",
         "options": [
+         "-v",
          "--verbose"
         ],
         "dest": "verbose",
         "nargs": 0,
         "const": true,
         "default": false,
-        "help": "Show all diff rows for failing tests",
+        "help": "Show each passing test's file and all diff rows for failing tests",
+        "group": 1
+       },
+       {
+        "kind": "store_true",
+        "options": [
+         "--json"
+        ],
+        "dest": "json",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "Output the results as JSON",
         "group": 1
        },
        {

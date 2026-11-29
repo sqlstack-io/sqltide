@@ -120,7 +120,7 @@ fn split_lines(text: &str) -> Vec<&str> {
 }
 
 /// `path` relative to the working directory when it lies under it, else as given.
-fn shown_path(path: &str) -> String {
+pub(crate) fn shown_path(path: &str) -> String {
     let path: &std::path::Path = std::path::Path::new(path);
     std::env::current_dir()
         .ok()
@@ -324,6 +324,20 @@ fn location_payload(location: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
 
 /// `json.dumps(payload, indent=2, sort_keys=True) + "\n"` of one structured diagnostic.
 fn render_diagnostic_json_text(diagnostic: &Bound<'_, PyAny>) -> PyResult<String> {
+    let options: StdlibJsonOptions = StdlibJsonOptions {
+        sort_keys: true,
+        ..StdlibJsonOptions::new(Some(2))
+    };
+    let text: String = dumps(
+        &diagnostic_payload(diagnostic)?,
+        &JsonDialect::Stdlib(options),
+    )
+    .map_err(|error| PyValueError::new_err(format!("{error:?}")))?;
+    Ok(text + "\n")
+}
+
+/// One structured diagnostic as the JSON object every command prints it as.
+pub(crate) fn diagnostic_payload(diagnostic: &Bound<'_, PyAny>) -> PyResult<JsonValue> {
     let value = |name: &str| -> PyResult<JsonValue> { json_value(&diagnostic.getattr(name)?) };
     let mut related: Vec<JsonValue> = Vec::new();
     for item in diagnostic.getattr("related_locations")?.try_iter()? {
@@ -347,13 +361,7 @@ fn render_diagnostic_json_text(diagnostic: &Bound<'_, PyAny>) -> PyResult<String
         ("resource_name", value("resource_name")?),
         ("severity", value("severity")?),
     ]);
-    let options: StdlibJsonOptions = StdlibJsonOptions {
-        sort_keys: true,
-        ..StdlibJsonOptions::new(Some(2))
-    };
-    let text: String = dumps(&payload, &JsonDialect::Stdlib(options))
-        .map_err(|error| PyValueError::new_err(format!("{error:?}")))?;
-    Ok(text + "\n")
+    Ok(payload)
 }
 
 /// Deterministic JSON for one structured diagnostic.

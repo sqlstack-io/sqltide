@@ -6254,6 +6254,7 @@ def run_compile(
     loaded_project: LoadedProject | None,
     adapter_profile: CompilerAdapterProfile,
     target_dir: Path | None = None,
+    json_output: bool = False,
 ) -> int: ...
 def run_destruction(
     *,
@@ -6295,6 +6296,7 @@ def run_test(
     adapter_profile: CompilerAdapterProfile,
     target_dir: Path | None = None,
     database: str = "",
+    json_output: bool = False,
 ) -> int: ...
 def select_loaded_sql_tests(
     *,
@@ -7118,7 +7120,9 @@ def render_ambiguous_deployment_message(
     root_names: Sequence[str],
     candidates: Iterable[AuditDeploymentCandidate],
 ) -> str: ...
-def render_promotion_result(*, result: PublishResult, database: str, json_output: bool) -> str: ...
+def render_promotion_result(
+    *, result: PublishResult, database: str, json_output: bool, replaced: bool = True
+) -> str: ...
 def run_discover(
     *,
     pipelines_root: Path,

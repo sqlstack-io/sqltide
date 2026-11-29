@@ -482,8 +482,7 @@
   "project": "header_values",
   "stderr": [],
   "stdout": [
-    "Wrote compile artifacts to <project>/target",
-    "Pipelines: 1",
-    "Models: 1"
+    "\u2713 Compile complete  1 pipeline, 1 model, 1 source, <elapsed>",
+    "Wrote target/"
   ]
 }

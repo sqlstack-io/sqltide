@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -155,3 +156,13 @@ class RemovedStaticInputsTestCase:
     expected_removed_artifacts: tuple[str, ...]
     expected_removed_manifest_names: tuple[str, ...]
     expected_removed_dag_node_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CompileJsonOutputTestCase:
+    description: str
+    prepare: Callable[..., None]
+    expected_exit_code: int
+    expected_ok: bool
+    expected_counts: tuple[int | None, int | None, int | None]
+    expected_codes: tuple[str | None, ...]

@@ -1371,16 +1371,12 @@ def test_given_audit_result_when_rendering_text_then_it_returns_operator_summary
         CliRenderingTestCase(
             description="renders human-readable promotion summary",
             expected_fragments=(
-                "Promotion Complete",
-                "Database: analytics",
-                "Deployment: 20260410T000000Z_ab12cd",
-                "- tbl__orders_enriched -> tbl__orders_enriched__20260410T000000Z_ab12cd",
-                "Atomicity",
-                "- Each logical binding replacement: atomic",
-                "- Entire deployment promotion: not atomic",
-                "- Bindings are replaced one relation at a time",
-                "Next",
-                "post-promotion check",
+                "✓ Promoted  20260410T000000Z_ab12cd in analytics, 2 views switched",
+                "├── tbl__orders_enriched  → tbl__orders_enriched__20260410T000000Z_ab12cd",
+                "└── tbl__order_totals     → tbl__order_totals__20260410T000000Z_ab12cd",
+                "Each view switched on its own, so for a moment different views can read "
+                "different deployments.",
+                "Undo with sqt deployment rollback --previous",
             ),
         )
     ],
@@ -1396,6 +1392,10 @@ def test_given_promotion_result_when_rendering_text_then_it_returns_operator_sum
                 PublishedView(
                     view_name="tbl__orders_enriched",
                     target_table_name="tbl__orders_enriched__20260410T000000Z_ab12cd",
+                ),
+                PublishedView(
+                    view_name="tbl__order_totals",
+                    target_table_name="tbl__order_totals__20260410T000000Z_ab12cd",
                 ),
             ),
             per_relation_atomic_replace=True,

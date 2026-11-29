@@ -795,8 +795,7 @@
   "project": "selector_project",
   "stderr": [],
   "stdout": [
-    "Wrote compile artifacts to <project>/target",
-    "Pipelines: 2",
-    "Models: 3"
+    "\u2713 Compile complete  2 pipelines, 3 models, 2 sources, <elapsed>",
+    "Wrote target/"
   ]
 }

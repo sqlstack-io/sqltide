@@ -1,4 +1,5 @@
 import json
+import shlex
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -85,7 +86,10 @@ def test_given_generated_playground_when_promoting_candidate_then_consumer_switc
     assert run_cli(("sqt", "plan", *arguments)) == 0
     assert run_cli(("sqt", "build", "--auto-approve", *arguments)) == 0
     assert clickhouse_client.command(f"EXISTS TABLE {clickhouse_database}.tbl__order_report") == 0
+    capsys.readouterr()
     assert run_cli(("sqt", "deployment", "promote", "--latest", *arguments)) == 0
+    # Nothing was live before the first promotion, so there is nothing to roll back to.
+    assert "Undo with" not in capsys.readouterr().out
     assert query_rows(query("consumer.sql")) == test_case.expected_initial_rows
     capsys.readouterr()
     assert run_cli(("sqt", "deployment", "list", "--json", *arguments)) == 0
@@ -115,7 +119,12 @@ def test_given_generated_playground_when_promoting_candidate_then_consumer_switc
     assert "INSERT: done" in query("live.sql")
     assert query_rows(query("consumer.sql")) == test_case.expected_live_rows
     assert query_rows(query("consumer.sql", "--candidate")) == test_case.expected_promoted_rows
+    capsys.readouterr()
     assert run_cli(("sqt", "deployment", "promote", "--latest", *arguments)) == 0
+    assert (
+        f"Undo with sqt deployment rollback --previous --project-dir {shlex.quote(str(project))}"
+        in capsys.readouterr().out
+    )
     assert query_rows(query("consumer.sql")) == test_case.expected_promoted_rows
     assert (
         clickhouse_client.command(f"SELECT count() FROM {clickhouse_database}.playground_orders")

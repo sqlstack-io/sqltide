@@ -1,5 +1,6 @@
 """Corpus locations and masking for compiler output goldens."""
 
+import re
 from pathlib import Path
 
 REPOSITORY_ROOT: Path = Path(__file__).resolve().parents[2]
@@ -17,6 +18,8 @@ EDGE_CORPUS_DIRECTORY: Path = REPOSITORY_ROOT / "tests" / "fixtures" / "compiler
 GENERATED_CHAIN_MODEL_COUNT: int = 40
 GENERATED_CHAIN_PROJECT_NAME: str = "generated_chain"
 PROJECT_PATH_MASK: str = "<project>"
+ELAPSED_PATTERN: re.Pattern[str] = re.compile(r", (?:\d+m \d{2}s|\d+(?:\.\d+)?s)$", re.MULTILINE)
+ELAPSED_MASK: str = ", <elapsed>"
 JSON_ARTIFACT_SUFFIX: str = ".json"
 EXCLUDED_TARGET_DIRECTORIES: frozenset[str] = frozenset({"run"})
 COMPILE_ENVIRONMENT: dict[str, str] = {"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "100"}

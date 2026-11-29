@@ -2428,8 +2428,7 @@
   "project": "streaming",
   "stderr": [],
   "stdout": [
-    "Wrote compile artifacts to <project>/target",
-    "Pipelines: 1",
-    "Models: 4"
+    "\u2713 Compile complete  1 pipeline, 4 models, 1 source, <elapsed>",
+    "Wrote target/"
   ]
 }

@@ -72,7 +72,8 @@ and promote that build.
 `deployment rollback --previous` selects the distinct publication immediately before the active
 binding identity. `deployment rollback <deployment-id>` selects an explicitly retained publication.
 Both forms restore the complete set of stable bindings and require confirmation unless
-`--auto-approve` is supplied. `--json` requires `--auto-approve`.
+`--auto-approve` is supplied; without a terminal to ask on, rollback stops and asks for
+`--auto-approve`. `--json` requires `--auto-approve`.
 
 Rollback only accepts successfully published deployments whose complete physical binding set is
 still available. If a stable view no longer points where SQLTide last left it, rollback refuses

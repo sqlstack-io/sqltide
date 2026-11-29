@@ -8,7 +8,9 @@
     " --> pipelines/pl__orders/orders_enriched.sql:1:1",
     "  |",
     "1 | MODEL (",
-    "  | ^"
+    "  | ^",
+    "",
+    "\u2717 Compile failed  1 error"
   ],
   "stdout": []
 }

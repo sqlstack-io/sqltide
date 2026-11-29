@@ -697,8 +697,7 @@
   "project": "lineage_browser_project",
   "stderr": [],
   "stdout": [
-    "Wrote compile artifacts to <project>/target",
-    "Pipelines: 3",
-    "Models: 3"
+    "\u2713 Compile complete  3 pipelines, 3 models, 3 sources, <elapsed>",
+    "Wrote target/"
   ]
 }

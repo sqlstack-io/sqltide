@@ -14,10 +14,11 @@ use crate::cli::invocation::{
     resolve_primary_connection, validate_cli_command_mode,
 };
 use crate::cli::playground::{is_query, playground_project, run_playground};
-use crate::cli::python::{getattr_none, print_to, raised, raised_during, user_error};
+use crate::cli::python::{flag, getattr_none, print_to, raised, raised_during, user_error};
 use crate::cli::render::{
     attach_error_diagnostic, render_cli_user_error, render_error, render_expected_warehouse_error,
 };
+use crate::compile_command::failure_json;
 use crate::dev_server::support::attr;
 
 const ADAPTER_EXCEPTIONS: &str = "sqltide.adapter.exceptions";
@@ -57,6 +58,8 @@ fn run_cli<'py>(
     observation_adapter_connection: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Py<PyAny>> {
     crate::cli::output::mark_command_started();
+    crate::cli::output::note_latest_resolved(false);
+    crate::cli::output::note_scope_flags(String::new());
     let signal: Bound<'py, PyModule> = py.import("signal")?;
     let sigterm: Bound<'py, PyAny> = signal.getattr("SIGTERM")?;
     let previous: Bound<'py, PyAny> = signal.call_method1("getsignal", (&sigterm,))?;
@@ -246,50 +249,63 @@ fn require_interactive_destruction(py: Python<'_>, args: &Bound<'_, PyAny>) -> P
     Ok(())
 }
 
-/// The `except` clauses of the entry point, in order.
+/// The `except` clauses of the entry point, in order: the error text on stderr, or for
+/// `sqt compile --json` and `sqt test --json` one failure document on stdout.
 fn report<'py>(
     py: Python<'py>,
     error: PyErr,
     args: &Bound<'py, PyAny>,
     resolved_database: Option<Bound<'py, PyAny>>,
 ) -> PyResult<i64> {
-    if raised(py, &error, CLI_EXCEPTIONS, "CliUserError")? {
-        print_to(py, "stderr", &render_cli_user_error(py, &error)?)?;
-        return Ok(1);
+    let Some(rendered) = rendered_failure(py, &error, args, resolved_database)? else {
+        return Err(error);
+    };
+    let command: String = args.getattr("command")?.str()?.to_string();
+    if matches!(command.as_str(), "compile" | "test") && flag(args, "json")? {
+        print_to(py, "stdout", &failure_json(py, &error)?)?;
+    } else {
+        print_to(py, "stderr", &rendered)?;
+    }
+    Ok(1)
+}
+
+/// The text of an error the entry point reports and exits 1 on; `None` re-raises it.
+fn rendered_failure<'py>(
+    py: Python<'py>,
+    error: &PyErr,
+    args: &Bound<'py, PyAny>,
+    resolved_database: Option<Bound<'py, PyAny>>,
+) -> PyResult<Option<String>> {
+    if raised(py, error, CLI_EXCEPTIONS, "CliUserError")? {
+        return Ok(Some(render_cli_user_error(py, error)?));
     }
     if raised(
         py,
-        &error,
+        error,
         "sqltide.executor.destruction.exceptions",
         "DestructionError",
     )? || raised(
         py,
-        &error,
+        error,
         "sqltide.compiler.compile.exceptions",
         "TransformSqlContractError",
     )? || error.is_instance_of::<PyValueError>(py)
     {
-        print_to(py, "stderr", &render_error(py, error.value(py).as_any())?)?;
-        return Ok(1);
+        return Ok(Some(render_error(py, error.value(py).as_any())?));
     }
-    if raised(py, &error, ADAPTER_EXCEPTIONS, "AdapterWarehouseError")? {
+    if raised(py, error, ADAPTER_EXCEPTIONS, "AdapterWarehouseError")? {
         let database: String = match resolved_database {
             Some(database) if database.is_truthy()? => database.str()?.to_string(),
             _ => UNKNOWN_DATABASE.to_owned(),
         };
-        let rendered: Option<String> = render_expected_warehouse_error(
+        return render_expected_warehouse_error(
             py,
             &command_name(args)?,
             &database,
             error.value(py).as_any(),
-        )?;
-        let Some(rendered) = rendered else {
-            return Err(error);
-        };
-        print_to(py, "stderr", &rendered)?;
-        return Ok(1);
+        );
     }
-    if raised(py, &error, ADAPTER_EXCEPTIONS, "AdapterError")? {
+    if raised(py, error, ADAPTER_EXCEPTIONS, "AdapterError")? {
         attach_error_diagnostic(
             py,
             error.value(py).as_any(),
@@ -298,10 +314,9 @@ fn report<'py>(
             py.None().into_bound(py),
             py.None().into_bound(py),
         )?;
-        print_to(py, "stderr", &render_error(py, error.value(py).as_any())?)?;
-        return Ok(1);
+        return Ok(Some(render_error(py, error.value(py).as_any())?));
     }
-    Err(error)
+    Ok(None)
 }
 
 /// The operator-facing command name for error messages.

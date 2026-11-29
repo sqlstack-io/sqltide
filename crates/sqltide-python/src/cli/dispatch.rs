@@ -6,7 +6,7 @@ use pyo3::wrap_pyfunction;
 
 use crate::cli::invocation::Invocation;
 use crate::cli::playground::run_playground_query;
-use crate::cli::python::{flag, getattr_none, getattr_or, print_to, user_error};
+use crate::cli::python::{flag, getattr_none, getattr_or, user_error};
 use crate::cli::sql::run_sql;
 use crate::dev_server::support::attr;
 use crate::promotion_command::incomplete_message;
@@ -59,6 +59,23 @@ fn handler<'py>(
         .find(|(handler, _, _)| *handler == name)
         .ok_or_else(|| pyo3::exceptions::PyAttributeError::new_err(name.to_owned()))?;
     attr(py, module, attribute)
+}
+
+/// The given `--project-dir`, `--target`, `--host`, `--port` and `--database` options, each with
+/// a leading space, for the commands a deployment result suggests next.
+fn scope_flags(args: &Bound<'_, PyAny>) -> PyResult<String> {
+    let mut flags: String = String::new();
+    for name in ["project_dir", "target", "host", "port", "database"] {
+        let value: Bound<'_, PyAny> = getattr_none(args, name)?;
+        if !value.is_none() {
+            flags.push_str(&format!(
+                " --{} {}",
+                name.replace('_', "-"),
+                crate::cli::playground::shell_quote(&value.str()?.to_string())
+            ));
+        }
+    }
+    Ok(flags)
 }
 
 /// The deployment `--latest` names: the most recently created one. Promotion writes without
@@ -142,7 +159,7 @@ fn latest_deployment<'py>(
                 Some("Name the deployment to promote."),
             ));
         }
-        print_to(py, "stderr", &format!("Promoting deployment {newest}"))?;
+        crate::cli::output::note_latest_resolved(true);
     }
     Ok(newest.into_pyobject(py)?.into_any())
 }
@@ -352,6 +369,7 @@ pub(crate) fn dispatch_cli_command<'py>(
                 ("loaded_project", loaded_project),
                 ("adapter_profile", adapter_profile),
                 ("target_dir", target_dir),
+                ("json_output", json_output()?),
             ],
         );
     }
@@ -386,6 +404,7 @@ pub(crate) fn dispatch_cli_command<'py>(
                 ("selectors", tuple_of(py, args, "select")?),
                 ("paths", tuple_of(py, args, "paths")?),
                 ("verbose", boolean(py, flag(args, "verbose")?)),
+                ("json_output", json_output()?),
                 ("client", client),
                 ("loaded_project", loaded_project),
                 ("adapter_profile", adapter_profile),
@@ -503,6 +522,7 @@ pub(crate) fn dispatch_cli_command<'py>(
         }
         "deployment" => {
             let deployment_command: String = args.getattr("deployment_command")?.str()?.to_string();
+            crate::cli::output::note_scope_flags(scope_flags(args)?);
             if flag(args, "latest")? {
                 let latest: Bound<'py, PyAny> = latest_deployment(
                     py,
