@@ -518,3 +518,10 @@ class DriverLogFilterTestCase:
     logger_level: int
     expected_kept: bool
     expected_level: str
+
+
+@dataclass(frozen=True)
+class DriverLoggerFilterTestCase:
+    description: str
+    logger_name: str
+    expected_filtered: bool

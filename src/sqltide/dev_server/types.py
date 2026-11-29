@@ -43,6 +43,8 @@ class DevServerReporter(Protocol):
         warehouse_connected: bool,
         host: str,
         port: int,
+        auth_mode: str | None = None,
+        warehouse_error: str | None = None,
     ) -> None:
         """Print the startup banner for one compiled (or failing) project."""
 

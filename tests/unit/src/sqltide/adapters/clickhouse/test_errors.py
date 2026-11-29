@@ -2,10 +2,11 @@ import logging
 import socket
 from typing import cast
 
+import clickhouse_connect
 import pytest
 from clickhouse_connect.driver.exceptions import DatabaseError, OperationalError
 
-from sqltide._native import translate_clickhouse_driver_error
+from sqltide._native import UnreachableHostLogFilter, translate_clickhouse_driver_error
 from sqltide.adapter.exceptions import (
     AdapterAuthenticationError,
     AdapterDatabaseNotFoundError,
@@ -14,9 +15,12 @@ from sqltide.adapter.exceptions import (
     AdapterUnavailableError,
     AdapterWarehouseError,
 )
+from sqltide.adapter.models import AdapterConnectionConfig
+from sqltide.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from tests.unit.src.sqltide.adapters.clickhouse._test_types import (
     DriverErrorTranslationTestCase,
     DriverLogFilterTestCase,
+    DriverLoggerFilterTestCase,
     UnreachableHostDetailsTestCase,
 )
 from tests.unit.src.sqltide.adapters.clickhouse.helpers import (
@@ -328,3 +332,36 @@ def test_given_driver_record_when_filtering_then_only_unreachable_failures_are_d
     )
 
     assert (kept, level) == (test_case.expected_kept, test_case.expected_level)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        # clickhouse_connect logs its transport failure on a different logger in 1.x, and a
+        # logger's filters do not apply to records from other loggers.
+        DriverLoggerFilterTestCase(
+            description="the logger before clickhouse_connect 1.0",
+            logger_name="clickhouse_connect.driver.httpclient",
+            expected_filtered=True,
+        ),
+        DriverLoggerFilterTestCase(
+            description="the clickhouse_connect 1.x HTTP backend logger",
+            logger_name="clickhouse_connect.driver._backend.http_sync",
+            expected_filtered=True,
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_a_connection_when_opening_then_the_driver_http_logger_is_filtered(
+    test_case: DriverLoggerFilterTestCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(clickhouse_connect, "get_client", lambda **_: object())
+
+    ClickHouseAdapter().connect(
+        AdapterConnectionConfig(host="localhost", port=8123, username="sqltide", password="secret")
+    )
+
+    filters: list[object] = list(logging.getLogger(test_case.logger_name).filters)
+    filtered: bool = any(isinstance(installed, UnreachableHostLogFilter) for installed in filters)
+    assert filtered is test_case.expected_filtered

@@ -27,10 +27,8 @@ from tests.unit.src.sqltide.cli._test_types import (
             description="renders timeout failure message",
             error=AdapterTimeoutError("Request timed out"),
             expected_fragments=(
-                "Publish could not complete",
-                "Database: flights_demo",
-                "ClickHouse operation timed out",
-                "Retry the command",
+                "error: sqt publish timed out waiting for ClickHouse (database flights_demo)",
+                "= help: Retry once the warehouse is available",
             ),
         ),
         CliExpectedErrorRenderingTestCase(
@@ -39,10 +37,8 @@ from tests.unit.src.sqltide.cli._test_types import (
                 "Code: 516. DB::Exception: Authentication failed. (AUTHENTICATION_FAILED)"
             ),
             expected_fragments=(
-                "Publish could not start",
-                "Database: flights_demo",
-                "ClickHouse rejected the supplied credentials",
-                "username and password",
+                "error: ClickHouse rejected the username and password sqt publish used",
+                "= help: Check the username and password",
             ),
         ),
         CliExpectedErrorRenderingTestCase(
@@ -51,10 +47,8 @@ from tests.unit.src.sqltide.cli._test_types import (
                 "Code: 81. DB::Exception: Database flights_demo does not exist. (UNKNOWN_DATABASE)"
             ),
             expected_fragments=(
-                "Publish could not start",
-                "Database: flights_demo",
-                "target ClickHouse database does not exist",
-                "run sqt build first",
+                "error: database flights_demo does not exist in ClickHouse",
+                "= help: Run sqt build to create it",
             ),
         ),
         CliExpectedErrorRenderingTestCase(
@@ -64,10 +58,8 @@ from tests.unit.src.sqltide.cli._test_types import (
                 "_sqltide_virtual_deployments. (UNKNOWN_TABLE)"
             ),
             expected_fragments=(
-                "Publish could not start",
-                "Database: flights_demo",
-                "SQLTide metadata tables do not exist",
-                "run sqt build first",
+                "error: database flights_demo has no SQLTide metadata tables yet",
+                "= help: Run sqt build first",
             ),
         ),
         CliExpectedErrorRenderingTestCase(
@@ -77,8 +69,7 @@ from tests.unit.src.sqltide.cli._test_types import (
                 "(UNKNOWN_TABLE)"
             ),
             expected_fragments=(
-                "Publish could not start",
-                "Database: flights_demo",
+                "error: sqt publish could not start in database flights_demo: ",
                 "Table flights_demo.tbl__orders does not exist",
             ),
         ),
@@ -110,9 +101,8 @@ def test_given_expected_warehouse_error_when_rendering_then_it_returns_operator_
             ),
             expected_exit_code=1,
             expected_error_fragments=(
-                "Deployment Promote could not start",
-                "Database: flights_demo",
-                "run sqt build first",
+                "error: database flights_demo does not exist in ClickHouse",
+                "= help: Run sqt build to create it",
             ),
         )
     ],

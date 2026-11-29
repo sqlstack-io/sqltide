@@ -6473,6 +6473,8 @@ def startup_lines(
     host: str,
     port: int,
     tool_version: str,
+    auth_mode: str | None = None,
+    warehouse_error: str | None = None,
 ) -> tuple[str, ...]: ...
 def reload_summary(*, outcome: CompileOutcome) -> tuple[str, ActivityTone, str]: ...
 def activity_line(
@@ -6499,6 +6501,8 @@ class DevTerminalReporter:
         warehouse_connected: bool,
         host: str,
         port: int,
+        auth_mode: str | None = None,
+        warehouse_error: str | None = None,
     ) -> None: ...
     def report_reload(self, *, outcome: CompileOutcome) -> None: ...
     def report_activity(
@@ -6858,6 +6862,8 @@ class SilentDevServerReporter:
         warehouse_connected: bool,
         host: str,
         port: int,
+        auth_mode: str | None = None,
+        warehouse_error: str | None = None,
     ) -> None: ...
     def report_reload(self, *, outcome: CompileOutcome) -> None: ...
     def report_activity(
@@ -7041,6 +7047,7 @@ class WarehouseRuntime:
         observation_connection_factory: Callable[[], AdapterConnection] | None,
         database: str | None,
         query_lock: threading.Lock | threading.RLock | None = None,
+        reporter: DevServerReporter | None = None,
     ) -> None: ...
     @property
     def connection(self) -> AdapterConnection | None: ...

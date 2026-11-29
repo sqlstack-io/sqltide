@@ -452,8 +452,8 @@ impl SilentDevServerReporter {
     }
 
     /// Ignore the startup banner.
-    #[pyo3(signature = (*, outcome, project_dir, database, warehouse_connected, host, port))]
-    #[allow(unused_variables)]
+    #[pyo3(signature = (*, outcome, project_dir, database, warehouse_connected, host, port, auth_mode = None, warehouse_error = None))]
+    #[allow(unused_variables, clippy::too_many_arguments)]
     fn report_startup(
         &self,
         outcome: Any<'_>,
@@ -462,6 +462,8 @@ impl SilentDevServerReporter {
         warehouse_connected: Any<'_>,
         host: Any<'_>,
         port: Any<'_>,
+        auth_mode: Option<Any<'_>>,
+        warehouse_error: Option<Any<'_>>,
     ) {
     }
 

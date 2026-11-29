@@ -14,3 +14,11 @@ class ScheduledBatchFailureTestCase:
 class AuthBindTestCase:
     description: str
     expected_result: object
+
+
+@dataclass(frozen=True)
+class StartupProbeTestCase:
+    description: str
+    factory_error: Exception | None
+    expected_banner: tuple[bool, str | None]
+    expected_probe_closes: int

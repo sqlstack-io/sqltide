@@ -17,8 +17,12 @@ const SECRET_PLACEHOLDER_SUFFIX: &str = "__";
 const TIMEOUT_ERROR_MARKERS: [&str; 2] = ["timeout", "timed out"];
 /// How many causes or contexts of a driver error are searched for a connection failure.
 const MAX_CAUSE_DEPTH: usize = 16;
-/// The line clickhouse_connect logs at WARNING before raising any HTTP transport failure.
-const DRIVER_HTTP_LOGGER: &str = "clickhouse_connect.driver.httpclient";
+/// The loggers clickhouse_connect logs its HTTP transport failure line on: before 1.0, and from
+/// its 1.x HTTP backend.
+const DRIVER_HTTP_LOGGERS: [&str; 2] = [
+    "clickhouse_connect.driver.httpclient",
+    "clickhouse_connect.driver._backend.http_sync",
+];
 const DRIVER_HTTP_FAILURE_LOG: &str = "Unexpected Http Driver Exception";
 const REFUSED_REASON: &str = "connection refused";
 const UNRESOLVED_REASON: &str = "host not found";
@@ -197,17 +201,18 @@ impl UnreachableHostLogFilter {
     }
 }
 
-/// Add [`UnreachableHostLogFilter`] to clickhouse_connect's HTTP client logger once.
+/// Add [`UnreachableHostLogFilter`] to each of clickhouse_connect's HTTP loggers once.
 pub(crate) fn install_unreachable_host_log_filter(py: Python<'_>) -> PyResult<()> {
-    let logger: Value<'_> = py
-        .import("logging")?
-        .call_method1("getLogger", (DRIVER_HTTP_LOGGER,))?;
-    for existing in logger.getattr("filters")?.try_iter()? {
-        if existing?.is_instance_of::<UnreachableHostLogFilter>() {
-            return Ok(());
+    let logging: Bound<'_, PyModule> = py.import("logging")?;
+    'loggers: for name in DRIVER_HTTP_LOGGERS {
+        let logger: Value<'_> = logging.call_method1("getLogger", (name,))?;
+        for existing in logger.getattr("filters")?.try_iter()? {
+            if existing?.is_instance_of::<UnreachableHostLogFilter>() {
+                continue 'loggers;
+            }
         }
+        logger.call_method1("addFilter", (UnreachableHostLogFilter,))?;
     }
-    logger.call_method1("addFilter", (UnreachableHostLogFilter,))?;
     Ok(())
 }
 

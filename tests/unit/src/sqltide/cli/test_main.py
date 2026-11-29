@@ -1284,8 +1284,7 @@ def test_given_apply_flag_when_running_janitor_then_it_passes_apply_to_command(
             ),
             expected_exit_code=1,
             expected_error_fragments=(
-                "Doctor could not start",
-                "ClickHouse rejected the supplied credentials",
+                "error: ClickHouse rejected the username and password sqt doctor used",
             ),
         ),
         CliMainErrorTestCase(
@@ -1308,8 +1307,9 @@ def test_given_apply_flag_when_running_janitor_then_it_passes_apply_to_command(
             ),
             expected_exit_code=1,
             expected_error_fragments=(
-                "Plan could not connect to ClickHouse at localhost:8123: connection refused",
-                "Database: analytics",
+                "error: sqt plan could not connect to ClickHouse at localhost:8123: "
+                "connection refused\n",
+                "= help: Start ClickHouse, or fix the host and port",
             ),
         ),
         CliMainErrorTestCase(
@@ -1332,9 +1332,9 @@ def test_given_apply_flag_when_running_janitor_then_it_passes_apply_to_command(
             ),
             expected_exit_code=1,
             expected_error_fragments=(
-                "Reconcile could not connect to ClickHouse through proxy "
+                "error: sqt reconcile could not connect to ClickHouse through proxy "
                 "proxy.example.com:3128: connection refused\n",
-                "Database: analytics",
+                "= help: Check that the proxy is running",
             ),
         ),
     ],
@@ -1489,7 +1489,7 @@ def test_given_build_connection_when_dispatching_then_observations_use_second_co
             ),
             expected_exit_code=1,
             connection_error="observation connection unavailable",
-            expected_error_fragment="ClickHouse operation timed out",
+            expected_error_fragment="error: sqt build timed out waiting for ClickHouse",
         )
     ],
     ids=lambda case: case.description,

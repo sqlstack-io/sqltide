@@ -9,6 +9,7 @@ from sqltide._native import WarehouseRuntime
 from sqltide.adapter.classes.adapter_connection import AdapterConnection
 from tests.unit.src.sqltide.dev_server.classes._test_types import (
     WarehouseRuntimeRecoveryTestCase,
+    WarehouseTransitionTestCase,
 )
 
 
@@ -174,3 +175,60 @@ def test_given_read_connection_factory_when_reading_then_short_lived_client_is_c
 
 if __name__ == "__main__":
     pytest.main([__file__, "-vv"])
+
+
+class _UnreachableError(RuntimeError):
+    """An adapter error that names the unreachable endpoint, as the ClickHouse adapter does."""
+
+    endpoint: str = "127.0.0.1:8123"
+    reason: str = "connection refused"
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseTransitionTestCase(
+            description="the first state is the banner's; later changes print one line each",
+            expected_activity=(
+                ("warehouse", "connected", "analytics"),
+                (
+                    "warehouse",
+                    "failing",
+                    "cannot reach ClickHouse at 127.0.0.1:8123: connection refused; retrying",
+                ),
+                ("warehouse", "connected", "analytics"),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_reporter_when_connection_changes_then_one_activity_line_per_transition(
+    test_case: WarehouseTransitionTestCase,
+) -> None:
+    connection_mock: MagicMock = MagicMock()
+    connection_mock.capture_warehouse_timestamp.side_effect = [
+        _UnreachableError("driver text"),
+        "2026-08-18 03:00:00.000",
+    ]
+    connect: MagicMock = MagicMock(side_effect=[RuntimeError("starting"), connection_mock])
+    reporter: MagicMock = MagicMock()
+    runtime: WarehouseRuntime = WarehouseRuntime(
+        connection=None,
+        observation_connection=None,
+        connection_factory=cast(Callable[[], AdapterConnection], connect),
+        observation_connection_factory=None,
+        database="analytics",
+        reporter=reporter,
+    )
+
+    for _ in range(4):
+        runtime.connect_now()
+    runtime.close()
+
+    assert (
+        tuple(
+            (call.kwargs["category"], call.kwargs["status"], call.kwargs["detail"])
+            for call in reporter.report_activity.call_args_list
+        )
+        == test_case.expected_activity
+    )

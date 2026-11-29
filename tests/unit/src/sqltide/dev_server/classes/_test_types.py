@@ -154,3 +154,9 @@ class WarehouseHealthCacheTestCase:
     clock_values: tuple[float, ...]
     expected_provider_reads: int
     expected_second_measured_at: str
+
+
+@dataclass(frozen=True)
+class WarehouseTransitionTestCase:
+    description: str
+    expected_activity: tuple[tuple[str, str, str], ...]
