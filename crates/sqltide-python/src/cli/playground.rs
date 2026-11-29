@@ -5,7 +5,10 @@ use pyo3::exceptions::{PyFileExistsError, PyFileNotFoundError, PyOSError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
+use sqltide_planner::cli_text;
+
 use crate::cli::python::{flag, getattr_none, print, print_to, raised_from, user_error};
+use crate::cli::style::terminal_style;
 use crate::dev_server::support::attr;
 
 const TEMPLATES: &str = "playground_templates";
@@ -68,6 +71,7 @@ fn default_directory(template: &str) -> &'static str {
 /// How long `up` waits for ClickHouse to answer from this machine after Compose reports healthy.
 const READY_TIMEOUT_SECONDS: f64 = 120.0;
 const COMPOSE_FILE: &str = "compose.yaml";
+const DOCKER_MISSING: &str = "Docker is not installed or not on PATH";
 const PROJECT_FILE: &str = "sqltide_project.toml";
 
 /// The positional words: `query FILE`, `up`, `down`, or the directory to create.
@@ -197,25 +201,30 @@ fn create(
         return Err(raised_from(py, replacement, error));
     }
     let shown: String = shell_quote(directory);
+    let created: String = cli_text::summary(
+        terminal_style(py)?,
+        true,
+        "Created",
+        &format!("{shown} from the {template} template"),
+    );
     if no_start {
-        print(
-            py,
-            &format!(
-                "Created the SQLTide playground in {shown}. Nothing was started.\n\
-                 \n\
-                 Start its local services with Docker:\n  \
-                 cd {shown}\n  \
-                 sqt playground up\n\
-                 \n\
-                 Then follow README.md."
-            ),
-        )?;
+        let mut lines: Vec<String> = vec![format!("{created}; nothing started"), String::new()];
+        lines.extend(cli_text::next_block(
+            "Next",
+            &[
+                (format!("cd {shown}"), String::new()),
+                (
+                    "sqt playground up".to_owned(),
+                    "start its services in Docker".to_owned(),
+                ),
+            ],
+        ));
+        lines.push(String::new());
+        lines.push("Then follow README.md.".to_owned());
+        print(py, &lines.join("\n"))?;
         return Ok(0);
     }
-    print(
-        py,
-        &format!("Created the SQLTide playground in {shown}. Starting it with Docker…"),
-    )?;
+    print(py, &created)?;
     start(py, &destination, Some(&shown))
 }
 
@@ -251,7 +260,8 @@ pub(crate) fn playground_project<'py>(
     Ok(project)
 }
 
-/// `docker compose ARGS` in `project`, showing Docker's own output; the failure to report.
+/// `docker compose ARGS` in `project`; the failure to report. Docker's output is kept back and
+/// printed to stderr only when the command fails, so a start shows no progress redraws.
 fn compose(
     py: Python<'_>,
     project: &Bound<'_, PyAny>,
@@ -261,18 +271,27 @@ fn compose(
     command.extend(arguments);
     let options: Bound<'_, PyDict> = PyDict::new(py);
     options.set_item("cwd", project)?;
+    options.set_item("stdout", attr(py, "subprocess", "PIPE")?)?;
+    options.set_item("stderr", attr(py, "subprocess", "STDOUT")?)?;
+    options.set_item("encoding", "utf-8")?;
+    options.set_item("errors", "replace")?;
     match attr(py, "subprocess", "run")?.call((PyList::new(py, command)?,), Some(&options)) {
         Ok(completed) => {
             let code: i64 = completed.getattr("returncode")?.extract()?;
-            Ok((code != 0).then(|| {
-                format!(
-                    "docker compose {} exited with status {code}",
-                    arguments.join(" ")
-                )
-            }))
+            if code == 0 {
+                return Ok(None);
+            }
+            let output: String = completed.getattr("stdout")?.extract()?;
+            if !output.trim().is_empty() {
+                print_to(py, "stderr", output.trim_end())?;
+            }
+            Ok(Some(format!(
+                "docker compose {} exited with status {code}",
+                arguments.join(" ")
+            )))
         }
         Err(error) if error.is_instance_of::<PyFileNotFoundError>(py) => {
-            Ok(Some("Docker is not installed or not on PATH".to_owned()))
+            Ok(Some(DOCKER_MISSING.to_owned()))
         }
         Err(error) => Err(error),
     }
@@ -281,13 +300,7 @@ fn compose(
 /// Wait until the project's ClickHouse answers from this machine. Compose's health check runs
 /// inside the container, where ClickHouse also answers while its first-start setup still runs.
 fn wait_until_ready(py: Python<'_>, project: &Bound<'_, PyAny>) -> PyResult<Option<String>> {
-    let text: Bound<'_, PyAny> = project
-        .call_method1("__truediv__", (PROJECT_FILE,))?
-        .call_method0("read_text")?;
-    let config: Bound<'_, PyAny> = attr(py, "tomllib", "loads")?.call1((text,))?;
-    let connection: Bound<'_, PyAny> = config.get_item("connection")?;
-    let host: String = connection.get_item("host")?.extract()?;
-    let port: i64 = connection.get_item("port")?.extract()?;
+    let (host, port, _) = clickhouse_facts(py, project)?;
     let url: String = format!("http://{host}:{port}/ping");
     let monotonic: Bound<'_, PyAny> = attr(py, "time", "monotonic")?;
     let deadline: f64 = monotonic.call0()?.extract::<f64>()? + READY_TIMEOUT_SECONDS;
@@ -318,39 +331,112 @@ fn wait_until_ready(py: Python<'_>, project: &Bound<'_, PyAny>) -> PyResult<Opti
     }
 }
 
+/// The project's ClickHouse host, port and target database, from its project file.
+fn clickhouse_facts(
+    py: Python<'_>,
+    project: &Bound<'_, PyAny>,
+) -> PyResult<(String, i64, Option<String>)> {
+    let text: Bound<'_, PyAny> = project
+        .call_method1("__truediv__", (PROJECT_FILE,))?
+        .call_method0("read_text")?;
+    let config: Bound<'_, PyAny> = attr(py, "tomllib", "loads")?.call1((text,))?;
+    let connection: Bound<'_, PyAny> = config.get_item("connection")?;
+    let host: String = connection.get_item("host")?.extract()?;
+    let port: i64 = connection.get_item("port")?.extract()?;
+    let target: Option<String> = config.call_method1("get", ("default_target",))?.extract()?;
+    let database: Option<String> = match target {
+        Some(target) => config
+            .call_method1("get", ("targets", PyDict::new(py)))?
+            .call_method1("get", (target, PyDict::new(py)))?
+            .call_method1("get", ("database",))?
+            .extract()?,
+        None => None,
+    };
+    Ok((host, port, database))
+}
+
+/// What the project's Compose file starts, for the line printed while it starts.
+fn services_label(project: &Bound<'_, PyAny>) -> PyResult<&'static str> {
+    let streaming: bool = project
+        .call_method1("__truediv__", (COMPOSE_FILE,))?
+        .call_method0("read_text")?
+        .extract::<String>()?
+        .contains("redpanda");
+    Ok(if streaming {
+        "Redpanda, ClickHouse and an order producer"
+    } else {
+        "ClickHouse"
+    })
+}
+
 /// Start the project's services and wait until they answer. `created` is the directory just
 /// created, for the next steps.
 fn start(py: Python<'_>, project: &Bound<'_, PyAny>, created: Option<&str>) -> PyResult<i64> {
-    let failure: Option<String> =
-        match compose(py, project, &["up", "--detach", "--build", "--wait"])? {
-            Some(failure) => Some(failure),
-            None => wait_until_ready(py, project)?,
-        };
-    if let Some(failure) = failure {
-        let directory: String = created.map_or_else(|| ".".to_owned(), str::to_owned);
-        print_to(
-            py,
-            "stderr",
-            &format!(
-                "The playground's services did not start: {failure}.\n\
-                 Start Docker, then run `sqt playground up` in {directory}."
-            ),
-        )?;
-        return Ok(1);
-    }
-    let enter: String = created.map_or_else(String::new, |directory| format!("  cd {directory}\n"));
     print(
         py,
         &format!(
-            "\nThe playground is running.\n\
-             \n\
-             Next:\n\
-             {enter}  sqt build\n\
-             \n\
-             README.md walks through building, comparing and promoting a change.\n\
-             Stop it with `sqt playground down`."
+            "Starting {} in Docker (the first run downloads the images)…",
+            services_label(project)?
         ),
     )?;
+    // Shown before Compose runs, even when stdout is a pipe.
+    py.import("sys")?.getattr("stdout")?.call_method0("flush")?;
+    let monotonic: Bound<'_, PyAny> = attr(py, "time", "monotonic")?;
+    let started: f64 = monotonic.call0()?.extract()?;
+    let failure: Option<(String, &str)> =
+        match compose(py, project, &["up", "--detach", "--build", "--wait"])? {
+            Some(failure) if failure == DOCKER_MISSING => Some((failure, "Install Docker")),
+            Some(failure) => Some((failure, "Fix the Docker error above (is Docker running?)")),
+            None => wait_until_ready(py, project)?.map(|failure| {
+                (
+                    failure,
+                    "Check docker compose logs clickhouse for why it is not answering",
+                )
+            }),
+        };
+    if let Some((failure, first)) = failure {
+        let directory: String = created.map_or_else(|| ".".to_owned(), str::to_owned);
+        return Err(user_error(
+            py,
+            &format!("The playground's services did not start: {failure}"),
+            Some(&format!(
+                "{first}, then run sqt playground up in {directory}."
+            )),
+        ));
+    }
+    let elapsed: f64 = monotonic.call0()?.extract::<f64>()? - started;
+    let (host, port, database) = clickhouse_facts(py, project)?;
+    let mut detail: Vec<String> = vec![format!("ClickHouse at {host}:{port}")];
+    detail.extend(database.map(|database| format!("database {database}")));
+    detail.push(cli_text::seconds(elapsed));
+    let running: String = cli_text::summary(
+        terminal_style(py)?,
+        true,
+        "Playground running",
+        &detail.join(", "),
+    );
+    let Some(directory) = created else {
+        print(py, &format!("{running}\nStop it with sqt playground down."))?;
+        return Ok(0);
+    };
+    let mut lines: Vec<String> = vec![running, String::new()];
+    let mut next: Vec<(String, String)> = vec![(format!("cd {directory}"), String::new())];
+    next.push((
+        "sqt build".to_owned(),
+        "shows the plan, then builds the first version".to_owned(),
+    ));
+    next.push((
+        "sqt deployment promote --latest".to_owned(),
+        "publishes it to consumers".to_owned(),
+    ));
+    lines.extend(cli_text::next_block("Next", &next));
+    lines.push(String::new());
+    lines.push(
+        "README.md walks through changing the model and promoting it. \
+         Stop it with sqt playground down."
+            .to_owned(),
+    );
+    print(py, &lines.join("\n"))?;
     Ok(0)
 }
 
@@ -362,20 +448,20 @@ fn stop(py: Python<'_>, project: &Bound<'_, PyAny>, volumes: bool) -> PyResult<i
         &["down"]
     };
     if let Some(failure) = compose(py, project, arguments)? {
-        print_to(
+        return Err(user_error(
             py,
-            "stderr",
-            &format!("Could not stop the playground: {failure}."),
-        )?;
-        return Ok(1);
+            &format!("Could not stop the playground: {failure}"),
+            None,
+        ));
     }
+    let detail: &str = if volumes {
+        "the playground and deleted its data"
+    } else {
+        "the playground; its data is kept, and sqt playground up starts it again"
+    };
     print(
         py,
-        if volumes {
-            "Stopped the playground and deleted its data."
-        } else {
-            "Stopped the playground. Its data is kept; `sqt playground up` starts it again."
-        },
+        &cli_text::summary(terminal_style(py)?, true, "Stopped", detail),
     )?;
     Ok(0)
 }

@@ -68,6 +68,22 @@ fn error_text(py: Python<'_>, error: &PyErr, prefix: &str) -> PyResult<Py<PyAny>
         .unbind())
 }
 
+/// The primary connection's failure for the terminal: the unreachable endpoint and why, when the
+/// adapter classified it, else the error text.
+pub(crate) fn brief_error(py: Python<'_>, error: &PyErr) -> PyResult<String> {
+    let value: &Any<'_> = error.value(py).as_any();
+    let reason: Any<'_> = crate::cli::python::getattr_none(value, "reason")?;
+    if reason.is_none() {
+        return Ok(value.str()?.to_string());
+    }
+    let endpoint: Any<'_> = crate::cli::python::getattr_none(value, "endpoint")?;
+    Ok(if endpoint.is_none() {
+        format!("cannot reach ClickHouse: {reason}")
+    } else {
+        format!("cannot reach ClickHouse at {endpoint}: {reason}")
+    })
+}
+
 #[derive(Default)]
 struct Connections {
     connection: Option<Py<PyAny>>,
@@ -77,9 +93,13 @@ struct Connections {
     primary_healthy: bool,
     observation_healthy: bool,
     last_error: Option<Py<PyAny>>,
+    /// The primary connection's last failure, in the terminal's words.
+    primary_error: Option<String>,
     last_attempt_at: Option<Py<PyAny>>,
     next_attempt_at: Option<Py<PyAny>>,
     retry_seconds: f64,
+    /// Whether the primary connection was up when last seen; `None` before the first look.
+    reported_connected: Option<bool>,
 }
 
 /// Hold primary and observation connections, reconnecting without stopping the UI.
@@ -88,6 +108,7 @@ pub(crate) struct WarehouseRuntime {
     connection_factory: Option<Py<PyAny>>,
     observation_connection_factory: Option<Py<PyAny>>,
     database: Option<Py<PyAny>>,
+    reporter: Option<Py<PyAny>>,
     query_lock: Py<PyAny>,
     attempt_lock: Py<PyAny>,
     read_semaphore: Py<PyAny>,
@@ -126,11 +147,13 @@ impl WarehouseRuntime {
         match probed {
             Err(error) if error.is_instance_of::<PyException>(py) => {
                 let message: Py<PyAny> = error_text(py, &error, "")?;
+                let brief: String = brief_error(py, &error)?;
                 let attempted: Py<PyAny> = iso_now(py, None)?;
                 let next: Py<PyAny> = iso_now(py, Some(HEALTH_CHECK_SECONDS))?;
                 let mut held = guard(&self.held);
                 held.primary_healthy = false;
                 held.last_error = Some(message);
+                held.primary_error = Some(brief);
                 held.last_attempt_at = Some(attempted);
                 held.next_attempt_at = Some(next);
                 return Ok(());
@@ -143,6 +166,7 @@ impl WarehouseRuntime {
             let mut held = guard(&self.held);
             held.primary_healthy = true;
             held.last_error = None;
+            held.primary_error = None;
             held.last_attempt_at = Some(attempted);
             held.next_attempt_at = None;
         }
@@ -171,6 +195,46 @@ impl WarehouseRuntime {
                 Ok(())
             }
         }
+    }
+
+    /// Print one `warehouse` activity line when the primary connection goes down or comes back.
+    /// The first state seen is the startup banner's, so it prints nothing.
+    fn announce(&self, py: Python<'_>) -> PyResult<()> {
+        let Some(reporter) = &self.reporter else {
+            return Ok(());
+        };
+        let (connected, error): (bool, Option<String>) = {
+            let mut held = guard(&self.held);
+            let connected: bool = held.connection.is_some() && held.primary_healthy;
+            if held
+                .reported_connected
+                .replace(connected)
+                .is_none_or(|seen| seen == connected)
+            {
+                return Ok(());
+            }
+            (connected, held.primary_error.clone())
+        };
+        let tones: Any<'_> = attr(py, "sqltide.dev_server.types", "ActivityTone")?;
+        let (status, tone, detail): (&str, Any<'_>, String) = if connected {
+            let database: String = match &self.database {
+                Some(database) => database.bind(py).str()?.to_string(),
+                None => String::new(),
+            };
+            ("connected", tones.getattr("GOOD")?, database)
+        } else {
+            let error: String = match error {
+                Some(error) => format!("{error}; retrying"),
+                None => "retrying".to_owned(),
+            };
+            ("failing", tones.getattr("BAD")?, error)
+        };
+        reporter.bind(py).call_method(
+            "report_activity",
+            (),
+            Some(&py_kwargs!(py; category = "warehouse", status = status, tone = tone, detail = detail)?),
+        )?;
+        Ok(())
     }
 
     fn attempt_connections(slf: &Bound<'_, Self>) -> PyResult<()> {
@@ -202,7 +266,10 @@ impl WarehouseRuntime {
                         return Err(while_handling(py, closing, &error));
                     }
                     let message: Py<PyAny> = error_text(py, &error, "")?;
-                    guard(&this.held).last_error = Some(message);
+                    let brief: String = brief_error(py, &error)?;
+                    let mut held = guard(&this.held);
+                    held.last_error = Some(message);
+                    held.primary_error = Some(brief);
                     return Ok(());
                 }
                 Err(error) => return Err(error),
@@ -213,6 +280,7 @@ impl WarehouseRuntime {
                     held.owns_connection = true;
                     held.primary_healthy = true;
                     held.last_error = None;
+                    held.primary_error = None;
                     held.retry_seconds = INITIAL_RETRY_SECONDS;
                 }
             }
@@ -252,7 +320,9 @@ impl WarehouseRuntime {
         observation_connection_factory,
         database,
         query_lock = None,
+        reporter = None,
     ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
         connection: Option<Any<'_>>,
@@ -261,6 +331,7 @@ impl WarehouseRuntime {
         observation_connection_factory: Option<Any<'_>>,
         database: Option<Any<'_>>,
         query_lock: Option<Any<'_>>,
+        reporter: Option<Any<'_>>,
     ) -> PyResult<Self> {
         let query_lock: Any<'_> = match query_lock.filter(|lock| lock.is_truthy().unwrap_or(true)) {
             Some(lock) => lock,
@@ -280,6 +351,7 @@ impl WarehouseRuntime {
             connection_factory: connection_factory.map(Bound::unbind),
             observation_connection_factory: observation_connection_factory.map(Bound::unbind),
             database: database.map(Bound::unbind),
+            reporter: reporter.map(Bound::unbind),
             query_lock: query_lock.unbind(),
             attempt_lock: attr(py, "threading", "Lock")?.call0()?.unbind(),
             read_semaphore: attr(py, "threading", "BoundedSemaphore")?
@@ -367,6 +439,7 @@ impl WarehouseRuntime {
                 Self::attempt_connections(slf)
             }
         })?;
+        slf.get().announce(py)?;
         Ok(!slf.getattr("connection")?.is_none())
     }
 
@@ -434,9 +507,12 @@ impl WarehouseRuntime {
         while !stop.call_method0("is_set")?.is_truthy()? {
             if this.connections_missing() {
                 within(attempt_lock, || Self::attempt_connections(slf))?;
+                // A line that cannot be printed, such as on a closed stdout, must not stop recovery.
+                let _ = this.announce(py);
             }
             if !this.connections_missing() {
                 within(attempt_lock, || this.probe_connection(py))?;
+                let _ = this.announce(py);
                 retry_now.call_method(
                     "wait",
                     (),

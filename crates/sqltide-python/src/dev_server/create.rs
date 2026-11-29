@@ -207,6 +207,7 @@ pub(crate) fn create_dev_app(
             observation_connection_factory = context.getattr("observation_connection_factory")?,
             database = effective_database.clone(),
             query_lock = lock,
+            reporter = reporter.clone(),
         )?),
     )?;
     let cancellation = attr(py, NATIVE, "BuildCancellationCoordinator")?.call(
@@ -356,6 +357,35 @@ fn eprint(py: Python<'_>, text: &str) -> PyResult<()> {
     Ok(())
 }
 
+/// Whether the warehouse answers, for the banner, and why not. A throwaway connection from the
+/// factory is opened and closed, so the server still starts as before and makes its own.
+fn probe_warehouse(
+    py: Python<'_>,
+    connected: bool,
+    has_database: bool,
+    factory: Option<Bound<'_, PyAny>>,
+) -> PyResult<(bool, Option<String>)> {
+    if connected {
+        return Ok((true, None));
+    }
+    let Some(factory) = factory.filter(|factory| !factory.is_none()) else {
+        return Ok((false, None));
+    };
+    if !has_database {
+        return Ok((false, None));
+    }
+    match factory.call0() {
+        Ok(probe) => {
+            probe.call_method0("close")?;
+            Ok((true, None))
+        }
+        Err(error) if error.is_instance_of::<pyo3::exceptions::PyException>(py) => {
+            Ok((false, Some(super::warehouse::brief_error(py, &error)?)))
+        }
+        Err(error) => Err(error),
+    }
+}
+
 /// Compile once, serve the API and packaged UI, and block until shutdown.
 #[pyfunction]
 #[pyo3(signature = (*, run_compile, connection, observation_connection, database, project_dir, host, port, reporter, execution_context = None, auth_settings = None))]
@@ -378,12 +408,6 @@ pub(crate) fn run_dev_server(
         None => disabled_settings(py, &project_dir)?,
     };
     let mode: String = settings.getattr("mode")?.str()?.to_string();
-    if mode == "disabled" {
-        eprint(
-            py,
-            "sqt dev: authentication disabled; all clients have administrator access.",
-        )?;
-    }
     if mode == "password"
         && !settings.getattr("session_cookie_secure")?.is_truthy()?
         && !is_loopback_bind(&host)
@@ -413,6 +437,10 @@ pub(crate) fn run_dev_server(
     let state = attr(py, NATIVE, "DevServerState")?
         .call((), Some(&py_kwargs!(py; run_compile = run_compile)?))?;
     let outcome = state.call_method0("current")?;
+    let factory: Option<Bound<'_, PyAny>> = match &execution_context {
+        Some(context) => Some(context.getattr("connection_factory")?),
+        None => None,
+    };
     let application = native.getattr("create_dev_app")?.call(
         (),
         Some(&py_kwargs!(py;
@@ -427,6 +455,8 @@ pub(crate) fn run_dev_server(
         )?),
     )?;
     application.call_method1("mount_static_assets", (&assets_root,))?;
+    let (warehouse_connected, warehouse_error): (bool, Option<String>) =
+        probe_warehouse(py, connection.is_some(), database.is_some(), factory)?;
     reporter.call_method(
         "report_startup",
         (),
@@ -434,9 +464,11 @@ pub(crate) fn run_dev_server(
             outcome = outcome,
             project_dir = &project_dir,
             database = database,
-            warehouse_connected = connection.is_some(),
+            warehouse_connected = warehouse_connected,
             host = host.as_str(),
             port = port,
+            auth_mode = mode,
+            warehouse_error = warehouse_error,
         )?),
     )?;
     // A startup or bind failure raises `SystemExit(3)`, the earlier server's exit code.

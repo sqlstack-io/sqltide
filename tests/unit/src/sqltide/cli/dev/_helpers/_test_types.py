@@ -10,6 +10,9 @@ class StartupLinesTestCase:
     outcome: CompileOutcome
     database: str | None
     expected_fragments: tuple[str, ...]
+    warehouse_connected: bool = True
+    warehouse_error: str | None = None
+    auth_mode: str | None = None
 
 
 @dataclass(frozen=True)

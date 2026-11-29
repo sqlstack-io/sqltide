@@ -47,7 +47,7 @@ def test_given_no_project_when_creating_playground_then_it_compiles_offline(
     assert run_cli(("sqt", "playground", *test_case.arguments)) == test_case.expected_exit_code
     output: str = capsys.readouterr().out
     project: Path = tmp_path / test_case.directory_name
-    assert "Nothing was started" in output
+    assert "nothing started" in output
     assert all((project / path).is_file() for path in test_case.expected_files)
     assert (project / ".gitignore").read_text(encoding="utf-8") == "target/\n"
     # A source checkout's bytecode and compile output never reach the new project.

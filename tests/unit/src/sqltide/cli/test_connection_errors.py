@@ -6,13 +6,7 @@ import pytest
 from tests.unit.src.sqltide.cli._test_types import UnreachableClickHouseStderrTestCase
 from tests.unit.src.sqltide.cli.helpers import closed_local_port, default_clickhouse_port
 
-_CHECKS: str = (
-    "Database: analytics\n"
-    "\n"
-    "Check:\n"
-    "- that ClickHouse is running and reachable from this machine\n"
-    "- the host and port in your connection settings\n"
-)
+_HELP: str = "  = help: Start ClickHouse, or fix the host and port in your connection settings\n"
 _DEBUG_PRELUDE: str = (
     "import logging; handler = logging.StreamHandler(); "
     "handler.setFormatter(logging.Formatter('%(levelname)s:%(name)s:%(message)s')); "
@@ -30,8 +24,8 @@ _DEBUG_PRELUDE: str = (
             port=closed_local_port,
             logging_prelude="",
             expected_stderr=(
-                "Plan could not connect to ClickHouse at 127.0.0.1:{port}: "
-                "connection refused\n" + _CHECKS
+                "error: sqt plan could not connect to ClickHouse at 127.0.0.1:{port}: "
+                "connection refused\n" + _HELP
             ),
         ),
         UnreachableClickHouseStderrTestCase(
@@ -40,8 +34,8 @@ _DEBUG_PRELUDE: str = (
             port=default_clickhouse_port,
             logging_prelude="",
             expected_stderr=(
-                "Plan could not connect to ClickHouse at clickhouse.invalid:{port}: "
-                "host not found\n" + _CHECKS
+                "error: sqt plan could not connect to ClickHouse at clickhouse.invalid:{port}: "
+                "host not found\n" + _HELP
             ),
         ),
         UnreachableClickHouseStderrTestCase(
@@ -51,8 +45,8 @@ _DEBUG_PRELUDE: str = (
             logging_prelude=_DEBUG_PRELUDE,
             expected_stderr=(
                 "DEBUG:clickhouse_connect.driver.httpclient:Unexpected Http Driver Exception\n"
-                "Plan could not connect to ClickHouse at 127.0.0.1:{port}: "
-                "connection refused\n" + _CHECKS
+                "error: sqt plan could not connect to ClickHouse at 127.0.0.1:{port}: "
+                "connection refused\n" + _HELP
             ),
         ),
     ],

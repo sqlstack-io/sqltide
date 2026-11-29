@@ -72,17 +72,26 @@ pub(crate) fn render_error(py: Python<'_>, error: &Bound<'_, PyAny>) -> PyResult
     if message.starts_with("error[") || message.starts_with("warning[") {
         return Ok(message);
     }
-    let color: bool = use_color(py)?;
+    let hint: Bound<'_, PyAny> = getattr_none(error, "hint")?;
+    let hint: Option<String> = if hint.is_none() {
+        None
+    } else {
+        Some(hint.str()?.to_string())
+    };
+    Ok(error_block(use_color(py)?, &message, hint.as_deref()))
+}
+
+/// `error: message`, then `  = help: hint` when there is one.
+fn error_block(color: bool, message: &str, hint: Option<&str>) -> String {
     let mut lines: Vec<String> = vec![format!(
         "{}{} {message}",
         styled(color, &format!("{RED}{BOLD}"), "error"),
         styled(color, BOLD, ":"),
     )];
-    let hint: Bound<'_, PyAny> = getattr_none(error, "hint")?;
-    if !hint.is_none() {
-        lines.push(help_line(color, &hint.str()?.to_string()));
+    if let Some(hint) = hint {
+        lines.push(help_line(color, hint));
     }
-    Ok(lines.join("\n"))
+    lines.join("\n")
 }
 
 /// Python's `str.splitlines()` without line ends.
@@ -417,17 +426,14 @@ pub(crate) fn render_expected_warehouse_error(
     error: &Bound<'_, PyAny>,
 ) -> PyResult<Option<String>> {
     let message: String = error.str()?.to_string();
-    let command: String = title(command_name);
+    let command: String = format!("sqt {command_name}");
     let is =
         |name: &str| -> PyResult<bool> { error.is_instance(&attr(py, ADAPTER_EXCEPTIONS, name)?) };
-    let lines: Vec<String> = if is("AdapterTimeoutError")? {
-        vec![
-            format!("{command} could not complete"),
-            format!("Database: {database}"),
-            "Reason: the ClickHouse operation timed out.".to_owned(),
-            String::new(),
-            "Retry the command after checking warehouse availability.".to_owned(),
-        ]
+    let (summary, help): (String, Option<&str>) = if is("AdapterTimeoutError")? {
+        (
+            format!("{command} timed out waiting for ClickHouse (database {database})"),
+            Some("Retry once the warehouse is available."),
+        )
     } else if is("AdapterUnavailableError")? {
         let detail = |name: &str| -> PyResult<Option<String>> {
             let value: Bound<'_, PyAny> = error
@@ -451,55 +457,38 @@ pub(crate) fn render_expected_warehouse_error(
         let reason: String = detail("reason")?.unwrap_or_else(|| {
             "the connection was refused or the host could not be resolved".to_owned()
         });
-        vec![
+        (
             format!("{command} could not connect to ClickHouse{endpoint}: {reason}"),
-            format!("Database: {database}"),
-            String::new(),
-            "Check:".to_owned(),
-            "- that ClickHouse is running and reachable from this machine".to_owned(),
-            "- the host and port in your connection settings".to_owned(),
-        ]
+            Some(if through_proxy {
+                "Check that the proxy is running, or your proxy settings."
+            } else {
+                "Start ClickHouse, or fix the host and port in your connection settings."
+            }),
+        )
     } else if is("AdapterAuthenticationError")? {
-        vec![
-            format!("{command} could not start"),
-            format!("Database: {database}"),
-            "Reason: ClickHouse rejected the supplied credentials.".to_owned(),
-            String::new(),
-            "Check:".to_owned(),
-            "- your ClickHouse username and password".to_owned(),
-            "- any project or environment defaults used for this command".to_owned(),
-        ]
+        (
+            format!("ClickHouse rejected the username and password {command} used"),
+            Some("Check the username and password in your connection settings or environment."),
+        )
     } else if is("AdapterDatabaseNotFoundError")? {
-        vec![
-            format!("{command} could not start"),
-            format!("Database: {database}"),
-            "Reason: the target ClickHouse database does not exist.".to_owned(),
-            String::new(),
-            "If this is a fresh environment:".to_owned(),
-            "- run sqt build first".to_owned(),
-            String::new(),
-            "If this database should already exist:".to_owned(),
-            "- verify your ClickHouse connection and database name".to_owned(),
-        ]
+        (
+            format!("database {database} does not exist in ClickHouse"),
+            Some("Run sqt build to create it, or check the database name in your settings."),
+        )
     } else if !is("AdapterRelationNotFoundError")? {
         return Ok(None);
     } else if message.contains(METADATA_TABLE_NAME_PREFIX) {
-        vec![
-            format!("{command} could not start"),
-            format!("Database: {database}"),
-            "Reason: SQLTide metadata tables do not exist in this database yet.".to_owned(),
-            String::new(),
-            "If this is a fresh environment:".to_owned(),
-            "- run sqt build first".to_owned(),
-        ]
+        (
+            format!("database {database} has no SQLTide metadata tables yet"),
+            Some("Run sqt build first."),
+        )
     } else {
-        vec![
-            format!("{command} could not start"),
-            format!("Database: {database}"),
-            format!("Reason: {message}"),
-        ]
+        (
+            format!("{command} could not start in database {database}: {message}"),
+            None,
+        )
     };
-    Ok(Some(lines.join("\n")))
+    Ok(Some(error_block(use_color(py)?, &summary, help)))
 }
 
 /// Render one structured diagnostic for human-readable compiler and CLI output.

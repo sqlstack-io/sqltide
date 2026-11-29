@@ -12,7 +12,7 @@ const NATIVE: &str = "sqltide._native";
 const DEV_TYPES: &str = "sqltide.dev_server.types";
 const FACT_LABEL_WIDTH: usize = 9;
 const FACT_VALUE_INDENT: &str = "             ";
-const CATEGORY_COLUMN_WIDTH: usize = 6;
+const CATEGORY_COLUMN_WIDTH: usize = 9;
 const STATUS_COLUMN_WIDTH: usize = 9;
 const SEPARATOR: &str = " · ";
 
@@ -97,14 +97,14 @@ fn compile_value<'py>(style: &Any<'py>, outcome: &Any<'py>) -> PyResult<Any<'py>
         )
     };
     if !compile_ok(outcome)? {
-        return outcome_word("failing", false);
+        return outcome_word("✗ failing", false);
     }
-    let ok_text: Any<'py> = outcome_word("ok", true)?;
+    let ok_text: Any<'py> = outcome_word("✓", true)?;
     let counts: Any<'py> = compile_counts(outcome)?;
     if counts.is_truthy()? {
-        fstring(py, &[ok_text, literal(py, SEPARATOR), counts])
+        fstring(py, &[ok_text, literal(py, " "), counts])
     } else {
-        Ok(ok_text)
+        Ok(outcome_word("✓ ok", true)?)
     }
 }
 
@@ -143,26 +143,62 @@ fn compile_error_lines<'py>(style: &Any<'py>, outcome: &Any<'py>) -> PyResult<Ve
     Ok(vec![fstring(py, &[prefix, error.getattr("message")?])?])
 }
 
-fn warehouse_value<'py>(
+/// The warehouse fact, and the connection error under it when the warehouse did not answer.
+fn warehouse_lines<'py>(
     style: &Any<'py>,
     database: &Any<'py>,
     connected: bool,
-) -> PyResult<Any<'py>> {
+    error: &Any<'py>,
+) -> PyResult<Vec<Any<'py>>> {
     let py: Python<'py> = style.py();
     if database.is_none() {
-        return styled(style, "warning", literal(py, "not connected"));
+        let value: Any<'py> = styled(style, "warning", literal(py, "not connected"))?;
+        return Ok(vec![fact_line(style, "warehouse", value)?]);
     }
     let state: Any<'py> = if connected {
-        styled(style, "passed", literal(py, "connected"))?
+        styled(style, "passed", literal(py, "✓ connected"))?
     } else {
-        styled(style, "warning", literal(py, "connecting"))?
+        styled(style, "failed", literal(py, "✗ unreachable"))?
     };
-    fstring(py, &[state, literal(py, SEPARATOR), database.clone()])
+    let value: Any<'py> = fstring(py, &[state, literal(py, SEPARATOR), database.clone()])?;
+    let mut lines: Vec<Any<'py>> = vec![fact_line(style, "warehouse", value)?];
+    if !connected {
+        let detail: Any<'py> = if error.is_none() {
+            literal(py, "retrying in the background")
+        } else {
+            fstring(
+                py,
+                &[error.clone(), literal(py, "; retrying in the background")],
+            )?
+        };
+        lines.push(fstring(
+            py,
+            &[
+                literal(py, FACT_VALUE_INDENT),
+                styled(style, "muted", detail)?,
+            ],
+        )?);
+    }
+    Ok(lines)
+}
+
+/// The authentication fact: the mode, with the consequence spelled out when it is disabled.
+fn auth_value<'py>(style: &Any<'py>, mode: &str) -> PyResult<Any<'py>> {
+    let py: Python<'py> = style.py();
+    match mode {
+        "disabled" => styled(
+            style,
+            "warning",
+            literal(py, "disabled · every client has administrator access"),
+        ),
+        "trusted_proxy" => Ok(literal(py, "trusted proxy")),
+        _ => Ok(literal(py, mode)),
+    }
 }
 
 /// Build the startup banner: dim labels, coloured state words, plain facts.
 #[pyfunction]
-#[pyo3(signature = (*, style, outcome, project_dir, database, warehouse_connected = true, host, port, tool_version))]
+#[pyo3(signature = (*, style, outcome, project_dir, database, warehouse_connected = true, host, port, tool_version, auth_mode = None, warehouse_error = None))]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn startup_lines<'py>(
     style: &Any<'py>,
@@ -173,6 +209,8 @@ pub(crate) fn startup_lines<'py>(
     host: &Any<'py>,
     port: &Any<'py>,
     tool_version: &Any<'py>,
+    auth_mode: Option<String>,
+    warehouse_error: Option<Any<'py>>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let py: Python<'py> = style.py();
     let base_url: Any<'py> = fstring(
@@ -194,8 +232,16 @@ pub(crate) fn startup_lines<'py>(
     let value: Any<'py> = compile_value(style, outcome)?;
     lines.push(fact_line(style, "compile", value)?);
     lines.extend(compile_error_lines(style, outcome)?);
-    let value: Any<'py> = warehouse_value(style, database, warehouse_connected)?;
-    lines.push(fact_line(style, "warehouse", value)?);
+    let error: Any<'py> = warehouse_error.unwrap_or_else(|| py.None().into_bound(py));
+    lines.extend(warehouse_lines(
+        style,
+        database,
+        warehouse_connected,
+        &error,
+    )?);
+    if let Some(mode) = auth_mode {
+        lines.push(fact_line(style, "auth", auth_value(style, &mode)?)?);
+    }
     lines.push(literal(py, ""));
     lines.push(fact_line(style, "ui", base_url.clone())?);
     lines.push(fact_line(
@@ -303,7 +349,7 @@ impl DevTerminalReporter {
     }
 
     /// Print the startup banner for one compiled (or failing) project.
-    #[pyo3(signature = (*, outcome, project_dir, database, warehouse_connected, host, port))]
+    #[pyo3(signature = (*, outcome, project_dir, database, warehouse_connected, host, port, auth_mode = None, warehouse_error = None))]
     #[allow(clippy::too_many_arguments)]
     fn report_startup(
         &self,
@@ -314,6 +360,8 @@ impl DevTerminalReporter {
         warehouse_connected: bool,
         host: Any<'_>,
         port: Any<'_>,
+        auth_mode: Option<String>,
+        warehouse_error: Option<Any<'_>>,
     ) -> PyResult<()> {
         let tool_version: Any<'_> =
             attr(py, "importlib.metadata", "version")?.call1(("sqltide",))?;
@@ -326,6 +374,8 @@ impl DevTerminalReporter {
             &host,
             &port,
             &tool_version,
+            auth_mode,
+            warehouse_error,
         )?;
         self.print(py, PyString::new(py, "\n").call_method1("join", (lines,))?)
     }

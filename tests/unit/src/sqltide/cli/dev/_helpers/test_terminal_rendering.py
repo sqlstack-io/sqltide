@@ -63,6 +63,20 @@ _FAILING_OUTCOME: CompileOutcome = CompileOutcome(
                 "not connected",
             ),
         ),
+        StartupLinesTestCase(
+            description="an unreachable warehouse shows why under it, and auth gets its own line",
+            outcome=_OK_OUTCOME,
+            database="orders_demo",
+            warehouse_connected=False,
+            warehouse_error="cannot reach ClickHouse at 127.0.0.1:8123: connection refused",
+            auth_mode="disabled",
+            expected_fragments=(
+                "warehouse  ✗ unreachable · orders_demo\n"
+                "             cannot reach ClickHouse at 127.0.0.1:8123: connection refused; "
+                "retrying in the background\n"
+                "  auth       disabled · every client has administrator access\n",
+            ),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -74,9 +88,12 @@ def test_given_compile_outcome_when_rendering_startup_then_banner_contains_expec
         outcome=test_case.outcome,
         project_dir=Path("/tmp/orders_demo"),
         database=test_case.database,
+        warehouse_connected=test_case.warehouse_connected,
         host="127.0.0.1",
         port=8000,
         tool_version="1.2.3",
+        auth_mode=test_case.auth_mode,
+        warehouse_error=test_case.warehouse_error,
     )
 
     banner: str = "\n".join(lines)
@@ -126,7 +143,7 @@ def test_given_reload_outcome_when_summarising_then_returns_expected_activity_tr
             tone=ActivityTone.NEUTRAL,
             detail="build --select orders --auto-approve --events",
             expected_line=(
-                "12:00:00  build   started    build --select orders --auto-approve --events"
+                "12:00:00  build      started    build --select orders --auto-approve --events"
             ),
         ),
         ActivityLineTestCase(
@@ -135,7 +152,7 @@ def test_given_reload_outcome_when_summarising_then_returns_expected_activity_tr
             status="ok",
             tone=ActivityTone.GOOD,
             detail="",
-            expected_line="12:00:00  reload  ok",
+            expected_line="12:00:00  reload     ok",
         ),
     ],
     ids=lambda case: case.description,
