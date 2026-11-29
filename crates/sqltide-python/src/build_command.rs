@@ -199,11 +199,49 @@ fn persist_terminal<'py>(
     print_optional_warning(py, &warning)
 }
 
+/// The build confirmation question, naming how many models build and how:
+/// `Build 1 model as a new deployment?`, `Build 2 models in place?` or, for a mixed build,
+/// `Build 3 models (2 as a new deployment, 1 in place)?`.
+fn build_question(preparation: &Value<'_>) -> PyResult<String> {
+    let staged = |virtual_: &Value<'_>| -> PyResult<usize> {
+        virtual_
+            .getattr("preview")?
+            .getattr("execution_logical_model_keys")?
+            .len()
+    };
+    let in_place = |direct: &Value<'_>| -> PyResult<usize> {
+        direct
+            .getattr("preview")?
+            .getattr("plan")?
+            .getattr("execution_scope")?
+            .len()
+    };
+    let (staged, in_place): (usize, usize) = match preparation.get_type().name()?.to_str()? {
+        "MixedWorkflowPreparation" => (
+            staged(&preparation.getattr("virtual")?)?,
+            in_place(&preparation.getattr("direct")?)?,
+        ),
+        "DirectWorkflowPreparation" => (0, in_place(preparation)?),
+        _ => (staged(preparation)?, 0),
+    };
+    let models: String = sqltide_planner::cli_text::counted(staged + in_place, "model");
+    Ok(match (staged, in_place) {
+        (0, 0) => "Proceed with build?".to_owned(),
+        (_, 0) => format!("Build {models} as a new deployment?"),
+        (0, _) => format!("Build {models} in place?"),
+        _ => format!("Build {models} ({staged} as a new deployment, {in_place} in place)?"),
+    })
+}
+
 fn confirm<'py>(py: Python<'py>, options: &Value<'py>, preparation: &Value<'py>) -> PyResult<bool> {
     native(
         py,
         "confirm_build",
         &[
+            (
+                "question",
+                PyString::new(py, &build_question(preparation)?).into_any(),
+            ),
             ("options", options.clone()),
             ("plan_text", preparation.getattr("plan_text")?),
             (

@@ -482,7 +482,7 @@
   "project": "header_values",
   "stderr": [],
   "stdout": [
-    "\u2713 Compile complete  1 pipeline, 1 model, 1 source, <elapsed>",
-    "Wrote target/"
+    "\u2713 Project compiled  1 pipeline, 1 model, 1 source, <elapsed>",
+    "  Wrote: target/"
   ]
 }

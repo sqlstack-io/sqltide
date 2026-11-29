@@ -12,7 +12,7 @@
     "  = note: in orders_enriched",
     "  = help: name a declared source (orders) or another model, or declare 'missing_model' under sources/",
     "",
-    "\u2717 Compile failed  1 error"
+    "\u2717 Project compiled  1 error"
   ],
   "stdout": []
 }

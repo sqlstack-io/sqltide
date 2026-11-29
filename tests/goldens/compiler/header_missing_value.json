@@ -10,7 +10,7 @@
     "1 | MODEL (",
     "  | ^",
     "",
-    "\u2717 Compile failed  1 error"
+    "\u2717 Project compiled  1 error"
   ],
   "stdout": []
 }

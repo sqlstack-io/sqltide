@@ -540,6 +540,7 @@ def test_given_project_default_target_when_starting_dev_then_effective_target_is
 def test_given_unopened_warehouse_when_starting_dev_then_connection_factories_are_deferred(
     test_case: CliDevRefactorTestCase,
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     project_dir: Path = tmp_path / "project"
     write_cli_target_project(project_root=project_dir, local_contents='target = "dev"')
@@ -568,6 +569,7 @@ def test_given_unopened_warehouse_when_starting_dev_then_connection_factories_ar
     )
 
     assert exit_code == 0
+    assert "Connecting to ClickHouse at warehouse.invalid:8123…" in capsys.readouterr().out
     assert captured["client"] is None
     assert (
         callable(captured["connection_factory"]),
@@ -1615,7 +1617,7 @@ def test_given_reconcile_flags_when_running_reconcile_then_it_passes_kwargs_to_c
                 "target_out",
             ),
             expected_exit_code=0,
-            expected_output_fragments=("✓ Compile complete  1 pipeline, 1 model, 1 source",),
+            expected_output_fragments=("✓ Project compiled  1 pipeline, 1 model, 1 source",),
             expected_written_files=(
                 "target_out/manifest.json",
                 "target_out/sqltide_dag.json",
@@ -1637,7 +1639,7 @@ def test_given_reconcile_flags_when_running_reconcile_then_it_passes_kwargs_to_c
                 ".",
             ),
             expected_exit_code=0,
-            expected_output_fragments=("✓ Compile complete  1 pipeline, 1 model, 1 source",),
+            expected_output_fragments=("✓ Project compiled  1 pipeline, 1 model, 1 source",),
             expected_written_files=(
                 "target/manifest.json",
                 "target/sqltide_dag.json",

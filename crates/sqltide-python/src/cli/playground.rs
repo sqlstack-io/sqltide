@@ -261,7 +261,9 @@ pub(crate) fn playground_project<'py>(
 }
 
 /// `docker compose ARGS` in `project`; the failure to report. Docker's output is kept back and
-/// printed to stderr only when the command fails, so a start shows no progress redraws.
+/// printed to stderr only when the command fails, so a start shows no progress redraws. Its
+/// stdin is closed: a question such as Compose's "Recreate (data will be lost)?" for a changed
+/// volume would otherwise wait unseen, and on end of input Compose takes the answer "no".
 fn compose(
     py: Python<'_>,
     project: &Bound<'_, PyAny>,
@@ -271,6 +273,7 @@ fn compose(
     command.extend(arguments);
     let options: Bound<'_, PyDict> = PyDict::new(py);
     options.set_item("cwd", project)?;
+    options.set_item("stdin", attr(py, "subprocess", "DEVNULL")?)?;
     options.set_item("stdout", attr(py, "subprocess", "PIPE")?)?;
     options.set_item("stderr", attr(py, "subprocess", "STDOUT")?)?;
     options.set_item("encoding", "utf-8")?;
