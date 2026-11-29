@@ -65,7 +65,7 @@ jobs:
                 ;;
               tests/unit/*)
                 ;;
-              .github/*|docs/*|*.md|LICENSE)
+              .github/*|docs/*|website/*|*.md|LICENSE)
                 ;;
               *)
                 focused=false
