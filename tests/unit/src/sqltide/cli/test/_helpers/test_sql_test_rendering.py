@@ -68,6 +68,14 @@ from tests.unit.src.sqltide.cli.test._helpers.helpers import build_render_sql_te
             ),
         ),
         RenderSqlTestResultsTestCase(
+            description="says failures when one file has two failing tests",
+            verbose=False,
+            expected_fragments=(
+                "✗ Tests failed  0 passed, 2 failed",
+                "Rerun the failures:\n  sqt test tests/order_events/test_line_total.sql",
+            ),
+        ),
+        RenderSqlTestResultsTestCase(
             description="renders a warehouse execution error without target diffs",
             verbose=False,
             expected_fragments=(

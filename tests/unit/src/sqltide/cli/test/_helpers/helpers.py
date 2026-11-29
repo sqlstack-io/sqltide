@@ -163,6 +163,25 @@ def build_render_sql_test_results(description: str) -> tuple[SqlTestExecutionRes
                 executed_sql="SELECT 1",
             ),
         ),
+        "says failures when one file has two failing tests": tuple(
+            SqlTestExecutionResult(
+                file_path=Path("/project/tests/order_events/test_line_total.sql"),
+                passed=False,
+                target_results=(
+                    SqlTestTargetExecutionResult(
+                        target_model_name="order_items",
+                        passed=False,
+                        column_names=("order_id", "line_total"),
+                        missing_rows=(("ord_001", 25.0),),
+                        unexpected_rows=(("ord_001", 20.0),),
+                    ),
+                ),
+                executed_sql="SELECT 1",
+                name=name,
+                test_index=index,
+            )
+            for index, name in enumerate(("line total rounds", "line total sums"), start=1)
+        ),
         "renders a warehouse execution error without target diffs": (
             SqlTestExecutionResult(
                 file_path=Path("/project/tests/order_events/test_broken.sql"),
