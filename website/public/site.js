@@ -29,3 +29,47 @@ for (const button of document.querySelectorAll('[data-copy]')) {
     }
   });
 }
+
+// On wide screens the walkthrough shows one step at a time, picked from a list of all five.
+const steps = document.querySelector('.steps');
+if (steps) {
+  const stepper = document.createElement('div');
+  stepper.className = 'stepper';
+  const nav = document.createElement('nav');
+  nav.className = 'step-nav';
+  nav.setAttribute('aria-label', 'Walkthrough steps');
+  const pairs = [];
+  const show = (step) => {
+    for (const [button, el] of pairs) {
+      const on = el === step;
+      el.classList.toggle('is-active', on);
+      if (on) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+      button.setAttribute('aria-expanded', String(on));
+    }
+  };
+  for (const el of steps.querySelectorAll('.step')) {
+    const [n, label] = el.querySelector('.step-number').textContent.split('·').map((part) => part.trim());
+    const button = document.createElement('button');
+    button.type = 'button';
+    const number = document.createElement('span');
+    number.className = 'n';
+    number.textContent = n;
+    const title = document.createElement('span');
+    title.textContent = label;
+    button.append(number, title);
+    el.id ||= `step-${n}`;
+    el.tabIndex = -1;
+    button.setAttribute('aria-controls', el.id);
+    button.addEventListener('click', () => {
+      show(el);
+      // Screen readers follow focus to the step that just appeared.
+      el.focus({ preventScroll: true });
+    });
+    nav.append(button);
+    pairs.push([button, el]);
+  }
+  steps.before(stepper);
+  stepper.append(nav, steps);
+  show(pairs[0][1]);
+}

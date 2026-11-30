@@ -88,15 +88,15 @@ test('homepage shows promotion and rollback without JavaScript', async ({ browse
   const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change streaming pipelines without downtime.');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change streaming pipelines without downtime');
   const hero = page.locator('.hero .actions').getByRole('link');
   await expect(hero).toHaveText(['Try the demo', 'Read the docs']);
   await expect(hero.first()).toHaveAttribute('href', '/demo/');
   await expect(hero.last()).toHaveAttribute('href', '/docs/quickstart/');
   await expect(page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Demo', exact: true })).toHaveAttribute('href', '/demo/');
   await expect(page.locator('.closing').getByRole('link', { name: 'Try the demo', exact: true })).toHaveAttribute('href', '/demo/');
-  await expect(page.locator('.hero-terminal')).toContainText('sqt deployment promote --latest');
-  await expect(page.locator('.hero-terminal')).toContainText('sqt deployment rollback --previous');
+  await expect(page.locator('#how')).toContainText('sqt deployment promote --latest');
+  await expect(page.locator('#how')).toContainText('sqt deployment rollback --previous');
   await expect(page.locator('.step-number')).toHaveText(['01 · Write', '02 · Build', '03 · Check', '04 · Promote', '05 · Roll back']);
   await context.close();
 });
