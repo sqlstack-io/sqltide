@@ -59,6 +59,10 @@
 	let oy = 0;
 	let dpr = 1;
 	let phase = 0;
+	// Boxes round the paragraph, install command and buttons, in canvas pixels; dots fade out
+	// near them so the text always reads cleanly.
+	let clear = [];
+	const FADE = 18;
 
 	// Centre the mark on the headline block; the canvas covers the hero.
 	function layout() {
@@ -76,6 +80,10 @@
 		scale = (Math.min(t.width, 520) * SIZE) / MARK_W;
 		ox = t.left - box.left + t.width * 0.42 - (MARK_W * scale) / 2;
 		oy = Math.max(24, t.top - box.top + t.height / 2 - (MARK_H * scale) / 2);
+		clear = [...text.querySelectorAll('.lede, .actions > :not(.actions-break)')].map((el) => {
+			const r = el.getBoundingClientRect();
+			return [r.left - box.left - 6, r.top - box.top - 6, r.right - box.left + 6, r.bottom - box.top + 6];
+		});
 	}
 
 	function draw() {
@@ -91,7 +99,13 @@
 			const w = Math.sin((x * 0.022 + y * 0.012) - phase);
 			const px = ox + (x + w * 4) * scale;
 			const py = oy + (y + Math.cos((x * 0.022 + y * 0.012) - phase) * 1.2) * scale;
-			const light = 0.35 + 0.65 * (w + 1) / 2;
+			// Distance to the nearest box: 0 inside, rising to FADE at its edge.
+			let near = FADE;
+			for (const [l, t, r, b] of clear) {
+				near = Math.min(near, Math.hypot(Math.max(l - px, 0, px - r), Math.max(t - py, 0, py - b)));
+			}
+			if (near <= 0) continue;
+			const light = (0.35 + (0.65 * (w + 1)) / 2) * (near / FADE);
 			buckets[Math.min(5, Math.floor(light * 6))].push(px, py);
 		}
 		buckets.forEach((list, b) => {
