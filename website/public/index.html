@@ -30,6 +30,8 @@
     </script>
     <link rel="stylesheet" href="/styles.css">
     <script src="/site.js" defer></script>
+    <script src="/hero-mark.js" defer></script>
+    <script src="/ui-hero.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -59,12 +61,12 @@
       </div>
     </header>
     <main id="main">
+      <div class="hero-mark" data-hero-mark aria-hidden="true"><canvas></canvas></div>
       <div class="wrap hero">
         <div class="hero-text">
-          <p class="eyebrow">SQL pipelines for ClickHouse</p>
-          <h1 id="hero-title">Change streaming pipelines without downtime.</h1>
-          <p class="tagline"><span>Declarative SQL.</span> <span>Instant promotion.</span> <span>Instant rollback.</span></p>
-          <p class="lede">SQLTide builds each change beside the live version, so your queries move to it, or back again, with one command.</p>
+          <p class="eyebrow">Streaming SQL pipelines for ClickHouse</p>
+          <h1 id="hero-title">Change streaming pipelines without downtime</h1>
+          <p class="lede">Each change builds beside the live version. Promote it, or roll it back, in one click or one command.</p>
           <div class="actions">
             <div class="command install"><code><span aria-hidden="true">$ </span>pip install sqltide</code><button type="button" class="copy" data-copy="pip install sqltide" aria-label="Copy install command" hidden>Copy</button></div>
             <span class="actions-break" aria-hidden="true"></span>
@@ -72,34 +74,8 @@
             <a class="button" href="/docs/quickstart/">Read the docs</a>
           </div>
         </div>
-<pre class="terminal hero-terminal"><span class="cmd">sqt build</span>
-<span class="dim">…</span>
-<span class="ok">✓</span> <span class="strong">tbl__order_report</span>   2 rows, staged beside published <span class="dim">…</span>
-
-<span class="ok">✓</span> <span class="strong">Build complete</span>  deployment <span class="arg">20261129T135149Z_85b78c</span> staged <span class="dim">…</span>
-
-<span class="cmd">sqt deployment promote --latest</span>
-<span class="ok">✓</span> <span class="strong">Promoted</span>  <span class="arg">20261129T135149Z_85b78c</span> <span class="dim">…</span>, 1 view switched, <span class="dim">0.49s</span>
-└── <span class="strong">tbl__order_report</span>  → <span class="arg">tbl__order_report__20261129T135149Z_85b78c</span>
-Undo with sqt deployment rollback --previous
-
-<span class="cmd">sqt deployment rollback --previous</span>
-<span class="dim">…</span>
-Roll back to <span class="arg">20261129T135141Z_530e63</span>? <span class="prompt">[y/N] y</span>
-<span class="ok">✓</span> <span class="strong">Rolled back</span>  to <span class="arg">20261129T135141Z_530e63</span> <span class="dim">…</span>, 1 view switched, <span class="dim">0.14s</span>
-└── <span class="strong">tbl__order_report</span>  → <span class="arg">tbl__order_report__20261129T135141Z_530e63</span></pre>
+        <div class="uil" data-uilive data-label="The SQLTide UI's deployment page: a click on Promote switches the stable views to the staged deployment one at a time, then a click on Roll back switches them to the previous deployment."></div>
       </div>
-
-      <section aria-labelledby="problems-title">
-        <div class="wrap">
-          <h2 id="problems-title">Where pipeline changes go wrong</h2>
-          <div class="problems">
-            <div class="card"><h3>Rebuilds happen in front of users</h3><p>Change a materialized view and its table empties and refills while people query it.</p></div>
-            <div class="card"><h3>History gets left behind</h3><p>A new version only sees events from now on, unless someone backfills it by hand.</p></div>
-            <div class="card"><h3>There’s no way back</h3><p>Once the old table is gone, undoing a bad change means rebuilding it.</p></div>
-          </div>
-        </div>
-      </section>
 
       <section id="how" aria-labelledby="workflow-title">
         <div class="wrap">
