@@ -7,10 +7,9 @@ import pytest
 from clickhouse_connect.driver.client import Client
 
 from sqltide.adapter.classes.adapter_connection import AdapterConnection
-from sqltide.adapter.models import AdapterMetadataState
+from sqltide.adapter.models import AdapterInvocationRecord, AdapterMetadataState
 from sqltide.adapters.clickhouse.classes.clickhouse_connection import ClickHouseConnection
 from tests.integration.src.sqltide.adapters.clickhouse.helpers import (
-    build_invocation_record,
     execute_rendered_statements,
 )
 from tests.integration.src.sqltide.cli.rename_project.main.helpers import (
@@ -18,6 +17,8 @@ from tests.integration.src.sqltide.cli.rename_project.main.helpers import (
     write_project,
 )
 from tests.integration.src.sqltide.conftest import ClickHouseConnectionSettings
+
+PRE_NAME_KEY_VERSION: str = "0.74.0"
 
 
 def write_named_project(
@@ -56,6 +57,7 @@ def seed_invocations(
     client: Client,
     database: str,
     identities: tuple[str, ...],
+    tool_version: str = PRE_NAME_KEY_VERSION,
 ) -> tuple[str, ...]:
     """One terminal invocation per identity, as an earlier release recorded it."""
     return seed_named_invocations(
@@ -65,6 +67,7 @@ def seed_invocations(
         invocations=tuple(
             (f"legacy-{index}", identity) for index, identity in enumerate(identities)
         ),
+        tool_version=tool_version,
     )
 
 
@@ -74,8 +77,9 @@ def seed_named_invocations(
     client: Client,
     database: str,
     invocations: tuple[tuple[str, str], ...],
+    tool_version: str = PRE_NAME_KEY_VERSION,
 ) -> tuple[str, ...]:
-    """One terminal invocation per `(invocation_id, identity)`."""
+    """One terminal invocation per `(invocation_id, identity)`, recorded by `tool_version`."""
     execute_rendered_statements(
         client=client, statements=connection.render_migrate_metadata_state(database)
     )
@@ -85,11 +89,24 @@ def seed_named_invocations(
         deployment_watermarks=(),
         publish_events=(),
         invocations=tuple(
-            build_invocation_record(
+            AdapterInvocationRecord(
                 invocation_id=invocation_id,
                 project_identity=identity,
                 target_identity=database,
-                completed_at=f"2026-08-02 12:00:0{index}.000",
+                command="audit",
+                mode=None,
+                outcome="succeeded",
+                exit_code=0,
+                materialized_outcome=None,
+                deployment_id=None,
+                workflow_id=None,
+                selected_node_count=1,
+                started_at=f"2026-08-02 12:00:0{index % 10}.000",
+                completed_at=f"2026-08-02 12:00:0{index % 10}.000",
+                duration_ms=0,
+                error_message=None,
+                summary_json="{}",
+                tool_version=tool_version,
             )
             for index, (invocation_id, identity) in enumerate(invocations)
         ),
@@ -100,6 +117,40 @@ def seed_named_invocations(
         statements=connection.render_persist_metadata_state(database=database, state=state),
     )
     return tuple(invocation_id for invocation_id, _ in invocations)
+
+
+def seed_bulk_invocations(
+    *, connection: AdapterConnection, client: Client, database: str, identity: str, count: int
+) -> None:
+    """`count` invocations `bulk-00000`... under `identity`, as an earlier release recorded them."""
+    execute_rendered_statements(
+        client=client, statements=connection.render_migrate_metadata_state(database)
+    )
+    client.command(
+        f"INSERT INTO {database}._sqltide_invocations (invocation_id, project_identity, "
+        "target_identity, command, outcome, exit_code, selected_node_count, started_at, "
+        "completed_at, duration_ms, summary_json, tool_version) SELECT "
+        "concat('bulk-', leftPad(toString(number), 5, '0')), {identity:String}, "
+        "{database:String}, 'audit', 'succeeded', 0, 1, now64(3), now64(3), 0, char(123, 125), "
+        "{version:String} FROM numbers({count:UInt64})",
+        parameters={
+            "identity": identity,
+            "database": database,
+            "version": PRE_NAME_KEY_VERSION,
+            "count": count,
+        },
+    )
+
+
+def identity_row_counts(client: Client, *, database: str) -> dict[str, tuple[int, int]]:
+    """`project_identity -> (rows, distinct invocations)` over the invocation table."""
+    return {
+        str(row[0]): (int(str(row[1])), int(str(row[2])))
+        for row in client.query(
+            "SELECT project_identity, count(), uniqExact(invocation_id) "
+            f"FROM {database}._sqltide_invocations GROUP BY project_identity"
+        ).result_rows
+    }
 
 
 def seed_manifest(

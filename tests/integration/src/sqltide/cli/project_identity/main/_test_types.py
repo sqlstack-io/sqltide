@@ -38,3 +38,23 @@ class RekeyClaimTestCase:
     claimed_invocation_id: str
     expected_identities: dict[str, str]
     expected_report_fragment: str
+
+
+@dataclass(frozen=True)
+class BoundedHistoryMoveTestCase:
+    description: str
+    directory_name: str
+    declared_name: str
+    invocation_count: int
+    connections: int
+    expected_most_per_connection: int
+    expected_rows: dict[str, tuple[int, int]]
+
+
+@dataclass(frozen=True)
+class NameKeyedReleaseTestCase:
+    description: str
+    directory_name: str
+    declared_name: str
+    tool_versions: tuple[tuple[str, str], ...]
+    expected_identities: dict[str, str]

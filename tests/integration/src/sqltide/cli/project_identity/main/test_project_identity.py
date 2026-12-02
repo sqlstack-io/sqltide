@@ -7,16 +7,21 @@ from sqltide._native import run_cli
 from sqltide.adapter.classes.adapter_connection import AdapterConnection
 from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_client
 from tests.integration.src.sqltide.cli.project_identity.main._test_types import (
+    BoundedHistoryMoveTestCase,
     DirectoryHistoryRekeyTestCase,
     LateHistoryRekeyTestCase,
+    NameKeyedReleaseTestCase,
     RekeyClaimTestCase,
     SameDirectoryProjectsTestCase,
 )
 from tests.integration.src.sqltide.cli.project_identity.main.helpers import (
+    identity_row_counts,
     invocation_identities,
     invocation_mutation_count,
+    seed_bulk_invocations,
     seed_invocations,
     seed_manifest,
+    seed_named_invocations,
     write_during_history_copy,
     write_named_project,
 )
@@ -275,6 +280,132 @@ def test_given_history_claimed_by_manifests_when_connecting_then_only_unclaimed_
     assert run_cli(("sqt", "plan", *arguments)) == 0
 
     assert test_case.expected_report_fragment in capsys.readouterr().err
+    assert (
+        invocation_identities(clickhouse_client, database=clickhouse_database)
+        == test_case.expected_identities
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BoundedHistoryMoveTestCase(
+            description="a large history moves in bounded parts over several connections",
+            directory_name="checkout",
+            declared_name="shop",
+            invocation_count=12000,
+            connections=6,
+            expected_most_per_connection=5000,
+            expected_rows={"shop": (12000, 12000)},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_large_directory_history_when_connecting_then_each_connection_moves_a_part(
+    test_case: BoundedHistoryMoveTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SQLTIDE_CONTROL_STORE_URL", raising=False)
+    seed_bulk_invocations(
+        connection=build_managed_clickhouse_client(
+            clickhouse_connection_settings, database=clickhouse_database
+        ),
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identity=test_case.directory_name,
+        count=test_case.invocation_count,
+    )
+    _, arguments = write_named_project(
+        root=tmp_path,
+        directory_name=test_case.directory_name,
+        name=test_case.declared_name,
+        database=clickhouse_database,
+        settings=clickhouse_connection_settings,
+    )
+
+    assert run_cli(("sqt", "plan", *arguments)) == 0
+    first: dict[str, tuple[int, int]] = identity_row_counts(
+        clickhouse_client, database=clickhouse_database
+    )
+    first_mutations: int = invocation_mutation_count(
+        clickhouse_client, database=clickhouse_database
+    )
+    later: list[int] = [
+        run_cli(("sqt", "plan", *arguments)) for _ in range(test_case.connections - 1)
+    ]
+
+    assert 0 < first[test_case.declared_name][0] <= test_case.expected_most_per_connection
+    assert sum(rows for rows, _ in first.values()) == test_case.invocation_count
+    assert first_mutations == 1
+    assert later == [0] * (test_case.connections - 1)
+    assert (
+        identity_row_counts(clickhouse_client, database=clickhouse_database)
+        == test_case.expected_rows
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        NameKeyedReleaseTestCase(
+            description="directory-key rows of name-keyed releases stay; older ones move",
+            directory_name="checkout",
+            declared_name="shop",
+            tool_versions=(
+                ("new", "0.75.0"),
+                ("old-0", "0.74.9"),
+                ("old-1", "0.9.0"),
+                ("old-2", "development"),
+            ),
+            expected_identities={
+                "new": "checkout",
+                "old-0": "shop",
+                "old-1": "shop",
+                "old-2": "shop",
+            },
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_directory_key_rows_of_new_releases_when_connecting_then_only_old_rows_move(
+    test_case: NameKeyedReleaseTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SQLTIDE_CONTROL_STORE_URL", raising=False)
+    connection: AdapterConnection = build_managed_clickhouse_client(
+        clickhouse_connection_settings, database=clickhouse_database
+    )
+    seeded: list[tuple[str, ...]] = [
+        seed_named_invocations(
+            connection=connection,
+            client=clickhouse_client,
+            database=clickhouse_database,
+            invocations=((invocation_id, test_case.directory_name),),
+            tool_version=version,
+        )
+        for invocation_id, version in test_case.tool_versions
+    ]
+    _, arguments = write_named_project(
+        root=tmp_path,
+        directory_name=test_case.directory_name,
+        name=test_case.declared_name,
+        database=clickhouse_database,
+        settings=clickhouse_connection_settings,
+    )
+
+    assert run_cli(("sqt", "plan", *arguments)) == 0
+
+    assert len(seeded) == len(test_case.tool_versions)
     assert (
         invocation_identities(clickhouse_client, database=clickhouse_database)
         == test_case.expected_identities
