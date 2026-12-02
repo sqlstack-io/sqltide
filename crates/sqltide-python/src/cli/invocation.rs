@@ -566,16 +566,27 @@ pub(crate) fn resolve_invocation_connection_config<'py>(
     }
 }
 
-/// Open a connection and rename pre-rename metadata in each metadata database.
+/// Open a connection, rename pre-rename metadata in each metadata database, and move the
+/// project's run history from its directory name to its declared name there.
 fn connect<'py>(
     py: Python<'py>,
     adapter: &Bound<'py, PyAny>,
     config: &Bound<'py, PyAny>,
     databases: &[String],
+    loaded_project: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let connection: Bound<'py, PyAny> = adapter.call_method1("connect", (config,))?;
     for database in databases {
-        if let Err(error) = connection.call_method1("rename_streambuild_metadata", (database,)) {
+        let migrated: PyResult<()> = connection
+            .call_method1("rename_streambuild_metadata", (database,))
+            .and_then(|_| {
+                crate::project_identity::rekey_directory_history(
+                    &connection,
+                    database,
+                    loaded_project,
+                )
+            });
+        if let Err(error) = migrated {
             return Err(match connection.call_method0("close") {
                 Ok(_) => error,
                 Err(close_error) => crate::cli::python::raised_during(py, close_error, error),
@@ -623,6 +634,7 @@ fn resolve_invocation_connection<'py>(
             &invocation.adapter,
             &config,
             &metadata_databases(invocation)?,
+            &invocation.loaded_project,
         )?),
         close_after_command: true,
     })
@@ -646,6 +658,7 @@ pub(crate) fn resolve_primary_connection<'py>(
     let config: Py<PyAny> = resolve_invocation_connection_config(py, invocation)?.unbind();
     let adapter: Py<PyAny> = invocation.adapter.clone().unbind();
     let databases: Vec<String> = metadata_databases(invocation)?;
+    let loaded_project: Py<PyAny> = invocation.loaded_project.clone().unbind();
     let factory: Bound<'py, PyAny> = PyCFunction::new_closure(
         py,
         Some(c"connect"),
@@ -654,7 +667,14 @@ pub(crate) fn resolve_primary_connection<'py>(
               _: Option<&Bound<'_, PyDict>>|
               -> PyResult<Py<PyAny>> {
             let py: Python<'_> = arguments.py();
-            Ok(connect(py, adapter.bind(py), config.bind(py), &databases)?.unbind())
+            Ok(connect(
+                py,
+                adapter.bind(py),
+                config.bind(py),
+                &databases,
+                loaded_project.bind(py),
+            )?
+            .unbind())
         },
     )?
     .into_any();

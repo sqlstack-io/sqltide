@@ -799,7 +799,7 @@ def test_given_cancelled_build_after_failure_when_reading_guard_then_latest_non_
     )
     materialization_query: str = (
         "SELECT materialized_outcome FROM `analytics`.`_sqltide_invocations` WHERE "
-        "(project_identity = 'project' OR endsWith(project_identity, '/project')) AND "
+        "project_identity = 'project' AND "
         "target_identity = 'analytics' AND command = 'build' AND mode = 'direct' "
         "AND materialized_outcome IS NOT NULL "
         "ORDER BY completed_at DESC, invocation_id DESC LIMIT 1"
@@ -819,7 +819,7 @@ def test_given_cancelled_build_after_failure_when_reading_guard_then_latest_non_
     outcome: str | None = read_latest_direct_build_materialization(
         connection=connection,
         database="analytics",
-        project_identity="/project",
+        project_identity="project",
     )
 
     assert outcome == test_case.expected_value

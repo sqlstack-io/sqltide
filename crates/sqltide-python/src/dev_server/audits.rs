@@ -59,10 +59,14 @@ pub(super) fn audit_name<'py>(audit: &Any<'py>) -> PyResult<Any<'py>> {
     }
 }
 
-pub(super) fn logical_project_identity<'py>(project_dir: &Any<'py>) -> PyResult<Any<'py>> {
+/// The project identity that keys this project's run history: its declared `name`.
+pub(super) fn project_identity<'py>(project_dir: &Any<'py>) -> PyResult<Any<'py>> {
     let py: Python<'py> = project_dir.py();
-    attr(py, "sqltide._native", "logical_project_identity")?
-        .call((), Some(&py_kwargs!(py; project_dir = project_dir)?))
+    Ok(pyo3::types::PyString::new(
+        py,
+        &crate::project_identity::project_identity_of(project_dir)?,
+    )
+    .into_any())
 }
 
 /// Whether one effective-configuration section of the compiled target is enabled.
@@ -212,7 +216,7 @@ pub(crate) fn build_audit_scheduler_payload<'py>(
         Some(&py_kwargs!(py;
             connection = connection,
             database = database,
-            project_identity = logical_project_identity(project_dir)?,
+            project_identity = project_identity(project_dir)?,
         )?),
     )?;
     let blocked: bool = materialization.eq(member(
@@ -387,7 +391,7 @@ pub(crate) fn execute_due_audits<'py>(
                     connection = observation,
                     database = database,
                     invocation_id = started.get_item(0)?,
-                    project_identity = project_dir.getattr("name")?,
+                    project_identity = project_identity(project_dir)?,
                 )?),
             )?),
         };
@@ -803,7 +807,7 @@ impl AuditScheduler {
         let Some(database) = self.database(py).filter(|_| !connection.is_none()) else {
             return Ok(None);
         };
-        let project_identity: Any<'py> = logical_project_identity(self.project_dir.bind(py))?;
+        let project_identity: Any<'py> = project_identity(self.project_dir.bind(py))?;
         let latest_applied_at: Any<'py> = attr(py, NATIVE, "read_latest_applied_direct_build_at")?.call(
             (),
             Some(&py_kwargs!(py; connection = &connection, database = &database, project_identity = &project_identity)?),
@@ -817,14 +821,8 @@ impl AuditScheduler {
                 continue;
             }
             let run_project_identity: Any<'py> = run.call_method1("get", ("projectIdentity",))?;
-            if !run_project_identity.is_none() {
-                let last: Any<'py> = run_project_identity
-                    .str()?
-                    .call_method("rsplit", ("/",), Some(&py_kwargs!(py; maxsplit = 1)?))?
-                    .get_item(-1)?;
-                if last.ne(&project_identity)? {
-                    continue;
-                }
+            if !run_project_identity.is_none() && run_project_identity.ne(&project_identity)? {
+                continue;
             }
             let status: Any<'py> = run.get_item("status")?;
             if live.contains(&status)? {

@@ -118,7 +118,7 @@ fn event_sink<'py>(
     let project_identity: Value<'py> = call(
         py,
         PROJECT_IDENTITY,
-        "logical_project_identity",
+        "resolve_project_identity",
         &[("project_dir", project_dir(options)?)],
     )?;
     let stream: Value<'py> = if options.getattr("events_output")?.is_truthy()? {

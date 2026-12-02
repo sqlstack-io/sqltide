@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PySlice, PyTuple};
 
 use super::audits::{
-    audit_name, fstring, literal, logical_project_identity, member, persist, terminal_invocation,
+    audit_name, fstring, literal, member, persist, project_identity, terminal_invocation,
 };
 use super::routes::DEV_EXCEPTIONS;
 use super::support::attr;
@@ -737,7 +737,7 @@ pub(crate) fn build_checks_status_payload<'py>(
         (),
         Some(&py_kwargs!(py;
             database = database,
-            project_identity = logical_project_identity(project_dir)?,
+            project_identity = project_identity(project_dir)?,
             target_identity = database,
             nodes = PyTuple::new(py, &nodes)?,
         )?),

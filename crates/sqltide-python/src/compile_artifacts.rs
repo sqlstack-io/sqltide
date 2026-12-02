@@ -158,7 +158,7 @@ fn build_dag_json(
     Ok(json_dumps(payload.as_any(), Some(2), true)? + "\n")
 }
 
-/// The declared project name, else the project directory name.
+/// The declared project name, else the project directory name with a deprecation warning.
 #[pyfunction]
 #[pyo3(signature = (*, analysis))]
 fn resolve_manifest_project_identity<'py>(
@@ -167,14 +167,15 @@ fn resolve_manifest_project_identity<'py>(
     let name: Bound<'py, PyAny> = analysis
         .getattr("compiled_project")?
         .getattr("project_name")?;
-    if name.is_truthy()? {
-        Ok(name)
-    } else {
-        analysis
-            .getattr("discovered_inputs")?
-            .getattr("project_dir")?
-            .getattr("name")
+    if !name.is_none() && !name.str()?.to_string().trim().is_empty() {
+        return Ok(name);
     }
+    let directory: Bound<'py, PyAny> = analysis
+        .getattr("discovered_inputs")?
+        .getattr("project_dir")?
+        .getattr("name")?;
+    crate::project_identity::warn_missing_name(analysis.py(), &directory.str()?.to_string())?;
+    Ok(directory)
 }
 
 fn resource_kind(resource: &Bound<'_, PyAny>) -> PyResult<ManifestResourceKind> {

@@ -31,10 +31,7 @@ from tests.unit.src.sqltide.adapters.clickhouse._test_types import (
                 "'current-fingerprint', 'execution', NULL, 0)"
             ),
             expected_target_fragment=("WHERE result.target_identity = 'analytics'"),
-            expected_project_fragment=(
-                "invocation.project_identity = 'current' OR "
-                "endsWith(invocation.project_identity, '/current')"
-            ),
+            expected_project_fragment="AND invocation.project_identity = 'current' GROUP BY",
             expected_logical_slot_fragment=(
                 "GROUP BY result.node_kind, result.node_name, result.binding_key, "
                 "result.execution_fingerprint, ifNull(toString(result.scheduled_for), "
@@ -49,7 +46,7 @@ def test_given_current_manifest_nodes_when_rendering_status_query_then_all_ui_st
 ) -> None:
     query: str = render_clickhouse_latest_node_status_query(
         database="metadata",
-        project_identity="/project/current",
+        project_identity="current",
         target_identity="analytics",
         nodes=(
             AdapterCurrentQualityNode(

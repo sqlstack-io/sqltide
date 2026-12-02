@@ -147,13 +147,6 @@ fn start_invocation<'py>(
     )
 }
 
-/// The project directory name, stable across release-specific absolute paths.
-#[pyfunction]
-#[pyo3(signature = (*, project_dir))]
-fn logical_project_identity<'py>(project_dir: &Any<'py>) -> PyResult<Any<'py>> {
-    project_dir.call_method0("resolve")?.getattr("name")
-}
-
 /// One immutable terminal invocation row.
 #[pyfunction]
 #[pyo3(signature = (*, started, terminal))]
@@ -180,7 +173,7 @@ fn build_invocation_record<'py>(
         (),
         Some(&py_kwargs!(py;
             invocation_id = started.get_item(0)?,
-            project_identity = logical_project_identity(&project_dir)?,
+            project_identity = crate::project_identity::project_identity_of(&project_dir)?,
             target_identity = terminal.getattr("target_identity")?,
             command = &command,
             mode = terminal.getattr("mode")?,
@@ -956,7 +949,6 @@ fn replay_offset_progress_payload<'py>(statement: &Any<'py>) -> PyResult<Any<'py
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<RunEventSink>()?;
     module.add_function(wrap_pyfunction!(start_invocation, module)?)?;
-    module.add_function(wrap_pyfunction!(logical_project_identity, module)?)?;
     module.add_function(wrap_pyfunction!(build_invocation_record, module)?)?;
     module.add_function(wrap_pyfunction!(build_node_result_record, module)?)?;
     module.add_function(wrap_pyfunction!(persist_terminal_observations, module)?)?;

@@ -5,7 +5,7 @@ use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PyString, PyTuple};
 
-use super::audits::{fstring, literal, logical_project_identity, persist, terminal_invocation};
+use super::audits::{fstring, literal, persist, project_identity, terminal_invocation};
 use super::support::{attr, is_instance};
 use crate::handling::while_handling;
 use crate::py_kwargs;
@@ -268,7 +268,7 @@ fn run_recorded_publish<'py>(
             connection = connection,
             database = metadata_database,
             invocation_id = started.get_item(0)?,
-            project_identity = logical_project_identity(project_dir)?,
+            project_identity = project_identity(project_dir)?,
         )?),
     )?;
     let executed_logical_ids: Any<'py> = attr(py, "sqltide._native", "promotion_executed_logical_ids")?.call(

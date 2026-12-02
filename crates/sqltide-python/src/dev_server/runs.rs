@@ -903,14 +903,7 @@ pub(crate) fn read_active_runs<'py>(
 }
 
 fn project_identity_predicate(project_identity: &str) -> String {
-    let logical: &str = project_identity
-        .rsplit_once('/')
-        .map_or(project_identity, |(_, name)| name);
-    format!(
-        "(project_identity = '{}' OR endsWith(project_identity, '{}'))",
-        sql_literal(logical),
-        sql_literal(&format!("/{logical}"))
-    )
+    format!("project_identity = '{}'", sql_literal(project_identity))
 }
 
 fn latest_direct_build_rows<'py>(
