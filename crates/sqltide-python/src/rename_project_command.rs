@@ -1,5 +1,5 @@
-//! `sqt rename-project`: rename a project while its Kafka consumer groups, manifest history and
-//! project role assignments carry over to the new name.
+//! `sqt rename-project`: rename a project while its Kafka consumer groups, manifest history, run
+//! history and project role assignments carry over to the new name.
 //!
 //! Every step is idempotent and the project config is edited last, so a failure leaves the old
 //! name fully working and running the command again completes the rename.
@@ -11,6 +11,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
 use sqltide_clickhouse::metadata::manifest_identity_copy;
 use sqltide_clickhouse::resources::database_scoped_consumer_group;
+use sqltide_clickhouse::run_history::HistoryKeys;
 use sqltide_config::project::PROJECT_CONFIG_FILE_NAME;
 use sqltide_config::project_rename::{
     ProjectIdentityKeys, project_identity_keys, rename_project_text,
@@ -20,6 +21,7 @@ use crate::cli::python::{print, user_error};
 use crate::control_store::{ControlStore, ProjectRenamePreview, default_control_store_url};
 use crate::dev_server::support::attr;
 use crate::handling::within;
+use crate::project_identity::{HistoryMove, apply_history_move, plan_history_move};
 use crate::py_kwargs;
 use crate::realization::managed_source_consumer_groups;
 use crate::workflow_statements::numbered;
@@ -51,6 +53,24 @@ struct ManifestPlan {
     allow_existing: bool,
 }
 
+/// The run history of the project under the old name, which moves to the new name.
+struct HistoryPlan {
+    from_identity: String,
+    to_identity: String,
+    /// Invocations recorded under the old name.
+    rows: u64,
+}
+
+impl HistoryPlan {
+    fn keys(&self) -> HistoryKeys<'_> {
+        HistoryKeys {
+            identity: Some(&self.from_identity),
+            path_of_directory: None,
+            to: &self.to_identity,
+        }
+    }
+}
+
 /// The role assignments the rename moves, and where they live.
 struct RolePlan<'py> {
     store: Bound<'py, ControlStore>,
@@ -71,6 +91,7 @@ struct RenamePlan<'py> {
     /// `(source, database-scoped group)` for every managed source, unchanged by the rename.
     groups: Vec<(String, String)>,
     manifests: ManifestPlan,
+    history: HistoryPlan,
     roles: Option<RolePlan<'py>>,
     other_targets: Vec<String>,
     /// The edited project config, or `None` when the config already carries the new name.
@@ -191,6 +212,42 @@ fn manifest_plan(
         recorded: recorded.len(),
         latest_pipelines,
         allow_existing,
+    })
+}
+
+/// The run history the old name records on the target, refused when it or the history the new
+/// name already records was recorded by builds of another project.
+fn history_plan(
+    client: &Any<'_>,
+    from_identity: &str,
+    to_identity: &str,
+    database: &str,
+) -> PyResult<HistoryPlan> {
+    let py: Python<'_> = client.py();
+    let plan: HistoryPlan = HistoryPlan {
+        from_identity: from_identity.to_owned(),
+        to_identity: to_identity.to_owned(),
+        rows: 0,
+    };
+    let moving: HistoryMove = plan_history_move(
+        client,
+        database,
+        &plan.keys(),
+        &[from_identity, to_identity],
+        None,
+    )?;
+    if let Some(reason) = moving.refusal {
+        return Err(fail(
+            py,
+            &format!(
+                "Run history of '{from_identity}' in database '{database}' cannot move to \
+                 '{to_identity}': {reason}. Choose a different name."
+            ),
+        ));
+    }
+    Ok(HistoryPlan {
+        rows: moving.rows,
+        ..plan
     })
 }
 
@@ -423,6 +480,7 @@ fn plan_rename<'py>(
         database,
         completing,
     )?;
+    let history: HistoryPlan = history_plan(client, &current_name, &new_name, database)?;
     let roles: Option<RolePlan<'py>> = role_plan(
         py,
         control_store_url(project_dir, control_store_option, environment)?,
@@ -430,12 +488,12 @@ fn plan_rename<'py>(
         &new_name,
     )?;
     let moving_roles: usize = roles.as_ref().map_or(0, |roles| roles.preview.moving);
-    if completing && manifests.recorded == 0 && moving_roles == 0 {
+    if completing && manifests.recorded == 0 && history.rows == 0 && moving_roles == 0 {
         return Err(fail(
             py,
             &format!(
                 "Nothing on target '{target_name}' records project '{current_name}': it has no \
-                 manifests in database '{database}' and no role assignments in the control \
+                 manifests or run history in database '{database}' and no role assignments in the control \
                  store. Either '{current_name}' is mistyped, or this target was never built \
                  under it and this control store holds no grants for it, in which case there \
                  is nothing to complete here."
@@ -467,6 +525,7 @@ fn plan_rename<'py>(
         added_identity,
         groups,
         manifests,
+        history,
         roles,
         other_targets: other_targets(loaded_project, &target_name)?,
         edited_config,
@@ -617,6 +676,13 @@ fn render_plan(plan: &RenamePlan<'_>, applied: bool) -> String {
         manifests.from_identity,
         manifests.to_identity
     ));
+    lines.push(format!(
+        "Run history: {} invocation(s) {} from '{}' to '{}'",
+        plan.history.rows,
+        if applied { "moved" } else { "to move" },
+        plan.history.from_identity,
+        plan.history.to_identity
+    ));
     match &plan.roles {
         None => lines.push("Role assignments: no control store in use".to_owned()),
         Some(roles) => lines.push(format!(
@@ -638,7 +704,7 @@ fn render_plan(plan: &RenamePlan<'_>, applied: bool) -> String {
     }
     if !plan.other_targets.is_empty() && !plan.completing {
         lines.push(format!(
-            "Other targets keep manifest history under '{}' until you run \
+            "Other targets keep manifest and run history under '{}' until you run \
              `sqt rename-project {} --from {} --target <target>` there: {}",
             plan.current_name,
             plan.new_name,
@@ -653,11 +719,6 @@ fn render_plan(plan: &RenamePlan<'_>, applied: bool) -> String {
             );
         }
     }
-    lines.push(
-        "Unchanged: run history and audit and check status follow the project directory name, \
-         not the project name."
-            .to_owned(),
-    );
     lines.push(if applied {
         "Restart any running `sqt dev` server to pick up the new name.".to_owned()
     } else {
@@ -680,8 +741,9 @@ fn redacted_url(url: &str) -> String {
     }
 }
 
-/// Copy the manifest history under the target mutation lock; refuse while a run holds it.
-fn copy_manifests(client: &Any<'_>, plan: &ManifestPlan) -> PyResult<usize> {
+/// Copy the manifest history and move the run history under the target mutation lock; refuse
+/// while a run holds it.
+fn copy_manifests(client: &Any<'_>, plan: &ManifestPlan, history: &HistoryPlan) -> PyResult<usize> {
     let py: Python<'_> = client.py();
     if !client
         .call_method1("database_exists", (&plan.database,))?
@@ -703,6 +765,7 @@ fn copy_manifests(client: &Any<'_>, plan: &ManifestPlan) -> PyResult<usize> {
             &plan.database,
             plan.allow_existing,
         )?;
+        move_history(client, &plan.database, history)?;
         if fresh.to_copy == 0 {
             return Ok(0);
         }
@@ -760,6 +823,37 @@ fn copy_manifests(client: &Any<'_>, plan: &ManifestPlan) -> PyResult<usize> {
     })
 }
 
+/// Move the run history the old name records, checked again under the lock.
+fn move_history(client: &Any<'_>, database: &str, history: &HistoryPlan) -> PyResult<()> {
+    let py: Python<'_> = client.py();
+    let fresh: HistoryPlan = history_plan(
+        client,
+        &history.from_identity,
+        &history.to_identity,
+        database,
+    )?;
+    if fresh.rows == 0 {
+        return Ok(());
+    }
+    apply_history_move(client, database, &fresh.keys())?;
+    let left: HistoryPlan = history_plan(
+        client,
+        &history.from_identity,
+        &history.to_identity,
+        database,
+    )?;
+    if left.rows != 0 {
+        return Err(fail(
+            py,
+            &format!(
+                "{} run(s) were not moved to '{}'; run the rename again",
+                left.rows, history.to_identity
+            ),
+        ));
+    }
+    Ok(())
+}
+
 /// Write the edited config next to the original and move it into place.
 fn write_config(path: &Path, text: &str) -> std::io::Result<()> {
     let staged: PathBuf = path.with_file_name(format!(
@@ -778,7 +872,7 @@ fn write_config(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 fn apply_rename(py: Python<'_>, client: &Any<'_>, plan: &RenamePlan<'_>) -> PyResult<()> {
-    copy_manifests(client, &plan.manifests)?;
+    copy_manifests(client, &plan.manifests, &plan.history)?;
     let moved: Vec<String> = match &plan.roles {
         Some(roles) => roles
             .store
