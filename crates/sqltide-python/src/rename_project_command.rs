@@ -62,6 +62,8 @@ struct HistoryPlan {
     /// How the old keys read in the output.
     from_label: String,
     from_identity: Option<String>,
+    /// Whether `from_identity` matches only rows releases before name keys recorded.
+    identity_before_name_keys: bool,
     path_of_directory: Option<String>,
     to_identity: String,
     /// The identities whose manifests mark an invocation as this project's.
@@ -75,6 +77,7 @@ impl HistoryPlan {
     fn keys(&self) -> HistoryKeys<'_> {
         HistoryKeys {
             identity: self.from_identity.as_deref(),
+            identity_before_name_keys: self.identity_before_name_keys,
             path_of_directory: self.path_of_directory.as_deref(),
             to: &self.to_identity,
         }
@@ -93,9 +96,9 @@ impl HistoryPlan {
                 "Run history"
             },
             if applied {
-                self.moved
+                self.moved.to_string()
             } else {
-                self.counts.moving
+                self.counts.moving.to_string()
             },
             if applied { "moved" } else { "to move" },
             self.from_label,
@@ -267,6 +270,7 @@ fn history_plan(
     let mut plan: HistoryPlan = HistoryPlan {
         from_label: format!("'{from_identity}'"),
         from_identity: Some(from_identity.to_owned()),
+        identity_before_name_keys: false,
         path_of_directory: None,
         to_identity: to_identity.to_owned(),
         owners: vec![from_identity.to_owned(), to_identity.to_owned()],
@@ -305,6 +309,7 @@ fn directory_history_plan(
     let mut plan: HistoryPlan = HistoryPlan {
         from_label: format!("directory name '{directory}'"),
         from_identity: keys.identity.map(str::to_owned),
+        identity_before_name_keys: keys.identity_before_name_keys,
         path_of_directory: Some(directory.clone()),
         to_identity: to_identity.to_owned(),
         owners: vec![to_identity.to_owned(), from_identity.to_owned()],
@@ -935,12 +940,12 @@ fn finish_history(
                 let keys: HistoryKeys<'_> = history.keys();
                 let owners: Vec<&str> = history.owners();
                 copy_history(client, database, &keys, &owners)?;
-                delete_copied_history(client, database, &keys, &owners, true)
+                delete_copied_history(client, database, &keys, &owners)
             })
             .collect()
     })?;
     for history in histories {
-        let left: usize =
+        let left: u64 =
             plan_history_move(client, database, &history.keys(), &history.owners())?.moving;
         if left != 0 {
             return Err(fail(

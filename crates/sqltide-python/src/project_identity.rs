@@ -8,21 +8,23 @@
 //! history from the old name to the new one.
 //!
 //! The move on connect must never fail or stall another command. It takes the target mutation
-//! lock only when the lock is free, under an owner id that a build waiting for the lock
-//! recognises and waits out briefly; it holds the lock only to copy rows and submit the delete,
-//! and does not wait for the delete. That is safe because the delete names only invocations
+//! lock only when the lock is free, under an owner id a build recognises: a build waits up to
+//! 10 seconds for such a hold, and each hold stays within a 3 second budget, copying at most one
+//! delete's worth of invocations and submitting at most one background delete. The rest moves
+//! on later connections. Not waiting for the delete is safe because it names only invocations
 //! already copied.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use pyo3::prelude::*;
 use sqltide_clickhouse::run_history::{
-    HISTORY_BATCH_SIZE, HistoryKeys, foreign_history_claims, history_candidates, history_copy,
-    history_delete, history_left_count, history_row_count, history_tables_query,
-    pending_history_deletes,
+    HISTORY_BATCH_SIZE, HISTORY_DELETE_SIZE, HistoryKeys, foreign_history_claims,
+    history_candidate_count, history_candidates, history_copy, history_delete, history_left_count,
+    history_row_count, history_tables_query, id_chunks, pending_history_deletes,
 };
 use sqltide_config::project_identity::{
     declared_project_name, project_identity, unreadable_project_name_warning,
@@ -40,6 +42,11 @@ const MANIFESTS_TABLE: &str = "_sqltide_manifests";
 /// The owner id prefix of the target mutation lock while run history moves on connect. A build
 /// that finds the lock held by this owner waits for it briefly instead of failing.
 pub(crate) const HISTORY_MOVE_LOCK_OWNER_PREFIX: &str = "run-history-move:";
+
+/// How long one connection's history move holds the target mutation lock at most, well under
+/// the time a build waits for it: the batch running when it expires finishes, then the lock is
+/// released and the rest moves on a later connection.
+const HISTORY_MOVE_HOLD: Duration = Duration::from_secs(3);
 
 static UNREADABLE_NAME_WARNED: AtomicBool = AtomicBool::new(false);
 static MOVE_REPORTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -129,32 +136,42 @@ fn history_tables(connection: &Any<'_>, database: &str) -> PyResult<(bool, bool)
     ))
 }
 
-/// The invocations that may move, with whether each already has a copy under the new key.
+/// Up to `limit` invocations that may move and are (`copied`) or are not yet copied.
 fn candidates(
     connection: &Any<'_>,
     database: &str,
     keys: &HistoryKeys<'_>,
     owners: &[&str],
     manifests: bool,
-) -> PyResult<Vec<(String, bool)>> {
-    rows(
+    copied: bool,
+    limit: usize,
+) -> PyResult<Vec<String>> {
+    texts(
         connection,
-        history_candidates(database, keys, manifests.then_some(owners)),
-    )?
-    .iter()
-    .map(|row| {
-        let id: String = row.get_item(0)?.str()?.extract()?;
-        let copied: String = row.get_item(1)?.str()?.extract()?;
-        Ok((id, copied != "0"))
-    })
-    .collect()
+        history_candidates(database, keys, manifests.then_some(owners), copied, limit),
+    )
+}
+
+/// How many invocations may move, copied or not (`None`).
+fn candidate_count(
+    connection: &Any<'_>,
+    database: &str,
+    keys: &HistoryKeys<'_>,
+    owners: &[&str],
+    manifests: bool,
+    copied: Option<bool>,
+) -> PyResult<u64> {
+    count(
+        connection,
+        history_candidate_count(database, keys, manifests.then_some(owners), copied),
+    )
 }
 
 /// The run history keys match, as a move would treat it.
 #[derive(Default)]
 pub(crate) struct HistoryPlan {
     /// Invocations that move.
-    pub(crate) moving: usize,
+    pub(crate) moving: u64,
     /// Invocations that stay because a manifest of another project claims them.
     pub(crate) left: u64,
     /// The projects whose manifests claim the invocations that stay.
@@ -175,7 +192,7 @@ pub(crate) fn plan_history_move(
     if !invocations {
         return Ok(HistoryPlan::default());
     }
-    let moving: usize = candidates(connection, database, keys, owners, manifests)?.len();
+    let moving: u64 = candidate_count(connection, database, keys, owners, manifests, None)?;
     if !manifests {
         return Ok(HistoryPlan {
             moving,
@@ -193,6 +210,7 @@ pub(crate) fn plan_history_move(
     };
     let existing: HistoryKeys<'_> = HistoryKeys {
         identity: Some(keys.to),
+        identity_before_name_keys: false,
         path_of_directory: None,
         to: "",
     };
@@ -208,7 +226,69 @@ pub(crate) fn plan_history_move(
     })
 }
 
-/// Copy the movable invocations `keys` match under the new key; returns how many were copied.
+/// Copy up to [`HISTORY_DELETE_SIZE`] movable invocations not yet copied, in batches, stopping
+/// after the batch that passes `deadline`; returns how many were copied.
+fn copy_some(
+    connection: &Any<'_>,
+    database: &str,
+    keys: &HistoryKeys<'_>,
+    owners: &[&str],
+    manifests: bool,
+    deadline: Option<Instant>,
+) -> PyResult<usize> {
+    let pending: Vec<String> = candidates(
+        connection,
+        database,
+        keys,
+        owners,
+        manifests,
+        false,
+        HISTORY_DELETE_SIZE,
+    )?;
+    let mut copied: usize = 0;
+    for batch in id_chunks(&pending, HISTORY_BATCH_SIZE) {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            break;
+        }
+        connection.call_method1(
+            "execute_workflow_sql",
+            (history_copy(database, keys, batch),),
+        )?;
+        copied += batch.len();
+    }
+    Ok(copied)
+}
+
+/// Submit one delete for up to [`HISTORY_DELETE_SIZE`] invocations that already have a copy;
+/// returns how many it names. `wait` makes it return once the delete has finished.
+fn delete_some(
+    connection: &Any<'_>,
+    database: &str,
+    keys: &HistoryKeys<'_>,
+    owners: &[&str],
+    manifests: bool,
+    wait: bool,
+) -> PyResult<usize> {
+    let copied: Vec<String> = candidates(
+        connection,
+        database,
+        keys,
+        owners,
+        manifests,
+        true,
+        HISTORY_DELETE_SIZE,
+    )?;
+    let Some(chunk) = id_chunks(&copied, HISTORY_DELETE_SIZE).into_iter().next() else {
+        return Ok(0);
+    };
+    connection.call_method1(
+        "execute_workflow_sql",
+        (history_delete(database, keys, chunk, wait),),
+    )?;
+    Ok(chunk.len())
+}
+
+/// Copy every movable invocation `keys` match under the new key; returns how many were copied.
 pub(crate) fn copy_history(
     connection: &Any<'_>,
     database: &str,
@@ -219,53 +299,50 @@ pub(crate) fn copy_history(
     if !invocations {
         return Ok(0);
     }
-    let pending: Vec<String> = candidates(connection, database, keys, owners, manifests)?
-        .into_iter()
-        .filter(|(_, copied)| !copied)
-        .map(|(id, _)| id)
-        .collect();
-    for batch in pending.chunks(HISTORY_BATCH_SIZE) {
-        connection.call_method1(
-            "execute_workflow_sql",
-            (history_copy(database, keys, batch),),
-        )?;
+    let mut copied: usize = 0;
+    loop {
+        let round: usize = copy_some(connection, database, keys, owners, manifests, None)?;
+        if round == 0 {
+            return Ok(copied);
+        }
+        copied += round;
     }
-    Ok(pending.len())
 }
 
-/// Delete the invocations `keys` match that already have a copy under the new key; returns how
-/// many. Without `wait` the delete runs in the background, and is not submitted again while an
-/// earlier one is still running.
+/// Delete every invocation `keys` match that already has a copy, one finished delete at a time;
+/// returns how many.
 pub(crate) fn delete_copied_history(
     connection: &Any<'_>,
     database: &str,
     keys: &HistoryKeys<'_>,
     owners: &[&str],
-    wait: bool,
 ) -> PyResult<usize> {
     let (invocations, manifests) = history_tables(connection, database)?;
     if !invocations {
         return Ok(0);
     }
-    let copied: Vec<String> = candidates(connection, database, keys, owners, manifests)?
-        .into_iter()
-        .filter(|(_, copied)| *copied)
-        .map(|(id, _)| id)
-        .collect();
-    if copied.is_empty() || (!wait && count(connection, pending_history_deletes(database))? > 0) {
-        return Ok(0);
+    let mut deleted: usize = 0;
+    loop {
+        let before: u64 =
+            candidate_count(connection, database, keys, owners, manifests, Some(true))?;
+        if before == 0 {
+            return Ok(deleted);
+        }
+        let round: usize = delete_some(connection, database, keys, owners, manifests, true)?;
+        let after: u64 =
+            candidate_count(connection, database, keys, owners, manifests, Some(true))?;
+        if after >= before {
+            return Err(pyo3::exceptions::PyRuntimeError::new_err(format!(
+                "deleting {round} copied run(s) from database '{database}' removed none"
+            )));
+        }
+        deleted += round;
     }
-    for batch in copied.chunks(HISTORY_BATCH_SIZE) {
-        connection.call_method1(
-            "execute_workflow_sql",
-            (history_delete(database, keys, batch, wait),),
-        )?;
-    }
-    Ok(copied.len())
 }
 
 /// The keys of this project's directory-keyed history: the directory name unless it is
-/// `name` itself or `also_skip`, and absolute project paths ending in the directory name.
+/// `name` itself or `also_skip`, on rows releases before name keys recorded, and absolute
+/// project paths ending in the directory name.
 pub(crate) fn directory_keys<'a>(
     directory: &'a str,
     name: &'a str,
@@ -273,6 +350,7 @@ pub(crate) fn directory_keys<'a>(
 ) -> HistoryKeys<'a> {
     HistoryKeys {
         identity: (directory != name && Some(directory) != also_skip).then_some(directory),
+        identity_before_name_keys: true,
         path_of_directory: Some(directory),
         to: name,
     }
@@ -313,6 +391,10 @@ fn is_instance(py: Python<'_>, error: &PyErr, class: &str) -> PyResult<bool> {
         .is_instance(&attr(py, ADAPTER_EXCEPTIONS, class)?)
 }
 
+fn no_delete_running(connection: &Any<'_>, database: &str) -> PyResult<bool> {
+    Ok(count(connection, pending_history_deletes(database))? == 0)
+}
+
 /// Whether there is directory-keyed history to copy, or copied history to delete.
 fn work_waiting(
     connection: &Any<'_>,
@@ -321,20 +403,22 @@ fn work_waiting(
     owners: &[&str],
     manifests: bool,
 ) -> PyResult<bool> {
-    let found: Vec<(String, bool)> = candidates(connection, database, keys, owners, manifests)?;
-    if found.iter().any(|(_, copied)| !copied) {
-        return Ok(true);
-    }
-    Ok(!found.is_empty() && count(connection, pending_history_deletes(database))? == 0)
+    let any = |copied: bool| -> PyResult<bool> {
+        Ok(!candidates(connection, database, keys, owners, manifests, copied, 1)?.is_empty())
+    };
+    Ok(any(false)? || (any(true)? && no_delete_running(connection, database)?))
 }
 
-/// Copy, then submit the delete, under the target mutation lock taken only if it is free.
-/// Returns the invocations copied, or `None` when another run holds the lock.
+/// One short hold of the target mutation lock, taken only if it is free: copy what fits in
+/// [`HISTORY_MOVE_HOLD`], then submit one background delete for copied invocations unless an
+/// earlier one is still running. Returns the invocations copied, or `None` when another run
+/// holds the lock. Whatever is left continues on the next connection.
 fn move_while_unlocked(
     connection: &Any<'_>,
     database: &str,
     keys: &HistoryKeys<'_>,
     owners: &[&str],
+    manifests: bool,
 ) -> PyResult<Option<usize>> {
     let py: Python<'_> = connection.py();
     let owner_id: String = format!(
@@ -352,10 +436,21 @@ fn move_while_unlocked(
         }
         Err(error) => return Err(error),
     };
-    let moved: PyResult<usize> =
-        copy_history(connection, database, keys, owners).and_then(|copied| {
-            delete_copied_history(connection, database, keys, owners, false).map(|_| copied)
-        });
+    let deadline: Instant = Instant::now() + HISTORY_MOVE_HOLD;
+    let moved: PyResult<usize> = (|| {
+        let copied: usize = copy_some(
+            connection,
+            database,
+            keys,
+            owners,
+            manifests,
+            Some(deadline),
+        )?;
+        if no_delete_running(connection, database)? {
+            delete_some(connection, database, keys, owners, manifests, false)?;
+        }
+        Ok(copied)
+    })();
     let released: PyResult<Any<'_>> =
         connection.call_method1("release_target_mutation_lock", (&lock,));
     match (moved, released) {
@@ -365,9 +460,10 @@ fn move_while_unlocked(
 }
 
 /// Move this project's run history from its directory name, and from the absolute project
-/// paths earlier releases recorded, to its declared name in `database`. Invocations a manifest
-/// of another project claims stay. Another run holding the target lock defers the move to a
-/// later connection; a warehouse error leaves the rows untouched and warns.
+/// paths earlier releases recorded, to its declared name in `database`, a bounded part per
+/// connection. Invocations a manifest of another project claims stay. Another run holding the
+/// target lock defers the move to a later connection; a warehouse error leaves the rows
+/// untouched and warns.
 pub(crate) fn rekey_directory_history(
     connection: &Any<'_>,
     database: &str,
@@ -395,7 +491,7 @@ pub(crate) fn rekey_directory_history(
             return Ok(());
         }
         let copied: usize = if work_waiting(connection, database, &keys, &owners, manifests)? {
-            match move_while_unlocked(connection, database, &keys, &owners)? {
+            match move_while_unlocked(connection, database, &keys, &owners, manifests)? {
                 Some(copied) => copied,
                 None => return Ok(()),
             }
@@ -405,17 +501,24 @@ pub(crate) fn rekey_directory_history(
         if copied == 0 && reported(database) {
             return Ok(());
         }
+        let remaining: u64 =
+            candidate_count(connection, database, &keys, &owners, manifests, Some(false))?;
         let left: Option<String> =
             left_detail(&plan_history_move(connection, database, &keys, &owners)?);
-        if copied == 0 && left.is_none() {
+        if copied == 0 && remaining == 0 && left.is_none() {
             return Ok(());
         }
+        let still: String = if remaining > 0 {
+            format!("; {remaining} more move on later connections")
+        } else {
+            String::new()
+        };
         report_once(
             py,
             database,
             &format!(
                 "Run history recorded under the project directory name '{directory}' in database \
-                 '{database}': {copied} run(s) moved to project '{name}'{}.",
+                 '{database}': {copied} run(s) moved to project '{name}'{still}{}.",
                 left.map_or_else(String::new, |left| format!("; {left}"))
             ),
         )
