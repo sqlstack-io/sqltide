@@ -1,5 +1,6 @@
 // The hero backdrop: the SQLTide mark, four bars and a dot, drawn in fine ink dots behind the
-// headline. A slow swell runs through it like a tide. The canvas is decoration only.
+// headline. A slow swell runs through it like a tide. The canvas is decoration only; a click or tap
+// on the empty background around the text sends a ripple through its dots.
 (() => {
 	const root = document.querySelector('[data-hero-mark]');
 	if (!root) return;
@@ -25,6 +26,9 @@
 	const SIZE = 1.15; // mark width as a share of the headline block's width
 	const ALPHA = 0.24;
 	const SWELL_SECONDS = 9;
+	const RIPPLE_SECONDS = 1.6;
+	const ripples = [];
+	let now = 0;
 
 	function inside(x, y) {
 		if (Math.hypot(x - DOT[0], y - DOT[1]) <= R) return true;
@@ -91,8 +95,16 @@
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		ctx.clearRect(0, 0, width, height);
 		const radius = Math.max(0.6, scale * 0.5);
-		// Dots are batched by brightness, then drawn as one path per batch.
+		const size = MARK_W * scale;
+		const band = size * 0.07;
+		const waves = ripples
+			.map((q) => ({ x: q.x, y: q.y, age: (now - q.t) / 1000 }))
+			.filter((q) => q.age < RIPPLE_SECONDS)
+			.map((q) => ({ x: q.x, y: q.y, r: q.age * size * 0.9, fade: 1 - q.age / RIPPLE_SECONDS }));
+		// Dots are batched by brightness, then drawn as one path per batch. Dots on a passing ripple
+		// swell, darken and are pushed outwards; they are batched by strength and drawn on top.
 		const buckets = [[], [], [], [], [], []];
+		const swept = [[], [], [], []];
 		for (const [x, y] of points) {
 			// A wave travels left to right and a little downwards; it nudges each dot sideways
 			// and brightens the crest.
@@ -106,7 +118,22 @@
 			}
 			if (near <= 0) continue;
 			const light = (0.35 + (0.65 * (w + 1)) / 2) * (near / FADE);
-			buckets[Math.min(5, Math.floor(light * 6))].push(px, py);
+			let qx = px;
+			let qy = py;
+			let k = 0;
+			for (const q of waves) {
+				const dx = px - q.x;
+				const dy = py - q.y;
+				const d = Math.hypot(dx, dy) || 1;
+				const push = Math.exp(-(((d - q.r) / band) ** 2)) * q.fade;
+				if (push < 0.01) continue;
+				qx += (dx / d) * push * size * 0.012;
+				qy += (dy / d) * push * size * 0.012;
+				k += push;
+			}
+			// Dots fading out at the edge of the text keep their fade, so the ripple never runs under words.
+			if (k > 0.05 && near > FADE * 0.5) swept[Math.min(3, Math.floor(Math.min(1, k) * 4))].push(qx, qy);
+			else buckets[Math.min(5, Math.floor(light * 6))].push(px, py);
 		}
 		buckets.forEach((list, b) => {
 			if (!list.length) return;
@@ -121,6 +148,19 @@
 			ctx.fillStyle = `rgb(${ink})`;
 			ctx.fill();
 		});
+		swept.forEach((list, level) => {
+			if (!list.length) return;
+			const strength = (level + 1) / 4;
+			const r = radius * (0.55 + 0.75 * 0.7) * (1 + 0.9 * strength);
+			ctx.beginPath();
+			for (let p = 0; p < list.length; p += 2) {
+				ctx.moveTo(list[p] + r, list[p + 1]);
+				ctx.arc(list[p], list[p + 1], r, 0, Math.PI * 2);
+			}
+			ctx.globalAlpha = Math.min(1, 0.8 * ALPHA * (1 + strength));
+			ctx.fillStyle = `rgb(${ink})`;
+			ctx.fill();
+		});
 		ctx.globalAlpha = 1;
 	}
 
@@ -129,17 +169,19 @@
 	let last = 0;
 	let frame = 0;
 	const moving = () => !reduced.matches && onScreen && !document.hidden;
-	function tick(now) {
+	function tick(time) {
 		frame = 0;
-		const elapsed = last ? Math.min(now - last, 100) : 0;
+		const elapsed = last ? Math.min(time - last, 100) : 0;
 		if (last && elapsed < 32) {
 			frame = requestAnimationFrame(tick);
 			return;
 		}
-		last = now;
+		last = time;
+		now = time;
+		while (ripples.length && time - ripples[0].t > RIPPLE_SECONDS * 1000) ripples.shift();
 		if (moving()) phase += (elapsed / 1000) * ((Math.PI * 2) / SWELL_SECONDS);
 		draw();
-		if (moving()) frame = requestAnimationFrame(tick);
+		if (moving() || ripples.length) frame = requestAnimationFrame(tick);
 		else last = 0;
 	}
 	const wake = () => {
@@ -162,6 +204,20 @@
 		draw();
 	}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 	document.addEventListener('visibilitychange', wake);
+	// Only clicks on empty background: text, links, buttons and the UI preview keep their own behaviour.
+	// On click rather than pointerdown, so a swipe that starts on the background scrolls without a ripple.
+	main.addEventListener('click', (e) => {
+		if (reduced.matches) return;
+		const target = e.target;
+		if (target !== main && !target.matches('.hero, .hero-text, .actions, .actions-break')) return;
+		const box = canvas.getBoundingClientRect();
+		const x = e.clientX - box.left;
+		const y = e.clientY - box.top;
+		if (x < 0 || y < 0 || x > box.width || y > box.height) return;
+		ripples.push({ x, y, t: performance.now() });
+		if (ripples.length > 4) ripples.shift();
+		wake();
+	});
 	reduced.addEventListener('change', wake);
 
 	readColours();
