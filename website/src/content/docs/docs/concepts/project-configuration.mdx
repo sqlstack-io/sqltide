@@ -117,14 +117,18 @@ Earlier releases keyed run history by the project directory name, or by the abso
 The first command that connects to a target database after an upgrade moves this project's run
 history from those keys to `name` and prints how many runs moved. Absolute paths are matched by
 their last component, the folder name, so a project path recorded on another host or release
-directory moves too. Later connections find nothing left to move and do nothing. Like the legacy
+directory moves too. A bare directory-name key moves only for runs that releases before
+name-keyed history recorded, so the runs of another project whose `name` equals this directory
+name stay with it. Once everything has moved, later connections do nothing. Like the legacy
 `_streambuild_*` metadata table rename, this runs on connect, so a preview such as `sqt plan` can
 perform it.
 
-The move takes the target mutation lock only when it is free and holds it for moments: it copies
-the runs under `name` and leaves the deletion of the old rows to run in the background. A build that
-finds the lock held by a move waits for it instead of failing; when a build or another run holds the
-lock, the move waits for a later connection.
+The move takes the target mutation lock only when it is free, and each hold lasts at most about
+3 seconds: it copies up to 5,000 runs under `name`, submits one background delete of old rows that
+already have a copy, and releases the lock. A large history moves in parts over several
+connections. A build waits up to 10 seconds for a history move to release the lock, which keeps
+each hold short enough not to fail it; when a build or another run holds the lock, the move waits
+for a later connection.
 
 Runs that builds of another project recorded, as that project's manifests show, stay under the old
 key, and the output says how many and for which project. Audit, check and other runs that publish no
