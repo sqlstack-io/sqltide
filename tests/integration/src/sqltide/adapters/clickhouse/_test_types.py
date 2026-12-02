@@ -178,3 +178,14 @@ class DedupedReplayProgressTestCase:
 class WarehouseHealthNoQuarantineTestCase:
     description: str
     expected_dead_letters: tuple[()]
+
+
+@dataclass(frozen=True)
+class HistoryMoveLockIntegrationTestCase:
+    description: str
+    history_move_owner_id: str
+    competing_owner_id: str
+    release_after_seconds: float
+    expected_acquired_owner_id: str
+    expected_minimum_wait_seconds: float
+    expected_error_message: str

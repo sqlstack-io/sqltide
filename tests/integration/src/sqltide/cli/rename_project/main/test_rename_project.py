@@ -21,11 +21,15 @@ from sqltide.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAda
 from sqltide.auth.models import ProjectRoleAssignment
 from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_client
 from tests.integration.src.sqltide.cli.project_identity.main.helpers import (
+    invocation_identities,
     seed_invocations,
     seed_manifest,
+    write_named_project,
 )
 from tests.integration.src.sqltide.cli.rename_project.main._test_types import (
+    ConfigWriteFailureTestCase,
     ConsumerGroupDriftTestCase,
+    DirectoryHistoryCompletionTestCase,
     ForeignHistoryTestCase,
     MultiTargetRenameTestCase,
     ProjectRenameConflictTestCase,
@@ -798,4 +802,131 @@ def test_given_other_project_in_database_when_completing_from_its_name_then_it_i
     assert (
         manifest_ids(clickhouse_client, database=clickhouse_database, identity=test_case.new_name)
         == shop_history
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ConfigWriteFailureTestCase(
+            description="a failed config write leaves the runs under the old name",
+            new_name="storefront",
+            expected_error_fragment="The project keeps its old name",
+            expected_runs_after_failure={"shop": 1, "storefront": 1},
+            expected_runs_after_retry={"shop": 0, "storefront": 1},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_config_write_fails_when_renaming_then_old_name_keeps_its_runs(
+    test_case: ConfigWriteFailureTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    request: pytest.FixtureRequest,
+) -> None:
+    project_dir, arguments = built_shop_project(
+        tmp_path=tmp_path,
+        settings=clickhouse_connection_settings,
+        database=clickhouse_database,
+        monkeypatch=monkeypatch,
+    )
+    request.addfinalizer(lambda: project_dir.chmod(0o755))
+    project_dir.chmod(0o555)
+    _ = capsys.readouterr()
+
+    assert run_cli(("sqt", "rename-project", test_case.new_name, "--apply", *arguments)) == 1
+    error: str = capsys.readouterr().err
+    after_failure: dict[str, int] = {
+        identity: invocation_count(
+            clickhouse_client, database=clickhouse_database, identity=identity
+        )
+        for identity in test_case.expected_runs_after_failure
+    }
+    config_after_failure: str = (project_dir / "sqltide_project.toml").read_text(encoding="utf-8")
+    project_dir.chmod(0o755)
+    assert run_cli(("sqt", "rename-project", test_case.new_name, "--apply", *arguments)) == 0
+
+    assert test_case.expected_error_fragment in error
+    assert config_after_failure == PROJECT_CONFIG
+    assert after_failure == test_case.expected_runs_after_failure
+    assert {
+        identity: invocation_count(
+            clickhouse_client, database=clickhouse_database, identity=identity
+        )
+        for identity in test_case.expected_runs_after_retry
+    } == test_case.expected_runs_after_retry
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DirectoryHistoryCompletionTestCase(
+            description="--from moves directory-keyed history once the manifests claim it",
+            directory_name="checkout",
+            old_name="shop",
+            new_name="storefront",
+            expected_dry_run_line=(
+                "Directory run history: 1 invocation(s) to move from directory name 'checkout' "
+                "to 'storefront'"
+            ),
+            expected_applied_line=(
+                "Directory run history: 1 invocation(s) moved from directory name 'checkout' "
+                "to 'storefront'"
+            ),
+            expected_identities={"legacy-0": "storefront"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_directory_history_of_old_name_when_completing_rename_then_it_moves(
+    test_case: DirectoryHistoryCompletionTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("SQLTIDE_CONTROL_STORE_URL", raising=False)
+    (invocation_id,) = seed_invocations(
+        connection=build_managed_clickhouse_client(
+            clickhouse_connection_settings, database=clickhouse_database
+        ),
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identities=(test_case.directory_name,),
+    )
+    seed_manifest(
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identity=test_case.old_name,
+        invocation_id=invocation_id,
+        manifest_id="manifest-of-the-old-name",
+        pipelines=(f"pl__{test_case.new_name}_orders",),
+    )
+    _, arguments = write_named_project(
+        root=tmp_path,
+        directory_name=test_case.directory_name,
+        name=test_case.new_name,
+        database=clickhouse_database,
+        settings=clickhouse_connection_settings,
+    )
+    rename: tuple[str, ...] = ("sqt", "rename-project", test_case.new_name, "--from")
+    _ = capsys.readouterr()
+
+    assert run_cli((*rename, test_case.old_name, *arguments)) == 0
+    dry_run: str = capsys.readouterr().out
+    assert run_cli((*rename, test_case.old_name, "--apply", *arguments)) == 0
+
+    assert test_case.expected_dry_run_line in dry_run
+    assert test_case.expected_applied_line in capsys.readouterr().out
+    assert (
+        invocation_identities(clickhouse_client, database=clickhouse_database)
+        == test_case.expected_identities
     )
