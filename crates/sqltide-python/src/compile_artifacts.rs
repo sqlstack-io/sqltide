@@ -158,7 +158,7 @@ fn build_dag_json(
     Ok(json_dumps(payload.as_any(), Some(2), true)? + "\n")
 }
 
-/// The declared project name, else the project directory name with a deprecation warning.
+/// The declared project name, else the project directory name with a warning.
 #[pyfunction]
 #[pyo3(signature = (*, analysis))]
 fn resolve_manifest_project_identity<'py>(
@@ -174,7 +174,7 @@ fn resolve_manifest_project_identity<'py>(
         .getattr("discovered_inputs")?
         .getattr("project_dir")?
         .getattr("name")?;
-    crate::project_identity::warn_missing_name(analysis.py(), &directory.str()?.to_string())?;
+    crate::project_identity::warn_unreadable_name(analysis.py(), &directory.str()?.to_string())?;
     Ok(directory)
 }
 

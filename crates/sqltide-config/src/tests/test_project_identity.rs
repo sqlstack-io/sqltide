@@ -1,10 +1,11 @@
-//! The project identity is the declared `name`; the directory name is a deprecated fallback.
+//! The project identity is the declared `name`; the directory name is only a read-failure
+//! fallback.
 
 use std::fs;
 use std::path::PathBuf;
 
 use crate::project_identity::{
-    ProjectIdentity, declared_project_name, missing_project_name_warning, project_identity,
+    ProjectIdentity, declared_project_name, project_identity, unreadable_project_name_warning,
 };
 
 fn scratch_project(name: &str, config: Option<&str>) -> PathBuf {
@@ -44,10 +45,10 @@ fn a_missing_or_blank_name_falls_back_to_the_directory_name() {
 }
 
 #[test]
-fn the_fallback_warning_names_the_directory_and_the_deprecation() {
-    let warning: String = missing_project_name_warning("checkout");
+fn the_fallback_warning_names_the_directory_on_one_line() {
+    let warning: String = unreadable_project_name_warning("checkout");
     assert!(warning.contains("'checkout'"));
-    assert!(warning.contains("will be required in a later release"));
+    assert!(!warning.contains("later release"));
     assert!(!warning.contains('\n'));
 }
 

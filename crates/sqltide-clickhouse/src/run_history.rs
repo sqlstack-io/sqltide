@@ -3,17 +3,25 @@
 //! Run history is keyed by `_sqltide_invocations.project_identity`; node results, run events and
 //! run statements join to it by `invocation_id`, so re-keying the invocation rows moves all of
 //! it. `project_identity` leads the invocation table's `ORDER BY`, and ClickHouse cannot
-//! `ALTER UPDATE` a sorting key column, so a re-key copies the rows under the new key with
-//! `INSERT ... SELECT` and then deletes the old ones with a synchronous `ALTER TABLE ... DELETE`.
-//! The copy skips invocations the new key already holds, so a re-key interrupted between the two
-//! statements is completed, without duplicates, by running it again.
+//! `ALTER UPDATE` a sorting key column, so a move copies rows under the new key with
+//! `INSERT ... SELECT` and then deletes the originals with `ALTER TABLE ... DELETE`.
 //!
-//! Manifests name the project that published them and the invocation that did, which is how a
-//! re-key tells this project's history from another project's under the same key.
+//! Both statements name the invocations they move explicitly. The delete only names
+//! invocations that already have a copy under the new key, so a row written under the old key
+//! after the copy is never deleted; the next move copies it. Explicit ids also keep the delete
+//! deterministic, which replicated tables require of a mutation.
+//!
+//! Manifests name the project that published them and the invocation that did. An invocation a
+//! manifest of another project claims stays where it is; every other invocation under the old
+//! keys moves.
 
 use crate::metadata::{INVOCATIONS_TABLE, MANIFESTS_TABLE, text_literal};
 
-/// The invocation rows a re-key moves, never including rows already under `to`.
+/// The most invocation ids one copy or delete statement names, well inside ClickHouse's default
+/// `max_query_size`.
+pub const HISTORY_BATCH_SIZE: usize = 2000;
+
+/// The invocation rows a move matches, never including rows already under `to`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HistoryKeys<'a> {
     /// Rows recorded under exactly this identity.
@@ -58,7 +66,27 @@ fn identity_list(identities: &[&str]) -> String {
         .join(", ")
 }
 
-/// Whether the invocation and manifest tables exist: `SELECT name FROM system.tables`.
+fn id_list(ids: &[String]) -> String {
+    ids.iter()
+        .map(|id| text_literal(id))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The invocations a manifest of a project outside `owners` claims, unless a manifest of one of
+/// `owners` also claims them.
+fn claimed_elsewhere(database: &str, owners: &[&str]) -> String {
+    let manifests: &str = MANIFESTS_TABLE.0;
+    let owners: String = identity_list(owners);
+    format!(
+        "SELECT manifest.invocation_id FROM {database}.{manifests} AS manifest WHERE \
+         manifest.project_identity NOT IN ({owners}) AND manifest.invocation_id NOT IN (SELECT \
+         owned.invocation_id FROM {database}.{manifests} AS owned WHERE owned.project_identity \
+         IN ({owners}))"
+    )
+}
+
+/// Which of the invocation and manifest tables exist: `SELECT name FROM system.tables`.
 #[must_use]
 pub fn history_tables_query(database: &str) -> String {
     format!(
@@ -79,9 +107,45 @@ pub fn history_row_count(database: &str, keys: &HistoryKeys<'_>) -> String {
     )
 }
 
-/// The other projects whose manifests claim invocations matching `rows`: the distinct
-/// identities of manifests published by those invocations, for invocations no manifest of
-/// `owners` also claims. One identity per row, sorted.
+/// The invocations the keys match that may move, each with whether a copy under `keys.to`
+/// already exists: `(invocation_id, copied)` rows. With `owners`, invocations a manifest of
+/// another project claims are left out; without, no manifest table exists to consult.
+#[must_use]
+pub fn history_candidates(
+    database: &str,
+    keys: &HistoryKeys<'_>,
+    owners: Option<&[&str]>,
+) -> String {
+    let table: &str = INVOCATIONS_TABLE.0;
+    let claims: String = owners.map_or_else(String::new, |owners| {
+        format!(
+            " AND invocation_id NOT IN ({})",
+            claimed_elsewhere(database, owners)
+        )
+    });
+    format!(
+        "SELECT invocation_id, toUInt8(invocation_id IN (SELECT moved.invocation_id FROM \
+         {database}.{table} AS moved WHERE moved.project_identity = {})) AS copied FROM \
+         {database}.{table} WHERE {}{claims} ORDER BY invocation_id",
+        text_literal(keys.to),
+        keys.predicate()
+    )
+}
+
+/// The number of invocation rows the keys match that a manifest of another project claims, and
+/// which therefore stay: one `count()` cell.
+#[must_use]
+pub fn history_left_count(database: &str, keys: &HistoryKeys<'_>, owners: &[&str]) -> String {
+    format!(
+        "SELECT count() FROM {database}.{} WHERE {} AND invocation_id IN ({})",
+        INVOCATIONS_TABLE.0,
+        keys.predicate(),
+        claimed_elsewhere(database, owners)
+    )
+}
+
+/// The other projects whose manifests claim invocations matching `rows`, for invocations no
+/// manifest of `owners` also claims. One identity per row, sorted.
 #[must_use]
 pub fn foreign_history_claims(database: &str, rows: &str, owners: &[&str]) -> String {
     let manifests: &str = MANIFESTS_TABLE.0;
@@ -96,45 +160,59 @@ pub fn foreign_history_claims(database: &str, rows: &str, owners: &[&str]) -> St
     )
 }
 
-/// The number of manifests published under `identity` that `owner` does not also hold, which
-/// makes `identity` another project's declared name: one `count()` cell.
+/// Copy the named invocations the keys match under `keys.to`, skipping invocations it already
+/// holds.
 #[must_use]
-pub fn foreign_manifest_count(database: &str, identity: &str, owner: &str) -> String {
-    let manifests: &str = MANIFESTS_TABLE.0;
+pub fn history_copy(database: &str, keys: &HistoryKeys<'_>, ids: &[String]) -> String {
+    let table: &str = INVOCATIONS_TABLE.0;
+    let to: String = text_literal(keys.to);
     format!(
-        "SELECT count() FROM {database}.{manifests} AS manifest WHERE manifest.project_identity \
-         = {} AND manifest.manifest_id NOT IN (SELECT owned.manifest_id FROM \
-         {database}.{manifests} AS owned WHERE owned.project_identity = {})",
-        text_literal(identity),
-        text_literal(owner)
+        "INSERT INTO {database}.{table} SELECT * REPLACE ({to} AS project_identity) FROM \
+         {database}.{table} WHERE {} AND invocation_id IN ({}) AND invocation_id NOT IN (SELECT \
+         moved.invocation_id FROM {database}.{table} AS moved WHERE moved.project_identity = \
+         {to});",
+        keys.predicate(),
+        id_list(ids)
     )
 }
 
-/// Copy the matching invocation rows under `keys.to`, skipping invocations it already holds,
-/// then delete the originals once the delete has finished on every part.
+/// Delete the named invocations under the keys; the caller names only invocations already
+/// copied. `wait` makes the statement return once the delete has finished on every part.
 #[must_use]
-pub fn history_rekey(database: &str, keys: &HistoryKeys<'_>) -> [String; 2] {
-    let table: &str = INVOCATIONS_TABLE.0;
-    let to: String = text_literal(keys.to);
-    let predicate: String = keys.predicate();
-    [
-        format!(
-            "INSERT INTO {database}.{table} SELECT * REPLACE ({to} AS project_identity) FROM \
-             {database}.{table} WHERE {predicate} AND invocation_id NOT IN (SELECT \
-             moved.invocation_id FROM {database}.{table} AS moved WHERE moved.project_identity \
-             = {to});"
-        ),
-        format!(
-            "ALTER TABLE {database}.{table} DELETE WHERE {predicate} SETTINGS mutations_sync = 2;"
-        ),
-    ]
+pub fn history_delete(
+    database: &str,
+    keys: &HistoryKeys<'_>,
+    ids: &[String],
+    wait: bool,
+) -> String {
+    format!(
+        "ALTER TABLE {database}.{} DELETE WHERE {} AND invocation_id IN ({}){};",
+        INVOCATIONS_TABLE.0,
+        keys.predicate(),
+        id_list(ids),
+        if wait {
+            " SETTINGS mutations_sync = 2"
+        } else {
+            ""
+        }
+    )
+}
+
+/// The number of unfinished mutations on the invocation table: one `count()` cell.
+#[must_use]
+pub fn pending_history_deletes(database: &str) -> String {
+    format!(
+        "SELECT count() FROM system.mutations WHERE database = {} AND table = {} AND NOT is_done",
+        text_literal(database),
+        text_literal(INVOCATIONS_TABLE.0)
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        HistoryKeys, foreign_history_claims, foreign_manifest_count, history_rekey,
-        history_row_count,
+        HistoryKeys, foreign_history_claims, history_candidates, history_copy, history_delete,
+        history_left_count, history_row_count, pending_history_deletes,
     };
 
     const DIRECTORY: HistoryKeys<'static> = HistoryKeys {
@@ -142,6 +220,11 @@ mod tests {
         path_of_directory: Some("checkout"),
         to: "shop",
     };
+    const CLAIMED: &str = "SELECT manifest.invocation_id FROM db._sqltide_manifests AS manifest \
+                           WHERE manifest.project_identity NOT IN ('shop') AND \
+                           manifest.invocation_id NOT IN (SELECT owned.invocation_id FROM \
+                           db._sqltide_manifests AS owned WHERE owned.project_identity IN \
+                           ('shop'))";
 
     #[test]
     fn matches_the_old_key_and_absolute_paths_but_never_the_new_key() {
@@ -187,6 +270,40 @@ mod tests {
     }
 
     #[test]
+    fn candidates_leave_out_invocations_another_project_claims() {
+        let predicate: String = DIRECTORY.predicate();
+        let copied: &str = "toUInt8(invocation_id IN (SELECT moved.invocation_id FROM \
+                            db._sqltide_invocations AS moved WHERE moved.project_identity = \
+                            'shop')) AS copied";
+        assert_eq!(
+            history_candidates("db", &DIRECTORY, Some(&["shop"])),
+            format!(
+                "SELECT invocation_id, {copied} FROM db._sqltide_invocations WHERE {predicate} \
+                 AND invocation_id NOT IN ({CLAIMED}) ORDER BY invocation_id"
+            )
+        );
+        assert_eq!(
+            history_candidates("db", &DIRECTORY, None),
+            format!(
+                "SELECT invocation_id, {copied} FROM db._sqltide_invocations WHERE {predicate} \
+                 ORDER BY invocation_id"
+            )
+        );
+    }
+
+    #[test]
+    fn counts_the_invocations_another_project_claims() {
+        assert_eq!(
+            history_left_count("db", &DIRECTORY, &["shop"]),
+            format!(
+                "SELECT count() FROM db._sqltide_invocations WHERE {} AND invocation_id IN \
+                 ({CLAIMED})",
+                DIRECTORY.predicate()
+            )
+        );
+    }
+
+    #[test]
     fn claims_ignore_invocations_an_owner_also_published() {
         let sql: String = foreign_history_claims("db", "project_identity = 'shop'", &["shop"]);
         assert_eq!(
@@ -201,35 +318,46 @@ mod tests {
     }
 
     #[test]
-    fn foreign_manifests_exclude_copies_the_owner_holds() {
+    fn copies_only_the_named_invocations_not_yet_copied() {
+        let ids: Vec<String> = vec!["a".to_owned(), "b".to_owned()];
         assert_eq!(
-            foreign_manifest_count("db", "checkout", "shop"),
-            "SELECT count() FROM db._sqltide_manifests AS manifest WHERE \
-             manifest.project_identity = 'checkout' AND manifest.manifest_id NOT IN (SELECT \
-             owned.manifest_id FROM db._sqltide_manifests AS owned WHERE owned.project_identity \
-             = 'shop')"
+            history_copy("db", &DIRECTORY, &ids),
+            format!(
+                "INSERT INTO db._sqltide_invocations SELECT * REPLACE ('shop' AS \
+                 project_identity) FROM db._sqltide_invocations WHERE {} AND invocation_id IN \
+                 ('a', 'b') AND invocation_id NOT IN (SELECT moved.invocation_id FROM \
+                 db._sqltide_invocations AS moved WHERE moved.project_identity = 'shop');",
+                DIRECTORY.predicate()
+            )
         );
     }
 
     #[test]
-    fn copies_missing_rows_then_deletes_the_old_keys_synchronously() {
-        let [copy, delete] = history_rekey("db", &DIRECTORY);
+    fn deletes_only_the_named_invocations_and_waits_when_asked() {
+        let ids: Vec<String> = vec!["a".to_owned()];
         let predicate: String = DIRECTORY.predicate();
         assert_eq!(
-            copy,
+            history_delete("db", &DIRECTORY, &ids, false),
             format!(
-                "INSERT INTO db._sqltide_invocations SELECT * REPLACE ('shop' AS \
-                 project_identity) FROM db._sqltide_invocations WHERE {predicate} AND \
-                 invocation_id NOT IN (SELECT moved.invocation_id FROM db._sqltide_invocations \
-                 AS moved WHERE moved.project_identity = 'shop');"
+                "ALTER TABLE db._sqltide_invocations DELETE WHERE {predicate} AND invocation_id \
+                 IN ('a');"
             )
         );
         assert_eq!(
-            delete,
+            history_delete("db", &DIRECTORY, &ids, true),
             format!(
-                "ALTER TABLE db._sqltide_invocations DELETE WHERE {predicate} SETTINGS \
-                 mutations_sync = 2;"
+                "ALTER TABLE db._sqltide_invocations DELETE WHERE {predicate} AND invocation_id \
+                 IN ('a') SETTINGS mutations_sync = 2;"
             )
+        );
+    }
+
+    #[test]
+    fn counts_unfinished_invocation_mutations() {
+        assert_eq!(
+            pending_history_deletes("db"),
+            "SELECT count() FROM system.mutations WHERE database = 'db' AND table = \
+             '_sqltide_invocations' AND NOT is_done"
         );
     }
 }

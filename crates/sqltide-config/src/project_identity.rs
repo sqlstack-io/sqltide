@@ -1,5 +1,6 @@
 //! The project identity that keys run history, run events and quality status: the declared
-//! `name`, with the project directory name as a deprecated fallback when no name is declared.
+//! `name`. Project config validation requires `name`, so the directory name is only a fallback
+//! for a project config that cannot be read back.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,13 +8,12 @@ use std::path::{Path, PathBuf};
 use crate::project::{PROJECT_CONFIG_FILE_NAME, find_project_configuration_dir};
 use crate::project_rename::project_identity_keys;
 
-/// The one-line warning printed when a project declares no `name`.
+/// The one-line warning printed when the project name cannot be read back.
 #[must_use]
-pub fn missing_project_name_warning(directory_name: &str) -> String {
+pub fn unreadable_project_name_warning(directory_name: &str) -> String {
     format!(
-        "Warning: {PROJECT_CONFIG_FILE_NAME} declares no 'name', so the project directory name \
-         '{directory_name}' identifies this project's run history. 'name' will be required in a \
-         later release; declare it to keep history across directory renames."
+        "Warning: could not read 'name' from {PROJECT_CONFIG_FILE_NAME}; the project directory \
+         name '{directory_name}' identifies this project's run history instead."
     )
 }
 
