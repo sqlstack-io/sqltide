@@ -241,13 +241,14 @@ pub fn foreign_history_claims(database: &str, rows: &str, owners: &[&str]) -> St
 }
 
 /// Copy the named invocations the keys match under `keys.to`, skipping invocations it already
-/// holds.
+/// holds. Insert deduplication is off: on a replicated table it would silently drop a copy whose
+/// rows match an earlier insert block.
 #[must_use]
 pub fn history_copy(database: &str, keys: &HistoryKeys<'_>, ids: &[String]) -> String {
     let table: &str = INVOCATIONS_TABLE.0;
     let to: String = text_literal(keys.to);
     format!(
-        "INSERT INTO {database}.{table} SELECT * REPLACE ({to} AS project_identity) FROM \
+        "INSERT INTO {database}.{table} SETTINGS insert_deduplicate = 0 SELECT * REPLACE ({to} AS project_identity) FROM \
          {database}.{table} WHERE {} AND invocation_id IN ({}) AND invocation_id NOT IN (SELECT \
          moved.invocation_id FROM {database}.{table} AS moved WHERE moved.project_identity = \
          {to});",
@@ -290,12 +291,35 @@ pub fn pending_history_deletes(database: &str) -> String {
     )
 }
 
+/// The ids of unfinished mutations on the invocation table that have failed: one
+/// `mutation_id` per row.
+#[must_use]
+pub fn failed_history_deletes(database: &str) -> String {
+    format!(
+        "SELECT mutation_id FROM system.mutations WHERE database = {} AND table = {} AND NOT \
+         is_done AND latest_fail_reason != ''",
+        text_literal(database),
+        text_literal(INVOCATIONS_TABLE.0)
+    )
+}
+
+/// Stop the named mutations on the invocation table, waiting until they are stopped.
+#[must_use]
+pub fn kill_history_deletes(database: &str, mutation_ids: &[String]) -> String {
+    format!(
+        "KILL MUTATION WHERE database = {} AND table = {} AND mutation_id IN ({}) SYNC",
+        text_literal(database),
+        text_literal(INVOCATIONS_TABLE.0),
+        id_list(mutation_ids)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        HistoryKeys, foreign_history_claims, history_candidate_count, history_candidates,
-        history_copy, history_delete, history_left_count, history_row_count, id_chunks,
-        pending_history_deletes,
+        HistoryKeys, failed_history_deletes, foreign_history_claims, history_candidate_count,
+        history_candidates, history_copy, history_delete, history_left_count, history_row_count,
+        id_chunks, kill_history_deletes, pending_history_deletes,
     };
 
     const DIRECTORY: HistoryKeys<'static> = HistoryKeys {
@@ -444,8 +468,8 @@ mod tests {
         assert_eq!(
             history_copy("db", &DIRECTORY, &ids),
             format!(
-                "INSERT INTO db._sqltide_invocations SELECT * REPLACE ('shop' AS \
-                 project_identity) FROM db._sqltide_invocations WHERE {} AND invocation_id IN \
+                "INSERT INTO db._sqltide_invocations SETTINGS insert_deduplicate = 0 SELECT * \
+                 REPLACE ('shop' AS project_identity) FROM db._sqltide_invocations WHERE {} AND invocation_id IN \
                  ('a', 'b') AND invocation_id NOT IN (SELECT moved.invocation_id FROM \
                  db._sqltide_invocations AS moved WHERE moved.project_identity = 'shop');",
                 DIRECTORY.predicate()
@@ -479,6 +503,20 @@ mod tests {
             pending_history_deletes("db"),
             "SELECT count() FROM system.mutations WHERE database = 'db' AND table = \
              '_sqltide_invocations' AND NOT is_done AND latest_fail_reason = ''"
+        );
+    }
+
+    #[test]
+    fn finds_and_kills_failed_invocation_mutations() {
+        assert_eq!(
+            failed_history_deletes("db"),
+            "SELECT mutation_id FROM system.mutations WHERE database = 'db' AND table = \
+             '_sqltide_invocations' AND NOT is_done AND latest_fail_reason != ''"
+        );
+        assert_eq!(
+            kill_history_deletes("db", &["mutation_7.txt".to_owned()]),
+            "KILL MUTATION WHERE database = 'db' AND table = '_sqltide_invocations' AND \
+             mutation_id IN ('mutation_7.txt') SYNC"
         );
     }
 }

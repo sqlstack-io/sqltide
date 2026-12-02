@@ -131,9 +131,9 @@ each hold short enough not to fail it; when a build or another run holds the loc
 for a later connection.
 
 Runs that builds of another project recorded, as that project's manifests show, stay under the old
-key, and the output says how many and for which project. Audit, check and other runs that publish no
-manifest cannot be told apart, so a project directory name that two projects shared moves all of
-them to whichever project connects first. If the project had another name on that target,
+key; the line reporting a move also says how many stayed and for which project. Audit, check and
+other runs that publish no manifest cannot be told apart, so a project directory name that two
+projects shared moves all of them to whichever project connects first. If the project had another name on that target,
 `sqt rename-project NEW_NAME --from OLD_NAME` moves the runs recorded under that name, and the
 directory-keyed runs its manifests claim.
 

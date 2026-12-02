@@ -22,9 +22,10 @@ use std::time::{Duration, Instant};
 
 use pyo3::prelude::*;
 use sqltide_clickhouse::run_history::{
-    HISTORY_BATCH_SIZE, HISTORY_DELETE_SIZE, HistoryKeys, foreign_history_claims,
-    history_candidate_count, history_candidates, history_copy, history_delete, history_left_count,
-    history_row_count, history_tables_query, id_chunks, pending_history_deletes,
+    HISTORY_BATCH_SIZE, HISTORY_DELETE_SIZE, HistoryKeys, failed_history_deletes,
+    foreign_history_claims, history_candidate_count, history_candidates, history_copy,
+    history_delete, history_left_count, history_row_count, history_tables_query, id_chunks,
+    kill_history_deletes, pending_history_deletes,
 };
 use sqltide_config::project_identity::{
     declared_project_name, project_identity, unreadable_project_name_warning,
@@ -260,7 +261,8 @@ fn copy_some(
 }
 
 /// Submit one delete for up to [`HISTORY_DELETE_SIZE`] invocations that already have a copy;
-/// returns how many it names. `wait` makes it return once the delete has finished.
+/// returns how many it names. `wait` makes it return once the delete has finished. Failed
+/// earlier deletes are stopped first, so at most one delete exists at a time.
 fn delete_some(
     connection: &Any<'_>,
     database: &str,
@@ -281,6 +283,13 @@ fn delete_some(
     let Some(chunk) = id_chunks(&copied, HISTORY_DELETE_SIZE).into_iter().next() else {
         return Ok(0);
     };
+    let failed: Vec<String> = texts(connection, failed_history_deletes(database))?;
+    if !failed.is_empty() {
+        connection.call_method1(
+            "execute_workflow_sql",
+            (kill_history_deletes(database, &failed),),
+        )?;
+    }
     connection.call_method1(
         "execute_workflow_sql",
         (history_delete(database, keys, chunk, wait),),
@@ -289,6 +298,7 @@ fn delete_some(
 }
 
 /// Copy every movable invocation `keys` match under the new key; returns how many were copied.
+/// A round that leaves as many invocations uncopied as before is an error rather than a retry.
 pub(crate) fn copy_history(
     connection: &Any<'_>,
     database: &str,
@@ -301,11 +311,21 @@ pub(crate) fn copy_history(
     }
     let mut copied: usize = 0;
     loop {
-        let round: usize = copy_some(connection, database, keys, owners, manifests, None)?;
-        if round == 0 {
+        let before: u64 =
+            candidate_count(connection, database, keys, owners, manifests, Some(false))?;
+        if before == 0 {
             return Ok(copied);
         }
-        copied += round;
+        let round: usize = copy_some(connection, database, keys, owners, manifests, None)?;
+        let after: u64 =
+            candidate_count(connection, database, keys, owners, manifests, Some(false))?;
+        if after >= before {
+            return Err(pyo3::exceptions::PyRuntimeError::new_err(format!(
+                "copying {round} run(s) in database '{database}' to '{}' copied none",
+                keys.to
+            )));
+        }
+        copied += usize::try_from(before - after).unwrap_or(round);
     }
 }
 
@@ -498,16 +518,13 @@ pub(crate) fn rekey_directory_history(
         } else {
             0
         };
-        if copied == 0 && reported(database) {
+        if copied == 0 || reported(database) {
             return Ok(());
         }
         let remaining: u64 =
             candidate_count(connection, database, &keys, &owners, manifests, Some(false))?;
         let left: Option<String> =
             left_detail(&plan_history_move(connection, database, &keys, &owners)?);
-        if copied == 0 && remaining == 0 && left.is_none() {
-            return Ok(());
-        }
         let still: String = if remaining > 0 {
             format!("; {remaining} more move on later connections")
         } else {
