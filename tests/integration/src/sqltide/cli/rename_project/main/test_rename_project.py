@@ -21,6 +21,7 @@ from sqltide.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAda
 from sqltide.auth.models import ProjectRoleAssignment
 from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_client
 from tests.integration.src.sqltide.cli.project_identity.main.helpers import (
+    drop_history_copies,
     invocation_identities,
     seed_invocations,
     seed_manifest,
@@ -30,6 +31,7 @@ from tests.integration.src.sqltide.cli.rename_project.main._test_types import (
     ConfigWriteFailureTestCase,
     ConsumerGroupDriftTestCase,
     DirectoryHistoryCompletionTestCase,
+    EmptyHistoryCopyRenameTestCase,
     ForeignHistoryTestCase,
     MultiTargetRenameTestCase,
     ProjectRenameConflictTestCase,
@@ -930,3 +932,50 @@ def test_given_directory_history_of_old_name_when_completing_rename_then_it_move
         invocation_identities(clickhouse_client, database=clickhouse_database)
         == test_case.expected_identities
     )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EmptyHistoryCopyRenameTestCase(
+            description="a run history copy that writes no rows stops the rename unchanged",
+            new_name="storefront",
+            expected_error_fragment="to 'storefront' wrote no rows, so run history cannot move",
+            expected_runs={"shop": 1, "storefront": 0},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_history_copy_writing_no_rows_when_renaming_then_rename_stops(
+    test_case: EmptyHistoryCopyRenameTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project_dir, arguments = built_shop_project(
+        tmp_path=tmp_path,
+        settings=clickhouse_connection_settings,
+        database=clickhouse_database,
+        monkeypatch=monkeypatch,
+    )
+    _ = capsys.readouterr()
+
+    with monkeypatch.context() as patch:
+        drop_history_copies(patch=patch, database=clickhouse_database)
+        exit_code: int = run_cli(
+            ("sqt", "rename-project", test_case.new_name, "--apply", *arguments)
+        )
+
+    assert exit_code == 1
+    assert test_case.expected_error_fragment in capsys.readouterr().err
+    assert (project_dir / "sqltide_project.toml").read_text(encoding="utf-8") == PROJECT_CONFIG
+    assert {
+        identity: invocation_count(
+            clickhouse_client, database=clickhouse_database, identity=identity
+        )
+        for identity in test_case.expected_runs
+    } == test_case.expected_runs

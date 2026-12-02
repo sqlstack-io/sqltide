@@ -83,3 +83,11 @@ class DirectoryHistoryCompletionTestCase:
     expected_dry_run_line: str
     expected_applied_line: str
     expected_identities: dict[str, str]
+
+
+@dataclass(frozen=True)
+class EmptyHistoryCopyRenameTestCase:
+    description: str
+    new_name: str
+    expected_error_fragment: str
+    expected_runs: dict[str, int]

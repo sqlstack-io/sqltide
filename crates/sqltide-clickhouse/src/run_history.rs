@@ -243,15 +243,19 @@ pub fn foreign_history_claims(database: &str, rows: &str, owners: &[&str]) -> St
 /// Copy the named invocations the keys match under `keys.to`, skipping invocations it already
 /// holds. Insert deduplication is off: on a replicated table it would silently drop a copy whose
 /// rows match an earlier insert block.
+///
+/// The rows are filtered in an inner query and `REPLACE` applies outside it. In one query level,
+/// newer ClickHouse releases bind an unqualified `project_identity` in `WHERE` to the `REPLACE`
+/// alias, the new identity, so the filter would match nothing.
 #[must_use]
 pub fn history_copy(database: &str, keys: &HistoryKeys<'_>, ids: &[String]) -> String {
     let table: &str = INVOCATIONS_TABLE.0;
     let to: String = text_literal(keys.to);
     format!(
-        "INSERT INTO {database}.{table} SETTINGS insert_deduplicate = 0 SELECT * REPLACE ({to} AS project_identity) FROM \
-         {database}.{table} WHERE {} AND invocation_id IN ({}) AND invocation_id NOT IN (SELECT \
-         moved.invocation_id FROM {database}.{table} AS moved WHERE moved.project_identity = \
-         {to});",
+        "INSERT INTO {database}.{table} SETTINGS insert_deduplicate = 0 SELECT * REPLACE ({to} AS \
+         project_identity) FROM (SELECT * FROM {database}.{table} WHERE {} AND invocation_id IN \
+         ({}) AND invocation_id NOT IN (SELECT moved.invocation_id FROM {database}.{table} AS \
+         moved WHERE moved.project_identity = {to}));",
         keys.predicate(),
         id_list(ids)
     )
@@ -484,9 +488,10 @@ mod tests {
             history_copy("db", &DIRECTORY, &ids),
             format!(
                 "INSERT INTO db._sqltide_invocations SETTINGS insert_deduplicate = 0 SELECT * \
-                 REPLACE ('shop' AS project_identity) FROM db._sqltide_invocations WHERE {} AND invocation_id IN \
-                 ('a', 'b') AND invocation_id NOT IN (SELECT moved.invocation_id FROM \
-                 db._sqltide_invocations AS moved WHERE moved.project_identity = 'shop');",
+                 REPLACE ('shop' AS project_identity) FROM (SELECT * FROM db._sqltide_invocations \
+                 WHERE {} AND invocation_id IN ('a', 'b') AND invocation_id NOT IN (SELECT \
+                 moved.invocation_id FROM db._sqltide_invocations AS moved WHERE \
+                 moved.project_identity = 'shop'));",
                 DIRECTORY.predicate()
             )
         );
