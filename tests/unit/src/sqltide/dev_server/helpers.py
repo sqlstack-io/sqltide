@@ -1770,7 +1770,7 @@ def terminal_runs_query(*, limit: int | None, scheduled: bool) -> str:
         "toString(started_at) AS started_at, toString(completed_at) AS completed_at, "
         "duration_ms, selected_node_count, error_message, summary_json, tool_version "
         f"FROM `analytics`.`_sqltide_invocations` WHERE {_TERMINAL_RUN_SCOPES[scheduled]} "
-        f"ORDER BY started_at DESC LIMIT {limit}"
+        f"ORDER BY started_at DESC LIMIT 1 BY invocation_id LIMIT {limit}"
     )
 
 

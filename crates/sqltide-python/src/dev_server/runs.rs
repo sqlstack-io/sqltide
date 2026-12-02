@@ -305,7 +305,8 @@ fn terminal_runs<'py>(
         "SELECT invocation_id, project_identity, command, mode, outcome, exit_code, \
          toString(started_at) AS started_at, toString(completed_at) AS completed_at, \
          duration_ms, selected_node_count, error_message, summary_json, tool_version \
-         FROM `{database}`.`{INVOCATIONS_TABLE}`{where_clause} ORDER BY started_at DESC{limit_clause}"
+         FROM `{database}`.`{INVOCATIONS_TABLE}`{where_clause} ORDER BY started_at DESC \
+         LIMIT 1 BY invocation_id{limit_clause}"
     );
     for row in named_rows(connection, query)? {
         let invocation_id = text(&row.get_item("invocation_id")?)?;
