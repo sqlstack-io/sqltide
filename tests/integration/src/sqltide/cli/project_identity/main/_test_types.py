@@ -69,3 +69,13 @@ class HeldLockHistoryMoveTestCase:
     expected_report_fragments: tuple[str, ...]
     expected_identities_while_locked: dict[str, str]
     expected_identities_after_release: dict[str, str]
+
+
+@dataclass(frozen=True)
+class EmptyCopyTestCase:
+    description: str
+    directory_name: str
+    declared_name: str
+    expected_warning: str
+    unexpected_report: str
+    expected_identities: dict[str, str]
