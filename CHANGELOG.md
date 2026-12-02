@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.75.0](https://github.com/sqlstack-io/sqltide/compare/v0.74.0...v0.75.0) (2026-12-02)
+
+
+### Features
+
+* key run history on the declared project name ([#441](https://github.com/sqlstack-io/sqltide/issues/441)) ([f7462ba](https://github.com/sqlstack-io/sqltide/commit/f7462ba121894de8f94ed5c632273463a15bb964))
+
+
+### Documentation
+
+* **website:** show promotion and rollback in a live UI hero ([#439](https://github.com/sqlstack-io/sqltide/issues/439)) ([26d2853](https://github.com/sqlstack-io/sqltide/commit/26d285383a0fd046916287ec515123a753efe4a2))
+
 ## [0.74.0](https://github.com/sqlstack-io/sqltide/compare/v0.73.0...v0.74.0) (2026-11-29)
 
 
