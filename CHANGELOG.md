@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.1](https://github.com/sqlstack-io/sqltide/compare/v0.75.0...v0.75.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **runs:** report run history moves blocked by a held target lock ([#442](https://github.com/sqlstack-io/sqltide/issues/442)) ([c7af913](https://github.com/sqlstack-io/sqltide/commit/c7af9139b0c500e783990665a0c0cafefe0e75e9))
+
 ## [0.75.0](https://github.com/sqlstack-io/sqltide/compare/v0.74.0...v0.75.0) (2026-12-02)
 
 
