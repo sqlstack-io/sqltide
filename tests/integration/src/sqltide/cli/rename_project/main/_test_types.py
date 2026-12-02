@@ -55,3 +55,11 @@ class ForeignHistoryTestCase:
     new_name: str
     foreign_name: str
     expected_error_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RunHistoryConflictTestCase:
+    description: str
+    new_name: str
+    other_project: str
+    expected_error_fragment: str

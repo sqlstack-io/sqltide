@@ -20,6 +20,10 @@ from sqltide.adapter.models import AdapterManifestSnapshot
 from sqltide.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqltide.auth.models import ProjectRoleAssignment
 from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_client
+from tests.integration.src.sqltide.cli.project_identity.main.helpers import (
+    seed_invocations,
+    seed_manifest,
+)
 from tests.integration.src.sqltide.cli.rename_project.main._test_types import (
     ConsumerGroupDriftTestCase,
     ForeignHistoryTestCase,
@@ -28,6 +32,7 @@ from tests.integration.src.sqltide.cli.rename_project.main._test_types import (
     ProjectRenameTestCase,
     RoleAssignmentConflictTestCase,
     RoleAssignmentRenameTestCase,
+    RunHistoryConflictTestCase,
 )
 from tests.integration.src.sqltide.cli.rename_project.main.helpers import (
     PROJECT_CONFIG,
@@ -36,6 +41,7 @@ from tests.integration.src.sqltide.cli.rename_project.main.helpers import (
     catalog_definitions,
     connection_arguments,
     destroy_history_ids,
+    invocation_count,
     kafka_group_name,
     manifest_ids,
     plan_json,
@@ -89,6 +95,9 @@ def test_given_built_project_when_renaming_then_live_state_carries_over(
     recorded: tuple[str, ...] = manifest_ids(
         clickhouse_client, database=clickhouse_database, identity=test_case.old_name
     )
+    runs: int = invocation_count(
+        clickhouse_client, database=clickhouse_database, identity=test_case.old_name
+    )
 
     assert run_cli(("sqt", "rename-project", test_case.new_name, *arguments)) == 0
     dry_run: str = capsys.readouterr().out
@@ -99,11 +108,28 @@ def test_given_built_project_when_renaming_then_live_state_carries_over(
     )
     assert "Kafka consumer groups: 1 unchanged" in dry_run
     assert f"{len(recorded)} of {len(recorded)} manifest(s) to copy" in dry_run
+    assert (
+        f"Run history: {runs} invocation(s) to move from '{test_case.old_name}' to "
+        f"'{test_case.new_name}'"
+    ) in dry_run
+    assert (
+        invocation_count(
+            clickhouse_client, database=clickhouse_database, identity=test_case.old_name
+        )
+        == runs
+    )
     assert "Dry run: nothing was changed." in dry_run
 
     assert run_cli(("sqt", "rename-project", test_case.new_name, "--apply", *arguments)) == 0
     renamed_config: str = config_path.read_text(encoding="utf-8")
     assert renamed_config == test_case.expected_config
+    assert runs == 1
+    assert {
+        identity: invocation_count(
+            clickhouse_client, database=clickhouse_database, identity=identity
+        )
+        for identity in (test_case.old_name, test_case.new_name)
+    } == {test_case.old_name: 0, test_case.new_name: runs}
     assert kafka_group_name(clickhouse_client, database=clickhouse_database) == group_before
     assert catalog_definitions(clickhouse_client, database=clickhouse_database) == catalog_before
     assert plan_json(arguments, capsys) == plan_before
@@ -124,7 +150,9 @@ def test_given_built_project_when_renaming_then_live_state_carries_over(
     assert "already named" in capsys.readouterr().err
     config_path.write_text(PROJECT_CONFIG, encoding="utf-8")
     assert run_cli(("sqt", "rename-project", test_case.new_name, "--apply", *arguments)) == 0
-    assert f"0 of {len(recorded)} manifest(s) copied" in capsys.readouterr().out
+    repeated: str = capsys.readouterr().out
+    assert f"0 of {len(recorded)} manifest(s) copied" in repeated
+    assert "Run history: 0 invocation(s) moved" in repeated
     assert config_path.read_text(encoding="utf-8") == renamed_config
     assert (
         manifest_ids(clickhouse_client, database=clickhouse_database, identity=test_case.new_name)
@@ -180,6 +208,65 @@ def test_given_new_name_with_foreign_manifests_when_renaming_then_rename_is_refu
     assert manifest_ids(
         clickhouse_client, database=clickhouse_database, identity=test_case.new_name
     ) == (test_case.conflicting_manifest_id,)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        RunHistoryConflictTestCase(
+            description="refuses when another project's builds are recorded under the new name",
+            new_name="storefront",
+            other_project="catalog",
+            expected_error_fragment=(
+                "Run history of 'shop' in database '{database}' cannot move to 'storefront': "
+                "history already recorded under 'storefront' was recorded by builds of project "
+                "'catalog'"
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_new_name_with_foreign_run_history_when_renaming_then_rename_is_refused(
+    test_case: RunHistoryConflictTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project_dir, arguments = built_shop_project(
+        tmp_path=tmp_path,
+        settings=clickhouse_connection_settings,
+        database=clickhouse_database,
+        monkeypatch=monkeypatch,
+    )
+    (invocation_id,) = seed_invocations(
+        connection=build_managed_clickhouse_client(
+            clickhouse_connection_settings, database=clickhouse_database
+        ),
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identities=(test_case.new_name,),
+    )
+    seed_manifest(
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identity=test_case.other_project,
+        invocation_id=invocation_id,
+        manifest_id="manifest-of-another-project",
+    )
+    _ = capsys.readouterr()
+
+    assert run_cli(("sqt", "rename-project", test_case.new_name, "--apply", *arguments)) == 1
+
+    assert (
+        test_case.expected_error_fragment.format(database=clickhouse_database)
+        in capsys.readouterr().err
+    )
+    assert (project_dir / "sqltide_project.toml").read_text(encoding="utf-8") == PROJECT_CONFIG
+    assert invocation_count(clickhouse_client, database=clickhouse_database, identity="shop") == 1
 
 
 @pytest.mark.integration
@@ -498,6 +585,7 @@ def test_given_two_targets_when_completing_rename_with_from_then_each_target_car
         manifest_ids(clickhouse_client, database=west_database, identity=test_case.new_name)
         == built_under_new_name
     )
+    assert "Run history: 1 invocation(s) to move from 'shop' to 'storefront'" in dry_run
     assert (
         run_cli(
             (
@@ -529,6 +617,13 @@ def test_given_two_targets_when_completing_rename_with_from_then_each_target_car
 
     assert renamed_config == test_case.expected_config
     assert config_path.read_text(encoding="utf-8") == renamed_config
+    assert {
+        target: (
+            invocation_count(clickhouse_client, database=database, identity="shop"),
+            invocation_count(clickhouse_client, database=database, identity=test_case.new_name),
+        )
+        for target, database in databases.items()
+    } == {"east": (0, 1), "west": (0, 2)}
     assert 'already named "storefront"; unchanged' in dry_run
     assert "Kafka consumer groups: 1 unchanged" in dry_run
     assert {
