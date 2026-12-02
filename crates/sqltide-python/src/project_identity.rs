@@ -24,8 +24,8 @@ use pyo3::prelude::*;
 use sqltide_clickhouse::run_history::{
     HISTORY_BATCH_SIZE, HISTORY_DELETE_SIZE, HistoryKeys, failed_history_deletes,
     foreign_history_claims, history_candidate_count, history_candidates, history_copy,
-    history_delete, history_left_count, history_row_count, history_tables_query, id_chunks,
-    kill_history_deletes, pending_history_deletes,
+    history_delete, history_left_count, history_lock_holder, history_row_count,
+    history_tables_query, id_chunks, kill_history_deletes, pending_history_deletes,
 };
 use sqltide_config::project_identity::{
     declared_project_name, project_identity, unreadable_project_name_warning,
@@ -48,6 +48,8 @@ pub(crate) const HISTORY_MOVE_LOCK_OWNER_PREFIX: &str = "run-history-move:";
 /// the time a build waits for it: the batch running when it expires finishes, then the lock is
 /// released and the rest moves on a later connection.
 const HISTORY_MOVE_HOLD: Duration = Duration::from_secs(3);
+/// The prefix of the lock table comment before the owner id.
+const LOCK_COMMENT_PREFIX: &str = "sqltide-target-lock-v2:";
 
 static UNREADABLE_NAME_WARNED: AtomicBool = AtomicBool::new(false);
 static MOVE_REPORTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -248,7 +250,8 @@ fn copy_some(
     )?;
     let mut copied: usize = 0;
     for batch in id_chunks(&pending, HISTORY_BATCH_SIZE) {
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        // Always copy one batch, so a slow candidate scan cannot stall every move.
+        if copied > 0 && deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             break;
         }
         connection.call_method1(
@@ -411,6 +414,27 @@ fn is_instance(py: Python<'_>, error: &PyErr, class: &str) -> PyResult<bool> {
         .is_instance(&attr(py, ADAPTER_EXCEPTIONS, class)?)
 }
 
+/// Who holds the target mutation lock and for how long, as one phrase.
+fn lock_holder(connection: &Any<'_>, database: &str) -> PyResult<String> {
+    let found: Vec<Any<'_>> = rows(connection, history_lock_holder(database))?;
+    let Some(row) = found.first() else {
+        return Ok("the target mutation lock was held".to_owned());
+    };
+    let comment: String = row.get_item(0)?.str()?.extract()?;
+    let seconds: u64 = row
+        .get_item(1)?
+        .str()?
+        .extract::<String>()?
+        .parse()
+        .unwrap_or(0);
+    let owner: &str = comment
+        .strip_prefix(LOCK_COMMENT_PREFIX)
+        .unwrap_or(&comment);
+    Ok(format!(
+        "the target mutation lock is held by '{owner}', taken {seconds} second(s) ago"
+    ))
+}
+
 fn no_delete_running(connection: &Any<'_>, database: &str) -> PyResult<bool> {
     Ok(count(connection, pending_history_deletes(database))? == 0)
 }
@@ -429,17 +453,25 @@ fn work_waiting(
     Ok(any(false)? || (any(true)? && no_delete_running(connection, database)?))
 }
 
+/// The outcome of one connection's attempt to move run history.
+enum MoveAttempt {
+    /// The lock was taken; this many invocations were copied.
+    Moved(usize),
+    /// Another owner holds the target mutation lock.
+    Locked,
+}
+
 /// One short hold of the target mutation lock, taken only if it is free: copy what fits in
-/// [`HISTORY_MOVE_HOLD`], then submit one background delete for copied invocations unless an
-/// earlier one is still running. Returns the invocations copied, or `None` when another run
-/// holds the lock. Whatever is left continues on the next connection.
+/// [`HISTORY_MOVE_HOLD`] (at least one batch), then submit one background delete for copied
+/// invocations unless an earlier one is still running. Whatever is left continues on the next
+/// connection.
 fn move_while_unlocked(
     connection: &Any<'_>,
     database: &str,
     keys: &HistoryKeys<'_>,
     owners: &[&str],
     manifests: bool,
-) -> PyResult<Option<usize>> {
+) -> PyResult<MoveAttempt> {
     let py: Python<'_> = connection.py();
     let owner_id: String = format!(
         "{HISTORY_MOVE_LOCK_OWNER_PREFIX}{}",
@@ -452,7 +484,7 @@ fn move_while_unlocked(
     ) {
         Ok(lock) => lock,
         Err(error) if is_instance(py, &error, "AdapterTargetMutationLockError")? => {
-            return Ok(None);
+            return Ok(MoveAttempt::Locked);
         }
         Err(error) => return Err(error),
     };
@@ -474,7 +506,7 @@ fn move_while_unlocked(
     let released: PyResult<Any<'_>> =
         connection.call_method1("release_target_mutation_lock", (&lock,));
     match (moved, released) {
-        (Ok(copied), Ok(_)) => Ok(Some(copied)),
+        (Ok(copied), Ok(_)) => Ok(MoveAttempt::Moved(copied)),
         (Err(error), _) | (Ok(_), Err(error)) => Err(error),
     }
 }
@@ -501,8 +533,24 @@ pub(crate) fn rekey_directory_history(
         }
         let copied: usize = if work_waiting(connection, database, &keys, &owners, manifests)? {
             match move_while_unlocked(connection, database, &keys, &owners, manifests)? {
-                Some(copied) => copied,
-                None => return Ok(()),
+                MoveAttempt::Moved(copied) => copied,
+                MoveAttempt::Locked => {
+                    let waiting: u64 =
+                        candidate_count(connection, database, &keys, &owners, manifests, None)?;
+                    return report_once(
+                        py,
+                        database,
+                        &format!(
+                            "Run history recorded under the project directory name \
+                             '{directory}' in database '{database}' was not moved to project \
+                             '{name}' ({waiting} run(s) waiting): {}. It moves on the first \
+                             connection after the lock is released. If no run is active, the \
+                             lock is stale: drop {database}._sqltide_target_mutation_lock after \
+                             confirming that.",
+                            lock_holder(connection, database)?
+                        ),
+                    );
+                }
             }
         } else {
             0

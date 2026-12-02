@@ -119,6 +119,24 @@ def seed_named_invocations(
     return tuple(invocation_id for invocation_id, _ in invocations)
 
 
+def without_database_option(arguments: tuple[str, ...]) -> tuple[str, ...]:
+    """The CLI arguments without the trailing `--database NAME`, so the target's `database`
+    applies, as it does for a project run without the option."""
+    return arguments[:-2]
+
+
+def hold_target_lock(*, client: Client, database: str, owner: str) -> None:
+    """Leave the target mutation lock held by `owner`, as a run killed while holding it would."""
+    client.command(
+        f"CREATE TABLE {database}._sqltide_target_mutation_lock (guard UInt8) ENGINE = TinyLog "
+        f"COMMENT 'sqltide-target-lock-v2:{owner}'"
+    )
+
+
+def release_target_lock(*, client: Client, database: str) -> None:
+    client.command(f"DROP TABLE {database}._sqltide_target_mutation_lock SYNC")
+
+
 def seed_bulk_invocations(
     *, connection: AdapterConnection, client: Client, database: str, identity: str, count: int
 ) -> None:

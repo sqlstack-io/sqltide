@@ -128,8 +128,11 @@ The move takes the target mutation lock only when it is free, and each hold last
 3 seconds: it copies up to 5,000 runs under `name`, submits one background delete of old rows that
 already have a copy, and releases the lock. A large history moves in parts over several
 connections. A build waits up to 10 seconds for a history move to release the lock, which keeps
-each hold short enough not to fail it; when a build or another run holds the lock, the move waits
-for a later connection.
+each hold short enough not to fail it. When a build or another run holds the lock, the move waits
+for a later connection, and the command prints how many runs are waiting and who holds the lock
+since when. A lock left behind by a run that was killed while holding it is stale and keeps every
+move, and every build, waiting: once no run is active, drop the `_sqltide_target_mutation_lock`
+table in the target database.
 
 Runs that builds of another project recorded, as that project's manifests show, stay under the old
 key; the line reporting a move also says how many stayed and for which project. Audit, check and
