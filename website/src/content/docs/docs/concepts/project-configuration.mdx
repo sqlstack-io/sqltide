@@ -115,16 +115,27 @@ would not carry over if the table were recreated. The warning does not block a p
 
 Earlier releases keyed run history by the project directory name, or by the absolute project path.
 The first command that connects to a target database after an upgrade moves this project's run
-history from those keys to `name`, under the target mutation lock. Later connections find nothing
-left to move and do nothing. Like the legacy `_streambuild_*` metadata table rename, this runs on
-connect, so a preview such as `sqt plan` can perform it. When another run holds the target lock,
-the move waits for a later connection.
+history from those keys to `name` and prints how many runs moved. Absolute paths are matched by
+their last component, the folder name, so a project path recorded on another host or release
+directory moves too. Later connections find nothing left to move and do nothing. Like the legacy
+`_streambuild_*` metadata table rename, this runs on connect, so a preview such as `sqt plan` can
+perform it.
 
-The move leaves the history in place and prints a warning when it could take another project's
-history: when builds of another project recorded part of it, when the directory name is another
-project's `name` in the same database, or when builds of another project are already recorded under
-`name`. Nothing is deleted in that case; the warning names the conflict. If the project had another
-name on that target, `sqt rename-project NEW_NAME --from OLD_NAME` moves that history.
+The move takes the target mutation lock only when it is free and holds it for moments: it copies
+the runs under `name` and leaves the deletion of the old rows to run in the background. A build that
+finds the lock held by a move waits for it instead of failing; when a build or another run holds the
+lock, the move waits for a later connection.
+
+Runs that builds of another project recorded, as that project's manifests show, stay under the old
+key, and the output says how many and for which project. Audit, check and other runs that publish no
+manifest cannot be told apart, so a project directory name that two projects shared moves all of
+them to whichever project connects first. If the project had another name on that target,
+`sqt rename-project NEW_NAME --from OLD_NAME` moves the runs recorded under that name, and the
+directory-keyed runs its manifests claim.
+
+Upgrade every process that uses a metadata database together: `sqt dev` servers, audit and sensor
+schedulers, and CLI runs. An older process still records runs under the directory name; the next
+connection of an upgraded process moves them.
 
 Commands that connect to ClickHouse require `host`, `port`, `username`, and `password` after all
 configuration layers are merged. SQLTide supplies no connection defaults. Use `password = ""`

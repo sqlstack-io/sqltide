@@ -26,18 +26,21 @@ sqt rename-project storefront --apply
 
 `--apply` does not prompt. It runs these steps in order:
 
-1. Copies the target's manifest history from the old name to the new one under the target mutation
-   lock, so [`sqt destroy`](/docs/cli/destruction/) keeps finding relations recorded before the
-   rename, and moves its run history under the same lock, so runs and audit and check status stay
-   visible in the UI.
+1. Copies the target's manifest history and run history from the old name to the new one under the
+   target mutation lock, so [`sqt destroy`](/docs/cli/destruction/) keeps finding relations recorded
+   before the rename and the UI keeps showing runs and audit and check status. Runs that builds of
+   another project recorded stay under the old name; the output counts them.
 2. Moves project role assignments, active and revoked, from the old name to the new one in the
    control store.
 3. Edits `sqltide_project.toml` in place: sets `name` and, when a managed Kafka source uses the
    default consumer group, adds `consumer_group_identity` set to the old name. Comments and
    formatting are kept.
+4. Removes the copied runs from the old name, under the target mutation lock.
 
-The configuration is edited last, so a failure leaves the old name working, and running the same
-command again completes the rename. Steps that already ran are not repeated: manifests already
+The configuration is edited before the copied runs are removed from the old name, so a failure
+leaves the old name working with all of its runs, and running the same command again completes the
+rename. If removing the copied runs fails after the configuration is edited, run
+`sqt rename-project NEW_NAME --from OLD_NAME --apply` to finish. Steps that already ran are not repeated: manifests already
 copied are skipped, runs already moved are not moved again and assignments already moved are not
 moved again.
 
@@ -46,7 +49,7 @@ The command refuses to run when:
 - the new name equals the current name, is empty or blank-padded, or contains `${`
 - a build or other run holds the target mutation lock
 - the target already records manifests for the new name that did not come from the old name
-- builds of another project are recorded in the run history under the old or the new name
+- builds of another project are already recorded in the run history under the new name
 - both names hold the same active role assignment for the same user, role and target scope
 - the rename would change any Kafka consumer group
 - a managed Kafka table on the target already consumes as a different consumer group than the
@@ -98,6 +101,10 @@ grants in this control store), or when the history of `OLD_NAME` does not look l
 no pipeline with the project. The last check keeps another project's history in the same database
 from being merged in, where `sqt destroy` would treat its pipelines as retired ones of this
 project.
+
+With `--from`, the command also moves runs an earlier release recorded under the project
+directory name on that target once the copied `OLD_NAME` manifests show they are this project's,
+and prints the count as `Directory run history`.
 
 Until a target is completed, it keeps its manifest and run history under the old name, so
 `sqt destroy` there does not see relations recorded before the rename and the UI does not show its
