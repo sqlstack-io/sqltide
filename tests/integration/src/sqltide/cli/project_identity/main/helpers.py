@@ -224,6 +224,22 @@ def write_during_history_copy(
     patch.setattr(ClickHouseConnection, "execute_workflow_sql", execute_then_write)
 
 
+def drop_history_copies(*, patch: pytest.MonkeyPatch, database: str) -> None:
+    """Make the connection run every statement except history copies, which then write no rows,
+    as a copy whose filter matches nothing would."""
+    execute: Callable[[ClickHouseConnection, str], object] = (
+        ClickHouseConnection.execute_workflow_sql
+    )
+    skipped: dict[str, Callable[[ClickHouseConnection, str], object]] = {
+        f"INSERT INTO {database}._sqltide_invocations SETTINGS": lambda _self, _statement: None
+    }
+
+    def execute_except_copies(self: ClickHouseConnection, statement: str) -> object:
+        return skipped.get(" ".join(statement.split(" ", 4)[:4]), execute)(self, statement)
+
+    patch.setattr(ClickHouseConnection, "execute_workflow_sql", execute_except_copies)
+
+
 def invocation_identities(
     client: Client, *, database: str, invocation_ids: tuple[str, ...] = ()
 ) -> dict[str, str]:

@@ -229,8 +229,18 @@ pub(crate) fn plan_history_move(
     })
 }
 
+/// What one round of history copies did.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CopyRound {
+    /// Invocations the copy statements named.
+    pub(crate) attempted: usize,
+    /// Invocations that have a copy under the new key now and did not before.
+    pub(crate) copied: u64,
+}
+
 /// Copy up to [`HISTORY_DELETE_SIZE`] movable invocations not yet copied, in batches, stopping
-/// after the batch that passes `deadline`; returns how many were copied.
+/// after the batch that passes `deadline` (always copying one). What was copied is counted from
+/// the warehouse before and after, not from the statements sent.
 fn copy_some(
     connection: &Any<'_>,
     database: &str,
@@ -238,7 +248,7 @@ fn copy_some(
     owners: &[&str],
     manifests: bool,
     deadline: Option<Instant>,
-) -> PyResult<usize> {
+) -> PyResult<CopyRound> {
     let pending: Vec<String> = candidates(
         connection,
         database,
@@ -248,19 +258,27 @@ fn copy_some(
         false,
         HISTORY_DELETE_SIZE,
     )?;
-    let mut copied: usize = 0;
+    if pending.is_empty() {
+        return Ok(CopyRound::default());
+    }
+    let before: u64 = candidate_count(connection, database, keys, owners, manifests, Some(false))?;
+    let mut attempted: usize = 0;
     for batch in id_chunks(&pending, HISTORY_BATCH_SIZE) {
         // Always copy one batch, so a slow candidate scan cannot stall every move.
-        if copied > 0 && deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        if attempted > 0 && deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             break;
         }
         connection.call_method1(
             "execute_workflow_sql",
             (history_copy(database, keys, batch),),
         )?;
-        copied += batch.len();
+        attempted += batch.len();
     }
-    Ok(copied)
+    let after: u64 = candidate_count(connection, database, keys, owners, manifests, Some(false))?;
+    Ok(CopyRound {
+        attempted,
+        copied: before.saturating_sub(after),
+    })
 }
 
 /// Submit one delete for up to [`HISTORY_DELETE_SIZE`] invocations that already have a copy;
@@ -312,23 +330,24 @@ pub(crate) fn copy_history(
     if !invocations {
         return Ok(0);
     }
-    let mut copied: usize = 0;
+    let mut copied: u64 = 0;
     loop {
-        let before: u64 =
-            candidate_count(connection, database, keys, owners, manifests, Some(false))?;
-        if before == 0 {
-            return Ok(copied);
+        let round: CopyRound = copy_some(connection, database, keys, owners, manifests, None)?;
+        if round.attempted == 0 {
+            return Ok(usize::try_from(copied).unwrap_or(usize::MAX));
         }
-        let round: usize = copy_some(connection, database, keys, owners, manifests, None)?;
-        let after: u64 =
-            candidate_count(connection, database, keys, owners, manifests, Some(false))?;
-        if after >= before {
-            return Err(pyo3::exceptions::PyRuntimeError::new_err(format!(
-                "copying {round} run(s) in database '{database}' to '{}' copied none",
-                keys.to
-            )));
+        if round.copied == 0 {
+            return Err(crate::cli::python::user_error(
+                connection.py(),
+                &format!(
+                    "Copying {} run(s) in database '{database}' to '{}' wrote no rows, so run \
+                     history cannot move; nothing under the old name was removed",
+                    round.attempted, keys.to
+                ),
+                None,
+            ));
         }
-        copied += usize::try_from(before - after).unwrap_or(round);
+        copied += round.copied;
     }
 }
 
@@ -455,8 +474,8 @@ fn work_waiting(
 
 /// The outcome of one connection's attempt to move run history.
 enum MoveAttempt {
-    /// The lock was taken; this many invocations were copied.
-    Moved(usize),
+    /// The lock was taken; this round of copies ran.
+    Moved(CopyRound),
     /// Another owner holds the target mutation lock.
     Locked,
 }
@@ -489,8 +508,8 @@ fn move_while_unlocked(
         Err(error) => return Err(error),
     };
     let deadline: Instant = Instant::now() + HISTORY_MOVE_HOLD;
-    let moved: PyResult<usize> = (|| {
-        let copied: usize = copy_some(
+    let moved: PyResult<CopyRound> = (|| {
+        let copied: CopyRound = copy_some(
             connection,
             database,
             keys,
@@ -531,9 +550,9 @@ pub(crate) fn rekey_directory_history(
         if !invocations || count(connection, history_row_count(database, &keys))? == 0 {
             return Ok(());
         }
-        let copied: usize = if work_waiting(connection, database, &keys, &owners, manifests)? {
+        let round: CopyRound = if work_waiting(connection, database, &keys, &owners, manifests)? {
             match move_while_unlocked(connection, database, &keys, &owners, manifests)? {
-                MoveAttempt::Moved(copied) => copied,
+                MoveAttempt::Moved(round) => round,
                 MoveAttempt::Locked => {
                     let waiting: u64 =
                         candidate_count(connection, database, &keys, &owners, manifests, None)?;
@@ -553,8 +572,21 @@ pub(crate) fn rekey_directory_history(
                 }
             }
         } else {
-            0
+            CopyRound::default()
         };
+        if round.attempted > 0 && round.copied == 0 {
+            return report_once(
+                py,
+                database,
+                &format!(
+                    "Warning: run history recorded under the project directory name \
+                     '{directory}' in database '{database}' was not moved to project '{name}': \
+                     copying {} run(s) wrote no rows, so they stay under '{directory}'.",
+                    round.attempted
+                ),
+            );
+        }
+        let copied: u64 = round.copied;
         if copied == 0 || reported(database) {
             return Ok(());
         }

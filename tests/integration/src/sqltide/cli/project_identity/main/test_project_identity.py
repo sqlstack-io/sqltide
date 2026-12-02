@@ -9,6 +9,7 @@ from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_c
 from tests.integration.src.sqltide.cli.project_identity.main._test_types import (
     BoundedHistoryMoveTestCase,
     DirectoryHistoryRekeyTestCase,
+    EmptyCopyTestCase,
     HeldLockHistoryMoveTestCase,
     LateHistoryRekeyTestCase,
     NameKeyedReleaseTestCase,
@@ -16,6 +17,7 @@ from tests.integration.src.sqltide.cli.project_identity.main._test_types import 
     SameDirectoryProjectsTestCase,
 )
 from tests.integration.src.sqltide.cli.project_identity.main.helpers import (
+    drop_history_copies,
     hold_target_lock,
     identity_row_counts,
     invocation_identities,
@@ -515,4 +517,64 @@ def test_given_held_target_lock_when_running_cli_then_move_is_reported_and_runs_
             clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
         )
         == test_case.expected_identities_after_release
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        EmptyCopyTestCase(
+            description="a copy that writes no rows is a warning, not a success",
+            directory_name="checkout",
+            declared_name="shop",
+            expected_warning=(
+                "was not moved to project 'shop': copying 2 run(s) wrote no rows, so they stay "
+                "under 'checkout'"
+            ),
+            unexpected_report="run(s) moved to project",
+            expected_identities={"legacy-0": "checkout", "legacy-1": "checkout"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_copy_writing_no_rows_when_running_cli_then_a_warning_reports_it(
+    test_case: EmptyCopyTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("SQLTIDE_CONTROL_STORE_URL", raising=False)
+    invocation_ids: tuple[str, ...] = seed_invocations(
+        connection=build_managed_clickhouse_client(
+            clickhouse_connection_settings, database=clickhouse_database
+        ),
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identities=(test_case.directory_name, test_case.directory_name),
+    )
+    _, arguments = write_named_project(
+        root=tmp_path,
+        directory_name=test_case.directory_name,
+        name=test_case.declared_name,
+        database=clickhouse_database,
+        settings=clickhouse_connection_settings,
+    )
+    _ = capsys.readouterr()
+
+    with monkeypatch.context() as patch:
+        drop_history_copies(patch=patch, database=clickhouse_database)
+        assert run_cli(("sqt", "test", *arguments)) == 0
+    report: str = capsys.readouterr().err
+
+    assert test_case.expected_warning in report
+    assert test_case.unexpected_report not in report
+    assert (
+        invocation_identities(
+            clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
+        )
+        == test_case.expected_identities
     )
