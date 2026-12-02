@@ -9,19 +9,23 @@ from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_c
 from tests.integration.src.sqltide.cli.project_identity.main._test_types import (
     BoundedHistoryMoveTestCase,
     DirectoryHistoryRekeyTestCase,
+    HeldLockHistoryMoveTestCase,
     LateHistoryRekeyTestCase,
     NameKeyedReleaseTestCase,
     RekeyClaimTestCase,
     SameDirectoryProjectsTestCase,
 )
 from tests.integration.src.sqltide.cli.project_identity.main.helpers import (
+    hold_target_lock,
     identity_row_counts,
     invocation_identities,
     invocation_mutation_count,
+    release_target_lock,
     seed_bulk_invocations,
     seed_invocations,
     seed_manifest,
     seed_named_invocations,
+    without_database_option,
     write_during_history_copy,
     write_named_project,
 )
@@ -437,4 +441,78 @@ def test_given_directory_key_rows_of_new_releases_when_connecting_then_only_old_
             invocation_ids=tuple(test_case.expected_identities),
         )
         == test_case.expected_identities
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HeldLockHistoryMoveTestCase(
+            description="a held target lock is reported and the move runs once it is released",
+            directory_name="orders_project",
+            declared_name="shop",
+            lock_owner="build-killed-mid-run",
+            expected_report_fragments=(
+                "was not moved to project 'shop' (2 run(s) waiting)",
+                "held by 'build-killed-mid-run'",
+                "_sqltide_target_mutation_lock after confirming that",
+            ),
+            expected_identities_while_locked={
+                "legacy-0": "orders_project",
+                "legacy-1": "orders_project",
+            },
+            expected_identities_after_release={"legacy-0": "shop", "legacy-1": "shop"},
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_held_target_lock_when_running_cli_then_move_is_reported_and_runs_after_release(
+    test_case: HeldLockHistoryMoveTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("SQLTIDE_CONTROL_STORE_URL", raising=False)
+    invocation_ids: tuple[str, ...] = seed_invocations(
+        connection=build_managed_clickhouse_client(
+            clickhouse_connection_settings, database=clickhouse_database
+        ),
+        client=clickhouse_client,
+        database=clickhouse_database,
+        identities=(test_case.directory_name, test_case.directory_name),
+    )
+    _, arguments = write_named_project(
+        root=tmp_path,
+        directory_name=test_case.directory_name,
+        name=test_case.declared_name,
+        database=clickhouse_database,
+        settings=clickhouse_connection_settings,
+    )
+    target_arguments: tuple[str, ...] = without_database_option(arguments)
+    hold_target_lock(
+        client=clickhouse_client, database=clickhouse_database, owner=test_case.lock_owner
+    )
+    _ = capsys.readouterr()
+
+    assert run_cli(("sqt", "test", *target_arguments)) == 0
+    report: str = capsys.readouterr().err
+    while_locked: dict[str, str] = invocation_identities(
+        clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
+    )
+    release_target_lock(client=clickhouse_client, database=clickhouse_database)
+    assert run_cli(("sqt", "test", *target_arguments)) == 0
+
+    assert [fragment in report for fragment in test_case.expected_report_fragments] == [True] * len(
+        test_case.expected_report_fragments
+    )
+    assert while_locked == test_case.expected_identities_while_locked
+    assert (
+        invocation_identities(
+            clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
+        )
+        == test_case.expected_identities_after_release
     )

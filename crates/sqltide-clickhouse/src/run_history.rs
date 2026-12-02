@@ -279,6 +279,21 @@ pub fn history_delete(
     )
 }
 
+/// The table whose existence is the target mutation lock.
+const TARGET_LOCK_TABLE: &str = "_sqltide_target_mutation_lock";
+
+/// Who holds the target mutation lock and for how long: one `(comment, seconds)` row while it
+/// is held, none otherwise. The comment carries the holder's owner id.
+#[must_use]
+pub fn history_lock_holder(database: &str) -> String {
+    format!(
+        "SELECT comment, toUInt64(greatest(0, dateDiff('second', metadata_modification_time, \
+         now()))) FROM system.tables WHERE database = {} AND name = {}",
+        text_literal(database),
+        text_literal(TARGET_LOCK_TABLE)
+    )
+}
+
 /// The number of unfinished mutations on the invocation table that have not failed: one
 /// `count()` cell. A failed delete does not count, so the next move submits it again.
 #[must_use]
@@ -318,8 +333,8 @@ pub fn kill_history_deletes(database: &str, mutation_ids: &[String]) -> String {
 mod tests {
     use super::{
         HistoryKeys, failed_history_deletes, foreign_history_claims, history_candidate_count,
-        history_candidates, history_copy, history_delete, history_left_count, history_row_count,
-        id_chunks, kill_history_deletes, pending_history_deletes,
+        history_candidates, history_copy, history_delete, history_left_count, history_lock_holder,
+        history_row_count, id_chunks, kill_history_deletes, pending_history_deletes,
     };
 
     const DIRECTORY: HistoryKeys<'static> = HistoryKeys {
@@ -517,6 +532,16 @@ mod tests {
             kill_history_deletes("db", &["mutation_7.txt".to_owned()]),
             "KILL MUTATION WHERE database = 'db' AND table = '_sqltide_invocations' AND \
              mutation_id IN ('mutation_7.txt') SYNC"
+        );
+    }
+
+    #[test]
+    fn reads_the_lock_holder_and_its_age() {
+        assert_eq!(
+            history_lock_holder("db"),
+            "SELECT comment, toUInt64(greatest(0, dateDiff('second', metadata_modification_time, \
+             now()))) FROM system.tables WHERE database = 'db' AND name = \
+             '_sqltide_target_mutation_lock'"
         );
     }
 }
