@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from sqltide.adapter.exceptions import AdapterCapabilityError
 from sqltide.adapter.models import (
@@ -210,6 +211,11 @@ class AdapterConnection(ABC):
         """Rename metadata tables written before the StreamBuild to SQLTide rename."""
 
         return None
+
+    def move_directory_run_history(self, *, database: str, project_dir: Path) -> None:
+        """Move run history earlier releases keyed by the project directory to its name."""
+
+        del database, project_dir
 
     @abstractmethod
     def render_migrate_metadata_state(self, database: str) -> tuple[str, ...]:

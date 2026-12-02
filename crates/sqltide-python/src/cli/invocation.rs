@@ -566,16 +566,79 @@ pub(crate) fn resolve_invocation_connection_config<'py>(
     }
 }
 
-/// Open a connection and rename pre-rename metadata in each metadata database.
+/// The `deployment` subcommands that only read.
+const READ_ONLY_DEPLOYMENT_COMMANDS: [&str; 3] = ["list", "show", "diff"];
+/// Commands that already write metadata, and so also move the project's run history from its
+/// directory name to its declared name when they connect. Read-only previews do not.
+const HISTORY_MOVING_COMMANDS: [&str; 8] = [
+    "dev",
+    "build",
+    "destroy",
+    "reset-target",
+    "audit",
+    "test",
+    "deployment",
+    "rename-project",
+];
+
+/// The project directory whose run history this invocation's connections move, or `None` when
+/// the command only reads or has no project config.
+fn history_project_dir<'py>(invocation: &Invocation<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let command: &str = invocation.command.as_str();
+    if !HISTORY_MOVING_COMMANDS.contains(&command) {
+        return Ok(None);
+    }
+    if command == "deployment" {
+        let subcommand: String = getattr_none(&invocation.args, "deployment_command")?
+            .str()?
+            .to_string();
+        if READ_ONLY_DEPLOYMENT_COMMANDS.contains(&subcommand.as_str()) {
+            return Ok(None);
+        }
+    }
+    let loaded_project: &Bound<'py, PyAny> = &invocation.loaded_project;
+    if loaded_project.is_none() {
+        return Ok(None);
+    }
+    let configuration: Bound<'py, PyAny> = loaded_project.getattr("configuration")?;
+    if configuration.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(
+        configuration
+            .getattr("project_source")?
+            .getattr("file_path")?
+            .getattr("parent")?,
+    ))
+}
+
+/// Open a connection, rename pre-rename metadata in each metadata database, and, given the
+/// project directory, move the project's run history from its directory name to its declared
+/// name there.
 fn connect<'py>(
     py: Python<'py>,
     adapter: &Bound<'py, PyAny>,
     config: &Bound<'py, PyAny>,
     databases: &[String],
+    project_dir: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let connection: Bound<'py, PyAny> = adapter.call_method1("connect", (config,))?;
     for database in databases {
-        if let Err(error) = connection.call_method1("rename_streambuild_metadata", (database,)) {
+        let migrated: PyResult<()> = connection
+            .call_method1("rename_streambuild_metadata", (database,))
+            .and_then(|_| match project_dir {
+                None => Ok(()),
+                Some(project_dir) => connection
+                    .call_method(
+                        "move_directory_run_history",
+                        (),
+                        Some(
+                            &crate::py_kwargs!(py; database = database, project_dir = project_dir)?,
+                        ),
+                    )
+                    .map(|_| ()),
+            });
+        if let Err(error) = migrated {
             return Err(match connection.call_method0("close") {
                 Ok(_) => error,
                 Err(close_error) => crate::cli::python::raised_during(py, close_error, error),
@@ -623,6 +686,7 @@ fn resolve_invocation_connection<'py>(
             &invocation.adapter,
             &config,
             &metadata_databases(invocation)?,
+            history_project_dir(invocation)?.as_ref(),
         )?),
         close_after_command: true,
     })
@@ -646,6 +710,7 @@ pub(crate) fn resolve_primary_connection<'py>(
     let config: Py<PyAny> = resolve_invocation_connection_config(py, invocation)?.unbind();
     let adapter: Py<PyAny> = invocation.adapter.clone().unbind();
     let databases: Vec<String> = metadata_databases(invocation)?;
+    let project_dir: Option<Py<PyAny>> = history_project_dir(invocation)?.map(Bound::unbind);
     let factory: Bound<'py, PyAny> = PyCFunction::new_closure(
         py,
         Some(c"connect"),
@@ -654,7 +719,14 @@ pub(crate) fn resolve_primary_connection<'py>(
               _: Option<&Bound<'_, PyDict>>|
               -> PyResult<Py<PyAny>> {
             let py: Python<'_> = arguments.py();
-            Ok(connect(py, adapter.bind(py), config.bind(py), &databases)?.unbind())
+            Ok(connect(
+                py,
+                adapter.bind(py),
+                config.bind(py),
+                &databases,
+                project_dir.as_ref().map(|project_dir| project_dir.bind(py)),
+            )?
+            .unbind())
         },
     )?
     .into_any();

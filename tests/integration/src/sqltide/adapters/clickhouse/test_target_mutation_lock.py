@@ -1,3 +1,6 @@
+from threading import Timer
+from time import monotonic
+
 import pytest
 
 from sqltide.adapter.classes.adapter_connection import AdapterConnection
@@ -5,9 +8,12 @@ from sqltide.adapter.exceptions import AdapterTargetMutationLockError
 from sqltide.adapter.models import AdapterTargetMutationLock
 from sqltide.executor.workflow.main.target_mutation_lock import target_mutation_lock
 from tests.integration.src.sqltide.adapters.clickhouse._test_types import (
+    HistoryMoveLockIntegrationTestCase,
     MissingTargetMutationLockIntegrationTestCase,
     TargetMutationLockIntegrationTestCase,
 )
+from tests.integration.src.sqltide.cli.helpers import build_managed_clickhouse_client
+from tests.integration.src.sqltide.conftest import ClickHouseConnectionSettings
 
 
 @pytest.mark.integration
@@ -105,3 +111,52 @@ def test_given_missing_target_when_build_locking_then_database_is_created_before
         managed_clickhouse_client.execute_workflow_sql(
             f"DROP DATABASE IF EXISTS {missing_database} SYNC;"
         )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        HistoryMoveLockIntegrationTestCase(
+            description="a build waits out a run history move; a history move never waits",
+            history_move_owner_id="run-history-move:connect",
+            competing_owner_id="build-run",
+            release_after_seconds=0.5,
+            expected_acquired_owner_id="build-run",
+            expected_minimum_wait_seconds=0.4,
+            expected_error_message="already mutation-locked by 'run-history-move:connect'",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_lock_held_by_history_move_when_locking_then_build_waits_and_move_does_not(
+    test_case: HistoryMoveLockIntegrationTestCase,
+    managed_clickhouse_client: AdapterConnection,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_database: str,
+) -> None:
+    holder: AdapterConnection = build_managed_clickhouse_client(
+        clickhouse_connection_settings, database=clickhouse_database
+    )
+    held: AdapterTargetMutationLock = holder.acquire_target_mutation_lock(
+        database=clickhouse_database, owner_id=test_case.history_move_owner_id
+    )
+    with pytest.raises(AdapterTargetMutationLockError, match=test_case.expected_error_message):
+        managed_clickhouse_client.acquire_target_mutation_lock(
+            database=clickhouse_database, owner_id=f"{test_case.history_move_owner_id}-other"
+        )
+    release: Timer = Timer(
+        test_case.release_after_seconds, lambda: holder.release_target_mutation_lock(held)
+    )
+    started: float = monotonic()
+    release.start()
+    acquired: AdapterTargetMutationLock = managed_clickhouse_client.acquire_target_mutation_lock(
+        database=clickhouse_database, owner_id=test_case.competing_owner_id
+    )
+    waited: float = monotonic() - started
+    release.join()
+    managed_clickhouse_client.release_target_mutation_lock(acquired)
+    holder.close()
+
+    assert acquired.owner_id == test_case.expected_acquired_owner_id
+    assert waited >= test_case.expected_minimum_wait_seconds

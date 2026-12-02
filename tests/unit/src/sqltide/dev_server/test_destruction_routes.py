@@ -11,7 +11,7 @@ import pytest
 from sqltide._native import (
     ControlStore,
     WarehouseRuntime,
-    logical_project_identity,
+    resolve_project_identity,
 )
 from sqltide.authorization.models import AuthorizationDecision
 from sqltide.authorization.types import AuthorizationReason
@@ -359,7 +359,7 @@ def test_given_failed_destruction_run_when_recovering_then_server_replans_record
     client, store = build_assigned_proxy_operations_client(project_dir=tmp_path)
     headers: dict[str, str] = proxy_proof_headers(username="alice")
     run: dict[str, object] = {
-        "projectIdentity": logical_project_identity(project_dir=tmp_path),
+        "projectIdentity": resolve_project_identity(project_dir=tmp_path),
         "command": test_case.command,
         "mode": "destructive",
         "outcome": "failed",
@@ -498,7 +498,7 @@ def test_given_invalid_durable_run_when_recovering_then_no_plan_is_created(
     client, store = build_assigned_proxy_operations_client(project_dir=tmp_path)
     headers: dict[str, str] = proxy_proof_headers(username="alice")
     project_identities: dict[str, str] = {
-        "current": logical_project_identity(project_dir=tmp_path),
+        "current": resolve_project_identity(project_dir=tmp_path),
         "other": "another-project",
     }
     run: dict[str, object] = {
@@ -557,7 +557,7 @@ def test_given_new_dependency_when_recovering_then_it_is_not_silently_included(
     store: ControlStore
     client, store = build_assigned_proxy_operations_client(project_dir=tmp_path)
     run: dict[str, object] = {
-        "projectIdentity": logical_project_identity(project_dir=tmp_path),
+        "projectIdentity": resolve_project_identity(project_dir=tmp_path),
         "command": "destroy pipelines",
         "mode": "destructive",
         "outcome": "failed",

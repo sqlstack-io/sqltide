@@ -7,8 +7,10 @@ from clickhouse_connect.driver.client import Client
 import sqltide._native as _native
 from sqltide._native import read_source_messages
 from sqltide.adapter.classes.adapter_connection import AdapterConnection
+from sqltide.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqltide.compiler.compile.models import CompiledPipeline
 from sqltide.compiler.discovery.models import LoadedProject
+from sqltide.compiler.pipeline.models import CompileAnalysis
 from sqltide.dev_server.models import MessageQueryCursor, MessagesQueryRequest
 from tests.integration.src.sqltide.adapters.clickhouse.helpers import (
     build_compiled_example_pipeline,
@@ -66,6 +68,15 @@ def write_scheduled_audit_project(
         """,
     )
     return cast(LoadedProject, _native.load_project_input_for_path(path=project_dir))
+
+
+def analyze_project_at(project_dir: Path, loaded_project: LoadedProject) -> CompileAnalysis:
+    """The compile analysis of the project in `project_dir`."""
+    return _native.analyze_project(
+        pipelines_root=project_dir / "pipelines",
+        loaded_project=loaded_project,
+        adapter_profile=_native.build_compiler_adapter_profile(ClickHouseAdapter()),
+    )
 
 
 MESSAGE_CORPUS_RELATION_NAME: str = "raw__orders"

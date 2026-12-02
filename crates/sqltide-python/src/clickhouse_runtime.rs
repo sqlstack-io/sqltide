@@ -2,12 +2,15 @@
 //! lock, the one-time StreamBuild metadata rename, active query progress and cancellation, and
 //! committed replay offset frontiers. Statements run through the Python adapter connection.
 
+use std::time::Duration;
+
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFloat, PyInt, PyList, PySet, PyTuple};
 use sqltide_planner::direct::sha256_hex;
 
 use crate::clickhouse_catalog::{build, object, quote};
 use crate::model_sql::chained;
+use crate::project_identity::HISTORY_MOVE_LOCK_OWNER_PREFIX;
 
 const ADAPTER_MODELS: &str = "sqltide.adapter.models";
 const ADAPTER_CONSTANTS: &str = "sqltide.adapter.constants";
@@ -37,6 +40,9 @@ const METADATA_TABLE_CONSTANTS: [&str; 17] = [
     "METADATA_SENSOR_LEASES_TABLE_NAME",
 ];
 const CANCELLATION_CONFIRM_SECONDS: f64 = 5.0;
+/// How long a lock attempt waits out a connection's run history move holding the lock.
+const HISTORY_MOVE_LOCK_WAIT: Duration = Duration::from_secs(10);
+const HISTORY_MOVE_LOCK_POLL: Duration = Duration::from_millis(200);
 const CANCELLATION_POLL_SECONDS: f64 = 0.05;
 
 type Value<'py> = Bound<'py, PyAny>;
@@ -113,7 +119,8 @@ fn lock_record(
     ))
 }
 
-/// Acquire one target-wide lock using ClickHouse's atomic DDL namespace.
+/// Acquire one target-wide lock using ClickHouse's atomic DDL namespace. While the lock is held
+/// by the short run history move a connection makes, wait for it briefly instead of failing.
 #[pyfunction]
 #[pyo3(signature = (*, connection, database, owner_id))]
 fn acquire_clickhouse_target_mutation_lock<'py>(
@@ -122,6 +129,42 @@ fn acquire_clickhouse_target_mutation_lock<'py>(
     owner_id: &str,
 ) -> PyResult<Value<'py>> {
     let py: Python<'py> = connection.py();
+    // A history move itself never waits: it moves on a later connection instead.
+    let patience: Duration = if owner_id.starts_with(HISTORY_MOVE_LOCK_OWNER_PREFIX) {
+        Duration::ZERO
+    } else {
+        HISTORY_MOVE_LOCK_WAIT
+    };
+    let mut waited: Duration = Duration::ZERO;
+    loop {
+        match try_acquire_target_mutation_lock(connection, database, owner_id) {
+            Err(LockAttempt::HeldByHistoryMove(error)) if waited < patience => {
+                drop(error);
+                py.detach(|| std::thread::sleep(HISTORY_MOVE_LOCK_POLL));
+                waited += HISTORY_MOVE_LOCK_POLL;
+            }
+            Err(LockAttempt::HeldByHistoryMove(error) | LockAttempt::Failed(error)) => {
+                return Err(error);
+            }
+            Ok(lock) => return Ok(lock),
+        }
+    }
+}
+
+/// Why one attempt to take the target mutation lock failed.
+enum LockAttempt {
+    /// A connection's run history move holds the lock; it releases it within moments.
+    HeldByHistoryMove(PyErr),
+    Failed(PyErr),
+}
+
+fn try_acquire_target_mutation_lock<'py>(
+    connection: &Bound<'py, PyAny>,
+    database: &str,
+    owner_id: &str,
+) -> Result<Value<'py>, LockAttempt> {
+    let py: Python<'py> = connection.py();
+    let failed = LockAttempt::Failed;
     let created: PyResult<()> = execute(
         connection,
         format!(
@@ -131,39 +174,53 @@ fn acquire_clickhouse_target_mutation_lock<'py>(
         ),
     );
     if let Err(error) = created {
-        let adapter_error: Value<'py> = adapter_error(py)?;
+        let adapter_error: Value<'py> = adapter_error(py).map_err(failed)?;
         if !error.is_instance(py, &adapter_error) {
-            return Err(error);
+            return Err(failed(error));
         }
         let (exists, owner) = match lock_record(connection, database, LOCK_TABLE) {
             Ok(record) => record,
             Err(inspection) if inspection.is_instance(py, &adapter_error) => {
-                chained(error.value(py), inspection.value(py), None)?;
-                return Err(error);
+                chained(error.value(py), inspection.value(py), None).map_err(failed)?;
+                return Err(failed(error));
             }
-            Err(inspection) => return Err(raised_while_handling(py, inspection, &error)?),
+            Err(inspection) => {
+                return Err(failed(
+                    raised_while_handling(py, inspection, &error).map_err(failed)?,
+                ));
+            }
         };
         if !exists {
-            return Err(error);
+            return Err(failed(error));
         }
+        let moving_history: bool = owner
+            .as_deref()
+            .is_some_and(|owner| owner.starts_with(HISTORY_MOVE_LOCK_OWNER_PREFIX));
         let owner_suffix: String = owner.map_or_else(String::new, |owner| format!(" by '{owner}'"));
         let locked: Value<'py> = exception(
             py,
             "AdapterTargetMutationLockError",
             format!("Target database '{database}' is already mutation-locked{owner_suffix}"),
-        )?;
-        chained(&locked, error.value(py), Some(error.value(py)))?;
-        return Err(PyErr::from_value(locked));
+        )
+        .map_err(failed)?;
+        chained(&locked, error.value(py), Some(error.value(py))).map_err(failed)?;
+        let locked: PyErr = PyErr::from_value(locked);
+        return Err(if moving_history {
+            LockAttempt::HeldByHistoryMove(locked)
+        } else {
+            failed(locked)
+        });
     }
     build(
         py,
         ADAPTER_MODELS,
         "AdapterTargetMutationLock",
         &[
-            ("database", object(py, database)?),
-            ("owner_id", object(py, owner_id)?),
+            ("database", object(py, database).map_err(failed)?),
+            ("owner_id", object(py, owner_id).map_err(failed)?),
         ],
     )
+    .map_err(failed)
 }
 
 /// Atomically exchange and verify the exact lock generation before release.

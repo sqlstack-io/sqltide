@@ -171,6 +171,9 @@ class FakeCliClickHouseClient:
     def rename_streambuild_metadata(self, database: str) -> None:
         return None
 
+    def move_directory_run_history(self, *, database: str, project_dir: Path) -> None:
+        return None
+
     def close(self) -> None:
         return None
 

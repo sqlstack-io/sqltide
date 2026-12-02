@@ -1014,7 +1014,7 @@ fn dispatch<'py>(
     let project_identity: Value<'py> = call(
         py,
         PROJECT_IDENTITY,
-        "logical_project_identity",
+        "resolve_project_identity",
         &[("project_dir", project_dir.clone())],
     )?;
     let sink: Value<'py> = call(

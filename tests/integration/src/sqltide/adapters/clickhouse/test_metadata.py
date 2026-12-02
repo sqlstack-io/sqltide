@@ -470,7 +470,7 @@ def test_given_manifest_nodes_and_result_history_when_querying_then_ui_states_ar
             error_message=None,
         ),
     )
-    project_identity: str = "/project/current"
+    project_identity: str = "current"
     state: AdapterMetadataState = AdapterMetadataState(
         object_states=(),
         deployments=(),
@@ -503,7 +503,7 @@ def test_given_manifest_nodes_and_result_history_when_querying_then_ui_states_ar
             ),
             build_invocation_record(
                 invocation_id="inv-other-project",
-                project_identity="/project/other",
+                project_identity="other",
                 target_identity=clickhouse_database,
                 completed_at="2026-08-02 12:03:00.000",
             ),

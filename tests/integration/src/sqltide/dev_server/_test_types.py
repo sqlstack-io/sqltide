@@ -76,3 +76,12 @@ class DeploymentRollbackRouteTestCase:
     expected_previous_deployment_id: str | None
     expected_error_message: str | None
     expected_rollback_run_count: int
+
+
+@dataclass(frozen=True)
+class RenamedProjectDirectoryTestCase:
+    description: str
+    directory_name: str
+    renamed_directory_name: str
+    expected_project_identity: str
+    expected_audit_status: str

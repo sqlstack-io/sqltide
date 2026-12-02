@@ -188,6 +188,19 @@ def manifest_ids(client: Client, *, database: str, identity: str) -> tuple[str, 
     )
 
 
+def invocation_count(client: Client, *, database: str, identity: str) -> int:
+    """How many invocations the run history records under one project identity."""
+    return int(
+        str(
+            client.query(
+                f"SELECT count() FROM {database}._sqltide_invocations "
+                "WHERE project_identity = {identity:String}",
+                parameters={"identity": identity},
+            ).result_rows[0][0]
+        )
+    )
+
+
 def kafka_group_name(client: Client, *, database: str) -> str:
     """The consumer group the live Kafka table for `orders` consumes as."""
     definition: str = str(

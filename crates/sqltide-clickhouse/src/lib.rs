@@ -8,6 +8,7 @@ pub mod realization;
 pub mod redaction;
 pub mod replay;
 pub mod resources;
+pub mod run_history;
 
 /// One rendering request the adapter cannot express in ClickHouse.
 #[derive(Debug, Clone, PartialEq, Eq)]

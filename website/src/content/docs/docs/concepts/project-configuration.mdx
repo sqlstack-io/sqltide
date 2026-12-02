@@ -66,12 +66,18 @@ accepted in `sqltide_local.toml`, so a local override cannot weaken or add produ
 
 ## Project identity
 
-`name` identifies the project in three places that outlive a single run:
+`name` is required and identifies the project in four places that outlive a single run:
 
 - the default Kafka consumer group of every managed source without its own `consumer_group`,
   `streambuild_<name>_<target>_<source>` plus the target database suffix
 - the manifest history `sqt destroy` uses to find relations recorded by earlier builds
+- the run history: invocations, their run events and statements, and the audit and check status
+  the UI shows
 - the project role assignments the UI grants to users
+
+The project directory is not part of the identity. Renaming, moving or re-cloning it keeps run
+history and audit and check status, and two projects in directories with the same name keep
+separate history as long as their `name`s differ.
 
 Set `consumer_group_identity` to use another value in place of `name` in default consumer groups:
 
@@ -92,6 +98,7 @@ Rename a project with [`sqt rename-project`](/docs/cli/rename-project/) rather t
   `consumer_group_identity` to the old name, so sources resume from their committed offsets
 - copies the target's manifest history to the new name, so `sqt destroy` still finds relations
   recorded before the rename
+- moves the target's run history to the new name, so runs and audit and check status stay visible
 - moves project role assignments in the control store to the new name
 - edits `name` in `sqltide_project.toml`, keeping comments and formatting
 
@@ -104,9 +111,36 @@ Editing `name` by hand changes the default consumer group of every managed sourc
 table consumes as a different group than the project declares, and that its committed offsets
 would not carry over if the table were recreated. The warning does not block a plan or build.
 
-Renaming the project directory is a separate change. Run history, invocations, and audit and check
-status are keyed by the directory name, not by `name`, so a new directory name starts them afresh.
-No command migrates that history.
+### Run history from earlier releases
+
+Earlier releases keyed run history by the project directory name, or by the absolute project path.
+After an upgrade, the first command that writes metadata to a target database (`sqt build`,
+`sqt destroy`, `sqt reset-target`, `sqt audit`, `sqt test`, `sqt deployment` promote, rollback
+and audit, `sqt rename-project`) or a `sqt dev` server moves this project's run history from those
+keys to `name` when it connects, and prints how many runs moved. Read-only commands such as
+`sqt plan` never move it. Absolute paths are matched by their last component, the folder name, so a
+project path recorded on another host or release directory moves too. A bare directory-name key
+moves only for runs that releases before name-keyed history recorded, so the runs of another
+project whose `name` equals this directory name stay with it. Once everything has moved, later
+connections do nothing.
+
+The move takes the target mutation lock only when it is free, and each hold lasts at most about
+3 seconds: it copies up to 5,000 runs under `name`, submits one background delete of old rows that
+already have a copy, and releases the lock. A large history moves in parts over several
+connections. A build waits up to 10 seconds for a history move to release the lock, which keeps
+each hold short enough not to fail it; when a build or another run holds the lock, the move waits
+for a later connection.
+
+Runs that builds of another project recorded, as that project's manifests show, stay under the old
+key; the line reporting a move also says how many stayed and for which project. Audit, check and
+other runs that publish no manifest cannot be told apart, so a project directory name that two
+projects shared moves all of them to whichever project connects first. If the project had another name on that target,
+`sqt rename-project NEW_NAME --from OLD_NAME` moves the runs recorded under that name, and the
+directory-keyed runs its manifests claim.
+
+Upgrade every process that uses a metadata database together: `sqt dev` servers, audit and sensor
+schedulers, and CLI runs. An older process still records runs under the directory name; the next
+connection of an upgraded process moves them.
 
 Commands that connect to ClickHouse require `host`, `port`, `username`, and `password` after all
 configuration layers are merged. SQLTide supplies no connection defaults. Use `password = ""`

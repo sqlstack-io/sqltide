@@ -55,3 +55,31 @@ class ForeignHistoryTestCase:
     new_name: str
     foreign_name: str
     expected_error_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class RunHistoryConflictTestCase:
+    description: str
+    new_name: str
+    other_project: str
+    expected_error_fragment: str
+
+
+@dataclass(frozen=True)
+class ConfigWriteFailureTestCase:
+    description: str
+    new_name: str
+    expected_error_fragment: str
+    expected_runs_after_failure: dict[str, int]
+    expected_runs_after_retry: dict[str, int]
+
+
+@dataclass(frozen=True)
+class DirectoryHistoryCompletionTestCase:
+    description: str
+    directory_name: str
+    old_name: str
+    new_name: str
+    expected_dry_run_line: str
+    expected_applied_line: str
+    expected_identities: dict[str, str]

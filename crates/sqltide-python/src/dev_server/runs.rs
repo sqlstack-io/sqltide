@@ -305,7 +305,8 @@ fn terminal_runs<'py>(
         "SELECT invocation_id, project_identity, command, mode, outcome, exit_code, \
          toString(started_at) AS started_at, toString(completed_at) AS completed_at, \
          duration_ms, selected_node_count, error_message, summary_json, tool_version \
-         FROM `{database}`.`{INVOCATIONS_TABLE}`{where_clause} ORDER BY started_at DESC{limit_clause}"
+         FROM `{database}`.`{INVOCATIONS_TABLE}`{where_clause} ORDER BY started_at DESC \
+         LIMIT 1 BY invocation_id{limit_clause}"
     );
     for row in named_rows(connection, query)? {
         let invocation_id = text(&row.get_item("invocation_id")?)?;
@@ -903,14 +904,7 @@ pub(crate) fn read_active_runs<'py>(
 }
 
 fn project_identity_predicate(project_identity: &str) -> String {
-    let logical: &str = project_identity
-        .rsplit_once('/')
-        .map_or(project_identity, |(_, name)| name);
-    format!(
-        "(project_identity = '{}' OR endsWith(project_identity, '{}'))",
-        sql_literal(logical),
-        sql_literal(&format!("/{logical}"))
-    )
+    format!("project_identity = '{}'", sql_literal(project_identity))
 }
 
 fn latest_direct_build_rows<'py>(

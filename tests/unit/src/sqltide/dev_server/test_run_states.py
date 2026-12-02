@@ -218,7 +218,8 @@ def test_given_old_failed_destruction_when_reading_exact_run_then_complete_summa
         "toString(started_at) AS started_at, toString(completed_at) AS completed_at, "
         "duration_ms, selected_node_count, error_message, summary_json, tool_version "
         "FROM `analytics`.`_sqltide_invocations` "
-        f"WHERE invocation_id = '{test_case.invocation_id}' ORDER BY started_at DESC"
+        f"WHERE invocation_id = '{test_case.invocation_id}' ORDER BY started_at DESC "
+        "LIMIT 1 BY invocation_id"
     )
     connection: FakeAdapterConnection = FakeAdapterConnection(
         catalog=build_fake_state_connection()._catalog,
@@ -799,7 +800,7 @@ def test_given_cancelled_build_after_failure_when_reading_guard_then_latest_non_
     )
     materialization_query: str = (
         "SELECT materialized_outcome FROM `analytics`.`_sqltide_invocations` WHERE "
-        "(project_identity = 'project' OR endsWith(project_identity, '/project')) AND "
+        "project_identity = 'project' AND "
         "target_identity = 'analytics' AND command = 'build' AND mode = 'direct' "
         "AND materialized_outcome IS NOT NULL "
         "ORDER BY completed_at DESC, invocation_id DESC LIMIT 1"
@@ -819,7 +820,7 @@ def test_given_cancelled_build_after_failure_when_reading_guard_then_latest_non_
     outcome: str | None = read_latest_direct_build_materialization(
         connection=connection,
         database="analytics",
-        project_identity="/project",
+        project_identity="project",
     )
 
     assert outcome == test_case.expected_value
@@ -944,7 +945,8 @@ def test_given_old_terminal_run_when_reading_detail_then_status_is_not_limited_b
         "toString(started_at) AS started_at, toString(completed_at) AS completed_at, "
         "duration_ms, selected_node_count, error_message, summary_json, tool_version "
         "FROM `analytics`.`_sqltide_invocations` "
-        f"WHERE invocation_id = '{test_case.invocation_id}' ORDER BY started_at DESC"
+        f"WHERE invocation_id = '{test_case.invocation_id}' ORDER BY started_at DESC "
+        "LIMIT 1 BY invocation_id"
     )
     event_table_query: str = (
         "SELECT count() AS present FROM system.tables "

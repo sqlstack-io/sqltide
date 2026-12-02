@@ -66,6 +66,7 @@ mod population;
 mod population_planning;
 mod project_analysis;
 mod project_discovery;
+mod project_identity;
 mod promotion_command;
 mod realization;
 mod reconcile_command;
@@ -173,6 +174,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     deployment_command::register(module)?;
     promotion_command::register(module)?;
     reconcile_command::register(module)?;
+    project_identity::register(module)?;
     rename_project_command::register(module)?;
     maintenance_command::register(module)?;
     sql_tests_command::register(module)?;
