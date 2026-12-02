@@ -42,7 +42,7 @@ from tests.integration.src.sqltide.conftest import ClickHouseConnectionSettings
     ],
     ids=lambda case: case.description,
 )
-def test_given_history_under_directory_name_when_connecting_then_it_moves_to_the_name_once(
+def test_given_history_under_directory_name_when_writing_then_it_moves_to_the_name_once(
     test_case: DirectoryHistoryRekeyTestCase,
     tmp_path: Path,
     clickhouse_connection_settings: ClickHouseConnectionSettings,
@@ -69,10 +69,17 @@ def test_given_history_under_directory_name_when_connecting_then_it_moves_to_the
     )
 
     assert run_cli(("sqt", "plan", *arguments)) == 0
-    moved: dict[str, str] = invocation_identities(clickhouse_client, database=clickhouse_database)
+    previewed: dict[str, str] = invocation_identities(
+        clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
+    )
+    assert run_cli(("sqt", "test", *arguments)) == 0
+    moved: dict[str, str] = invocation_identities(
+        clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
+    )
     mutations: int = invocation_mutation_count(clickhouse_client, database=clickhouse_database)
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "test", *arguments)) == 0
 
+    assert previewed == dict(zip(invocation_ids, test_case.legacy_identities, strict=True))
     assert moved == {
         **{
             invocation_id: test_case.declared_name
@@ -87,7 +94,12 @@ def test_given_history_under_directory_name_when_connecting_then_it_moves_to_the
             )
         },
     }
-    assert invocation_identities(clickhouse_client, database=clickhouse_database) == moved
+    assert (
+        invocation_identities(
+            clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
+        )
+        == moved
+    )
     assert invocation_mutation_count(clickhouse_client, database=clickhouse_database) == (mutations)
 
 
@@ -191,13 +203,21 @@ def test_given_row_recorded_during_move_when_connecting_then_it_is_kept_and_move
             database=clickhouse_database,
             invocation=(test_case.late_invocation_id, test_case.directory_name),
         )
-        assert run_cli(("sqt", "plan", *arguments)) == 0
-    first: dict[str, str] = invocation_identities(clickhouse_client, database=clickhouse_database)
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+        assert run_cli(("sqt", "test", *arguments)) == 0
+    first: dict[str, str] = invocation_identities(
+        clickhouse_client,
+        database=clickhouse_database,
+        invocation_ids=tuple(test_case.expected_first_identities),
+    )
+    assert run_cli(("sqt", "test", *arguments)) == 0
 
     assert first == test_case.expected_first_identities
     assert (
-        invocation_identities(clickhouse_client, database=clickhouse_database)
+        invocation_identities(
+            clickhouse_client,
+            database=clickhouse_database,
+            invocation_ids=tuple(test_case.expected_second_identities),
+        )
         == test_case.expected_second_identities
     )
 
@@ -277,11 +297,15 @@ def test_given_history_claimed_by_manifests_when_connecting_then_only_unclaimed_
     )
     _ = capsys.readouterr()
 
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "test", *arguments)) == 0
 
     assert test_case.expected_report_fragment in capsys.readouterr().err
     assert (
-        invocation_identities(clickhouse_client, database=clickhouse_database)
+        invocation_identities(
+            clickhouse_client,
+            database=clickhouse_database,
+            invocation_ids=tuple(test_case.expected_identities),
+        )
         == test_case.expected_identities
     )
 
@@ -328,7 +352,7 @@ def test_given_large_directory_history_when_connecting_then_each_connection_move
         settings=clickhouse_connection_settings,
     )
 
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "test", *arguments)) == 0
     first: dict[str, tuple[int, int]] = identity_row_counts(
         clickhouse_client, database=clickhouse_database
     )
@@ -336,7 +360,7 @@ def test_given_large_directory_history_when_connecting_then_each_connection_move
         clickhouse_client, database=clickhouse_database
     )
     later: list[int] = [
-        run_cli(("sqt", "plan", *arguments)) for _ in range(test_case.connections - 1)
+        run_cli(("sqt", "test", *arguments)) for _ in range(test_case.connections - 1)
     ]
 
     assert 0 < first[test_case.declared_name][0] <= test_case.expected_most_per_connection
@@ -403,10 +427,14 @@ def test_given_directory_key_rows_of_new_releases_when_connecting_then_only_old_
         settings=clickhouse_connection_settings,
     )
 
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "test", *arguments)) == 0
 
     assert len(seeded) == len(test_case.tool_versions)
     assert (
-        invocation_identities(clickhouse_client, database=clickhouse_database)
+        invocation_identities(
+            clickhouse_client,
+            database=clickhouse_database,
+            invocation_ids=tuple(test_case.expected_identities),
+        )
         == test_case.expected_identities
     )

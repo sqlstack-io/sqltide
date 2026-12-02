@@ -143,12 +143,13 @@ def seed_bulk_invocations(
 
 
 def identity_row_counts(client: Client, *, database: str) -> dict[str, tuple[int, int]]:
-    """`project_identity -> (rows, distinct invocations)` over the invocation table."""
+    """`project_identity -> (rows, distinct invocations)` over the bulk-seeded invocations."""
     return {
         str(row[0]): (int(str(row[1])), int(str(row[2])))
         for row in client.query(
             "SELECT project_identity, count(), uniqExact(invocation_id) "
-            f"FROM {database}._sqltide_invocations GROUP BY project_identity"
+            f"FROM {database}._sqltide_invocations WHERE startsWith(invocation_id, 'bulk-') "
+            "GROUP BY project_identity"
         ).result_rows
     }
 
@@ -186,33 +187,38 @@ def write_during_history_copy(
     database: str,
     invocation: tuple[str, str],
 ) -> None:
-    """Record `invocation` right after each `INSERT` the connection runs, as a concurrent
+    """Record `invocation` right after each history copy the connection runs, as a concurrent
     writer that does not take the target lock would between a history copy and its delete."""
     execute: Callable[[ClickHouseConnection, str], object] = (
         ClickHouseConnection.execute_workflow_sql
     )
     hooks: dict[str, Callable[[], object]] = {
-        "INSERT": lambda: seed_named_invocations(
+        f"INSERT INTO {database}._sqltide_invocations SETTINGS": lambda: seed_named_invocations(
             connection=connection, client=client, database=database, invocations=(invocation,)
         )
     }
 
     def execute_then_write(self: ClickHouseConnection, statement: str) -> object:
         result: object = execute(self, statement)
-        _ = hooks.get(statement.split(" ", 1)[0], tuple)()
+        _ = hooks.get(" ".join(statement.split(" ", 4)[:4]), tuple)()
         return result
 
     patch.setattr(ClickHouseConnection, "execute_workflow_sql", execute_then_write)
 
 
-def invocation_identities(client: Client, *, database: str) -> dict[str, str]:
-    """`invocation_id -> project_identities` for every recorded invocation, comma-joined when
-    one invocation is recorded under several identities."""
+def invocation_identities(
+    client: Client, *, database: str, invocation_ids: tuple[str, ...] = ()
+) -> dict[str, str]:
+    """`invocation_id -> project_identities` for the named invocations, or every one when none
+    are named, comma-joined when one invocation is recorded under several identities."""
     return {
         str(row[0]): str(row[1])
         for row in client.query(
             "SELECT invocation_id, arrayStringConcat(arraySort(groupArray(project_identity)), ',') "
-            f"FROM {database}._sqltide_invocations GROUP BY invocation_id ORDER BY invocation_id"
+            f"FROM {database}._sqltide_invocations WHERE empty({{ids:Array(String)}}) "
+            "OR has({ids:Array(String)}, invocation_id) GROUP BY invocation_id "
+            "ORDER BY invocation_id",
+            parameters={"ids": list(invocation_ids)},
         ).result_rows
     }
 

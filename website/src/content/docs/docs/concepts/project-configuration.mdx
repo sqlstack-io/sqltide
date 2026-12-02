@@ -114,14 +114,15 @@ would not carry over if the table were recreated. The warning does not block a p
 ### Run history from earlier releases
 
 Earlier releases keyed run history by the project directory name, or by the absolute project path.
-The first command that connects to a target database after an upgrade moves this project's run
-history from those keys to `name` and prints how many runs moved. Absolute paths are matched by
-their last component, the folder name, so a project path recorded on another host or release
-directory moves too. A bare directory-name key moves only for runs that releases before
-name-keyed history recorded, so the runs of another project whose `name` equals this directory
-name stay with it. Once everything has moved, later connections do nothing. Like the legacy
-`_streambuild_*` metadata table rename, this runs on connect, so a preview such as `sqt plan` can
-perform it.
+After an upgrade, the first command that writes metadata to a target database (`sqt build`,
+`sqt destroy`, `sqt reset-target`, `sqt audit`, `sqt test`, `sqt deployment` promote, rollback
+and audit, `sqt rename-project`) or a `sqt dev` server moves this project's run history from those
+keys to `name` when it connects, and prints how many runs moved. Read-only commands such as
+`sqt plan` never move it. Absolute paths are matched by their last component, the folder name, so a
+project path recorded on another host or release directory moves too. A bare directory-name key
+moves only for runs that releases before name-keyed history recorded, so the runs of another
+project whose `name` equals this directory name stay with it. Once everything has moved, later
+connections do nothing.
 
 The move takes the target mutation lock only when it is free, and each hold lasts at most about
 3 seconds: it copies up to 5,000 runs under `name`, submits one background delete of old rows that

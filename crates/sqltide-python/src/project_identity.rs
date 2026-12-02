@@ -1,11 +1,11 @@
 //! The project identity that keys run history, and moving run history between identities.
 //!
 //! A project is identified by its declared `name`. Releases before this one keyed run history by
-//! the project directory name (and, earlier still, by the absolute project path). On connect,
-//! every command that opens a warehouse connection moves this project's history from those keys
-//! to the declared name: the same policy as the StreamBuild metadata rename that runs on
-//! connect, so it also runs for previews such as `sqt plan`. `sqt rename-project` moves the
-//! history from the old name to the new one.
+//! the project directory name (and, earlier still, by the absolute project path). Commands that
+//! already write metadata (build, destroy, reset-target, audit, test, deployment operations and
+//! rename-project) and the `sqt dev` server move this project's history from those keys to the
+//! declared name when they connect; read-only previews such as `sqt plan` do not.
+//! `sqt rename-project` also moves the history from the old name to the new one.
 //!
 //! The move on connect must never fail or stall another command. It takes the target mutation
 //! lock only when the lock is free, under an owner id a build recognises: a build waits up to
@@ -487,22 +487,11 @@ fn move_while_unlocked(
 pub(crate) fn rekey_directory_history(
     connection: &Any<'_>,
     database: &str,
-    loaded_project: &Any<'_>,
+    project_dir: &Any<'_>,
 ) -> PyResult<()> {
     let py: Python<'_> = connection.py();
-    if loaded_project.is_none() {
-        return Ok(());
-    }
-    let configuration: Any<'_> = loaded_project.getattr("configuration")?;
-    if configuration.is_none() {
-        return Ok(());
-    }
-    let project_dir: Any<'_> = configuration
-        .getattr("project_source")?
-        .getattr("file_path")?
-        .getattr("parent")?;
-    let directory: String = directory_name(&project_dir)?;
-    let name: String = project_identity_of(&project_dir)?;
+    let directory: String = directory_name(project_dir)?;
+    let name: String = project_identity_of(project_dir)?;
     let keys: HistoryKeys<'_> = directory_keys(&directory, &name, None);
     let owners: [&str; 1] = [name.as_str()];
     let attempt = || -> PyResult<()> {

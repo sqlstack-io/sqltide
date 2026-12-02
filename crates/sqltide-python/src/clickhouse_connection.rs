@@ -699,6 +699,17 @@ impl ClickHouseConnectionCore {
         Ok(())
     }
 
+    /// Move this project's run history from its directory-name keys to its declared name, a
+    /// bounded part per call.
+    #[pyo3(signature = (*, database, project_dir))]
+    fn move_directory_run_history(
+        slf: &Bound<'_, Self>,
+        database: &str,
+        project_dir: Any<'_>,
+    ) -> PyResult<()> {
+        crate::project_identity::rekey_directory_history(slf.as_any(), database, &project_dir)
+    }
+
     /// Render the exact idempotent ClickHouse metadata migration.
     fn render_migrate_metadata_state<'py>(
         slf: &Bound<'py, Self>,
