@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.75.2](https://github.com/sqlstack-io/sqltide/compare/v0.75.1...v0.75.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **runs:** copy run history correctly on ClickHouse 26 ([#444](https://github.com/sqlstack-io/sqltide/issues/444)) ([f1d9867](https://github.com/sqlstack-io/sqltide/commit/f1d98672b0a9afa8bc73c1aef8b46d9252539f0d))
+
 ## [0.75.1](https://github.com/sqlstack-io/sqltide/compare/v0.75.0...v0.75.1) (2026-12-02)
 
 
