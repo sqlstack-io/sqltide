@@ -7,6 +7,7 @@ import starlightLlmsTxt from 'starlight-llms-txt';
 import { sidebar, redirects } from './src/navigation.mjs';
 import { sqltideDark, sqltideLight } from './src/code-themes.mjs';
 import mintlifyContent from './src/mintlify-content.mjs';
+import fingerprintAssets from './src/fingerprint-assets.mjs';
 
 export default defineConfig({
   site: 'https://sqltide.io',
@@ -77,5 +78,5 @@ export default defineConfig({
       projectName: 'SQLTide',
       description: 'SQLTide compiles typed SQL into ClickHouse streaming pipelines, with explicit plans and retained-history replay.',
     })],
-  })],
+  }), fingerprintAssets()],
 });
