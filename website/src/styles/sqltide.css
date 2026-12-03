@@ -299,6 +299,11 @@ starlight-toc a[aria-current='true']:hover {
 	display: none;
 }
 
+/* Line numbers in the muted text colour: the code theme's gutter colour is too faint to read. */
+.expressive-code .gutter .ln {
+	color: var(--sqb-muted);
+}
+
 /* Code blocks: a quiet copy icon that is always visible, as on Mintlify. */
 .expressive-code .copy button {
 	opacity: 0.6 !important;
