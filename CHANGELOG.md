@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.76.0](https://github.com/sqlstack-io/sqltide/compare/v0.75.2...v0.76.0) (2026-12-03)
+
+
+### Features
+
+* **website:** link Discord from the header ([#454](https://github.com/sqlstack-io/sqltide/issues/454)) ([3faae79](https://github.com/sqlstack-io/sqltide/commit/3faae79b4381a572586b1e4e983aaa5321f7d175))
+
+
+### Bug Fixes
+
+* **website:** give homepage stylesheets and scripts content-hashed URLs ([#452](https://github.com/sqlstack-io/sqltide/issues/452)) ([454719e](https://github.com/sqlstack-io/sqltide/commit/454719ed43cd972305412b72e16ce4984ad7ac21))
+* **website:** let the homepage step list scroll with its step ([#453](https://github.com/sqlstack-io/sqltide/issues/453)) ([401a34a](https://github.com/sqlstack-io/sqltide/commit/401a34a91579434e9339d39084b6c05d89b64f3a))
+* **website:** set the homepage byline in Space Grotesk ([#451](https://github.com/sqlstack-io/sqltide/issues/451)) ([4809c3d](https://github.com/sqlstack-io/sqltide/commit/4809c3dcf824222934bacf32076ff4b0d8eefef4))
+
+
+### Documentation
+
+* add STYLE.md, style CI guard, and strip legacy upgrade notes ([#450](https://github.com/sqlstack-io/sqltide/issues/450)) ([cb611c3](https://github.com/sqlstack-io/sqltide/commit/cb611c324653a2a553c658083bd16e2a077df97d))
+* **website:** restyle the docs and move search to the header ([#448](https://github.com/sqlstack-io/sqltide/issues/448)) ([778a875](https://github.com/sqlstack-io/sqltide/commit/778a875741f40e542f89dbafa190430d850765b8))
+* **website:** ripple the hero mark on a click ([#446](https://github.com/sqlstack-io/sqltide/issues/446)) ([cf0d190](https://github.com/sqlstack-io/sqltide/commit/cf0d1906a8c6e4a125d4cf23e6fcc0dddf1a29ed))
+* **website:** title the docs index Introduction ([#449](https://github.com/sqlstack-io/sqltide/issues/449)) ([eb93cee](https://github.com/sqlstack-io/sqltide/commit/eb93cee5a43cb9c9cebcc10f82a8df3aefe6145f))
+
 ## [0.75.2](https://github.com/sqlstack-io/sqltide/compare/v0.75.1...v0.75.2) (2026-12-02)
 
 
