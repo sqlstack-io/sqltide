@@ -29,6 +29,7 @@ jobs:
       - run: npm ci
       - name: Install the latest released SQLTide
         run: python -m pip install --upgrade sqltide
+      - run: python scripts/check_docs_style.py
       - run: python scripts/check_examples.py
       - name: Validate production build and indexing
         run: |
