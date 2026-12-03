@@ -1,7 +1,6 @@
 import { copyFile, cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { redirects } from '../src/navigation.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -37,18 +36,6 @@ for (const path of new Set(pages.map((page) => new URL(page, 'http://demo').path
   await mkdir(directory, { recursive: true });
   await copyFile(new URL('index.html', demo), new URL('index.html', directory));
 }
-
-// The homepage's own stylesheet and script keep their names, so their links get a version from
-// their content and browsers fetch them again whenever they change.
-const homepage = new URL('index.html', output);
-let home = await readFile(homepage, 'utf8');
-for (const [attribute, asset] of [['href', 'styles.css'], ['src', 'site.js']]) {
-  const link = `${attribute}="/${asset}"`;
-  if (!home.includes(link)) throw new Error(`index.html no longer links ${link}`);
-  const version = createHash('sha256').update(await readFile(new URL(asset, output))).digest('hex').slice(0, 8);
-  home = home.replace(link, `${attribute}="/${asset}?v=${version}"`);
-}
-await writeFile(homepage, home);
 
 if (review) {
   for (const file of await readdir(output, { recursive: true })) {
