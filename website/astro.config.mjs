@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config';
 import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
+import { pluginLineNumbers } from '@expressive-code/plugin-line-numbers';
 import sitemap from '@astrojs/sitemap';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { sidebar, redirects } from './src/navigation.mjs';
@@ -17,6 +18,11 @@ export default defineConfig({
     logo: { light: './src/assets/logo-light.png', dark: './src/assets/logo-dark.png', replacesTitle: true },
     favicon: '/assets/sqltide.png',
     head: [
+      // Fetch the fonts with the page, so text doesn't paint in a fallback and then swap.
+      { tag: 'link', attrs: { rel: 'preload', href: '/fonts/inter-latin-wght-normal.woff2', as: 'font', type: 'font/woff2', crossorigin: '' } },
+      { tag: 'link', attrs: { rel: 'preload', href: '/fonts/ibm-plex-mono-latin-400-normal.woff2', as: 'font', type: 'font/woff2', crossorigin: '' } },
+      { tag: 'link', attrs: { rel: 'preload', href: '/fonts/ibm-plex-mono-latin-500-normal.woff2', as: 'font', type: 'font/woff2', crossorigin: '' } },
+      { tag: 'link', attrs: { rel: 'preload', href: '/fonts/space-grotesk-latin-wght-normal.woff2', as: 'font', type: 'font/woff2', crossorigin: '' } },
       { tag: 'meta', attrs: { property: 'og:image', content: 'https://sqltide.io/assets/og-sqltide-card.png' } },
       { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
       { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
@@ -41,7 +47,7 @@ export default defineConfig({
     customCss: ['./src/styles/fonts.css', './src/styles/sqltide.css'],
     expressiveCode: {
       themes: [sqltideDark, sqltideLight],
-      plugins: [{
+      plugins: [pluginLineNumbers(), {
         name: 'keyboard-scrollable-code',
         hooks: { postprocessRenderedBlock: ({ renderData }) => {
           const visit = (node) => {
@@ -51,9 +57,16 @@ export default defineConfig({
           visit(renderData.blockAst);
         } },
       }],
-      defaultProps: { overridesByLang: { 'bash,sh,shell,zsh,console': { frame: 'none' } } },
+      defaultProps: {
+        showLineNumbers: true,
+        // Command output has no line numbers.
+        overridesByLang: {
+          'bash,sh,shell,zsh': { frame: 'none' },
+          'console,text,txt,plaintext,ansi': { frame: 'none', showLineNumbers: false },
+        },
+      },
       styleOverrides: {
-        borderRadius: '2px', borderWidth: '1px', borderColor: 'var(--sqb-line)',
+        borderRadius: '0', borderWidth: '1px', borderColor: 'var(--sqb-line)',
         codeFontFamily: 'var(--sl-font-mono)', codeFontSize: '13px', codeLineHeight: '1.65',
         uiFontFamily: 'var(--sl-font)',
         frames: { shadowColor: 'transparent', frameBoxShadowCssValue: 'none' },
