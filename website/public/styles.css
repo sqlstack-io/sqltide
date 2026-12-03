@@ -218,6 +218,13 @@ footer nav { font-size: 13px; }
   footer nav { gap: 16px; }
 }
 
+/* The smallest phones: tighter header so Docs, Demo and the three icons still fit beside the logo. */
+@media (max-width: 400px) {
+  .header-inner { gap: 12px; }
+  nav { gap: 8px; }
+  .nav-icon, .theme-toggle { width: 32px; height: 32px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
 }
