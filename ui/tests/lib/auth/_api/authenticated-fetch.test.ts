@@ -20,5 +20,6 @@ describe('authenticated fetch', () => {
 
 		const requestInit: RequestInit = fetchMock.mock.calls[0][1];
 		expect(new Headers(requestInit.headers).get('X-SQLTide-CSRF')).toBe('trusted-proxy');
+		expect(requestInit.cache).toBe('no-store');
 	});
 });

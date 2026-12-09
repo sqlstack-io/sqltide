@@ -732,3 +732,12 @@ class OverlayReaderTestCase:
     description: str
     read_count: int
     expected_connection_count: int
+
+
+@dataclass(frozen=True)
+class ApiCacheControlTestCase:
+    description: str
+    method: str
+    request_path: str
+    expected_status: int
+    expected_cache_control: str

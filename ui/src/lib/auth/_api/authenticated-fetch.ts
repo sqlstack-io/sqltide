@@ -1,5 +1,6 @@
 import { getAuthInstance } from '../_helpers/auth-instance.svelte';
 import type { AuthController } from '../types';
+import { requestApi } from './api-fetch';
 
 export function requestWithAuthentication(
 	input: RequestInfo | URL,
@@ -9,7 +10,7 @@ export function requestWithAuthentication(
 	const csrfToken: string | null = controller.auth.csrfToken;
 	const proxyAuthenticated: boolean = controller.auth.user?.authenticationSource === 'trusted_proxy';
 	if (csrfToken === null && !proxyAuthenticated) {
-		return fetch(input, init).then((response) => {
+		return requestApi(input, init).then((response) => {
 			if (response.status === 401) controller.markUnauthenticated();
 			return response;
 		});
@@ -19,7 +20,7 @@ export function requestWithAuthentication(
 	else if (proxyAuthenticated) {
 		headers.set('X-SQLTide-CSRF', 'trusted-proxy');
 	}
-	return fetch(input, { ...init, headers }).then((response) => {
+	return requestApi(input, { ...init, headers }).then((response) => {
 		if (response.status === 401) controller.markUnauthenticated();
 		return response;
 	});

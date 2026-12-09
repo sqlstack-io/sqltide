@@ -44,7 +44,7 @@ describe('bootstrap API', () => {
 		const payload: BootstrapPayload | null = await requestBootstrapPayload();
 
 		expect(fetchMock).toHaveBeenCalledOnce();
-		expect(fetchMock).toHaveBeenCalledWith('/api/bootstrap');
+		expect(fetchMock).toHaveBeenCalledWith('/api/bootstrap', { cache: 'no-store' });
 		expect(payload).toEqual(BOOTSTRAP_PAYLOAD);
 	});
 

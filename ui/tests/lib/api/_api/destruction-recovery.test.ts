@@ -14,6 +14,7 @@ describe('destruction recovery API', () => {
 		await requestDestructionRecoveryPlan('run/one');
 
 		expect(fetchMock).toHaveBeenCalledWith('/api/runs/run%2Fone/recovery-plan', {
+			cache: 'no-store',
 			method: 'POST'
 		});
 	});

@@ -20,6 +20,6 @@ describe('topic API', () => {
 		const result: TopicsPayload = await fetchTopics(controller.signal);
 
 		expect(result).toEqual(payload);
-		expect(fetchMock).toHaveBeenCalledWith('/api/topics', { signal: controller.signal });
+		expect(fetchMock).toHaveBeenCalledWith('/api/topics', { cache: 'no-store', signal: controller.signal });
 	});
 });

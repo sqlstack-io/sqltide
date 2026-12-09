@@ -51,6 +51,7 @@ describe('destruction API', () => {
 		await requestDestructionExecution('plan/one', ['orders', 'customers']);
 
 		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/destruction/plans', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
@@ -62,12 +63,13 @@ describe('destruction API', () => {
 		expect(fetchMock).toHaveBeenNthCalledWith(
 			2,
 			'/api/destruction/plans/plan%2Fone/review',
-			{ method: 'POST' }
+			{ cache: 'no-store', method: 'POST' }
 		);
 		expect(fetchMock).toHaveBeenNthCalledWith(
 			3,
 			'/api/destruction/plans/plan%2Fone/execute',
 			{
+				cache: 'no-store',
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ responses: ['orders', 'customers'] })
@@ -101,6 +103,7 @@ describe('destruction API', () => {
 		await requestDestructionPlan('reset_target', [], []);
 
 		expect(fetchMock).toHaveBeenCalledWith('/api/destruction/plans', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({

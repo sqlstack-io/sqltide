@@ -15,6 +15,7 @@ describe('stored destruction plan API', () => {
 		await requestStoredDestructionPlan('plan/one', controller.signal);
 
 		expect(fetchMock).toHaveBeenCalledWith('/api/destruction/plans/plan%2Fone', {
+			cache: 'no-store',
 			signal: controller.signal
 		});
 	});

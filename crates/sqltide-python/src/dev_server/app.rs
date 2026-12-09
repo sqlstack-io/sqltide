@@ -19,8 +19,9 @@ use tokio::sync::{Notify, Semaphore};
 
 use super::auth::{AuthService, LoginLimiter, Refusal, protects};
 use super::http::{
-    Failure, HttpReply, HttpRequest, Outcome, Route, Routed, bodiless, gzip, http_date,
-    method_not_allowed, now_seconds, object, percent_decode, py_json, route,
+    Failure, HttpReply, HttpRequest, Outcome, Route, Routed, api_cache_control, bodiless,
+    forbid_api_caching, gzip, http_date, method_not_allowed, now_seconds, object, percent_decode,
+    py_json, route,
 };
 use super::routes::routes;
 use super::static_files::StaticAssets;
@@ -209,12 +210,18 @@ impl<'py, 'a> Call<'py, 'a> {
 }
 
 impl DevApp {
-    /// Answer one request; a Python exception no handler mapped propagates.
+    /// Answer one request; a Python exception no handler mapped propagates. Every reply on
+    /// an API path is marked uncacheable, whichever branch produced it.
     pub(crate) fn handle(
         self: &Arc<Self>,
         py: Python<'_>,
         request: &HttpRequest,
     ) -> PyResult<HttpReply> {
+        self.respond(py, request)
+            .map(|reply| forbid_api_caching(&request.path, reply))
+    }
+
+    fn respond(self: &Arc<Self>, py: Python<'_>, request: &HttpRequest) -> PyResult<HttpReply> {
         let mut authenticated: Option<Bound<'_, PyAny>> = None;
         if protects(&request.path) {
             match self.auth.authenticate(py, request)? {
@@ -728,13 +735,13 @@ async fn answer(
     request: Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
+    let path: String = percent_decode(parts.uri.path());
     let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
-        return plain(400, "Bad Request");
+        return plain(&path, 400, "Bad Request");
     };
-    let raw_path: &str = parts.uri.path();
     let http: HttpRequest = HttpRequest {
         method: parts.method.as_str().to_ascii_uppercase(),
-        path: percent_decode(raw_path),
+        path: path.clone(),
         query_string: parts.uri.query().unwrap_or("").to_owned(),
         headers: parts
             .headers
@@ -755,7 +762,7 @@ async fn answer(
         scheme: "http".to_owned(),
     };
     let Ok(_permit) = workers.acquire_owned().await else {
-        return plain(503, "Service Unavailable");
+        return plain(&path, 503, "Service Unavailable");
     };
     let outcome = tokio::task::spawn_blocking(move || {
         Python::attach(|py| match app.handle(py, &http) {
@@ -763,17 +770,20 @@ async fn answer(
             Err(error) => {
                 eprintln!("ERROR:    Exception in ASGI application");
                 error.print(py);
-                HttpReply::new(
-                    500,
-                    "text/plain; charset=utf-8",
-                    b"Internal Server Error".to_vec(),
+                forbid_api_caching(
+                    &http.path,
+                    HttpReply::new(
+                        500,
+                        "text/plain; charset=utf-8",
+                        b"Internal Server Error".to_vec(),
+                    ),
                 )
             }
         })
     })
     .await;
     let Ok(reply) = outcome else {
-        return plain(500, "Internal Server Error");
+        return plain(&path, 500, "Internal Server Error");
     };
     let mut response: Response = Response::new(AxumBody::from(reply.body));
     *response.status_mut() = axum::http::StatusCode::from_u16(reply.status)
@@ -797,10 +807,17 @@ async fn answer(
     response
 }
 
-fn plain(status: u16, text: &'static str) -> Response {
+/// A transport failure answered before or after the application ran.
+fn plain(path: &str, status: u16, text: &'static str) -> Response {
     let mut response: Response = Response::new(AxumBody::from(text));
     *response.status_mut() = axum::http::StatusCode::from_u16(status)
         .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
+    if let Some(value) = api_cache_control(path) {
+        let value: axum::http::HeaderValue = axum::http::HeaderValue::from_static(value);
+        response
+            .headers_mut()
+            .insert(axum::http::header::CACHE_CONTROL, value);
+    }
     response
 }
 

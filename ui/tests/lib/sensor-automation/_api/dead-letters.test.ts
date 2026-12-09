@@ -23,7 +23,7 @@ describe('dead letters API', () => {
 		const result: DeadLettersPayload = await fetchDeadLetters();
 
 		expect(result).toEqual(payload);
-		expect(fetchMock).toHaveBeenCalledWith('/api/sensors/dead-letters', { signal: undefined });
+		expect(fetchMock).toHaveBeenCalledWith('/api/sensors/dead-letters', { cache: 'no-store', signal: undefined });
 	});
 
 	it('given retry and skip actions when requested then exact payloads are posted', async () => {

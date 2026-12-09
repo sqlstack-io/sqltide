@@ -15,11 +15,13 @@ describe('build signal API', () => {
 		await requestBuildKill('kill/id');
 
 		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/build/cancel', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ invocationId: 'cancel/id' })
 		});
 		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/build/kill', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ invocationId: 'kill/id' })

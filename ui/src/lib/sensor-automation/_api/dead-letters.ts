@@ -1,10 +1,11 @@
 import { readApiResponse } from '$lib/api/main/response/read-api-response';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 import { authenticatedFetch } from '$lib/auth/main/authenticated-fetch';
 
 import type { DeadLetterActionResult, DeadLettersPayload } from '../types';
 
 export async function fetchDeadLetters(signal?: AbortSignal): Promise<DeadLettersPayload> {
-	const response: Response = await fetch('/api/sensors/dead-letters', { signal });
+	const response: Response = await apiFetch('/api/sensors/dead-letters', { signal });
 	return readApiResponse<DeadLettersPayload>(response, 'sensor dead letters');
 }
 

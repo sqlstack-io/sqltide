@@ -1,9 +1,10 @@
 import { readApiResponse } from '$lib/api/main/response/read-api-response';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 
 import type { SensorsPayload, SensorTicksPayload } from '../types';
 
 export async function fetchSensors(signal?: AbortSignal): Promise<SensorsPayload> {
-	const response: Response = await fetch('/api/sensors', { signal });
+	const response: Response = await apiFetch('/api/sensors', { signal });
 	return readApiResponse<SensorsPayload>(response, 'sensors');
 }
 
@@ -19,7 +20,7 @@ export async function fetchSensorTicks(
 		query.set('limit', String(window.limit));
 	}
 	const suffix: string = window ? `?${query.toString()}` : '';
-	const response: Response = await fetch(
+	const response: Response = await apiFetch(
 		`/api/sensors/${encodeURIComponent(sensorName)}/ticks${suffix}`,
 		{ signal }
 	);

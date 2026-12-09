@@ -24,13 +24,15 @@ describe('quality API', () => {
 		expect(statuses).toEqual([]);
 		expect(result).toEqual({ passed: true });
 		expect(batchResult).toEqual([{ name: 'fresh_orders', passed: true }]);
-		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/checks/status');
+		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/checks/status', { cache: 'no-store' });
 		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/checks/run', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ kind: 'audit', name: 'fresh_orders' })
 		});
 		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/audits/run', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ names: ['fresh_orders', 'valid_customers'] })

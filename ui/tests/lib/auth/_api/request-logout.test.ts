@@ -11,6 +11,6 @@ describe('logout API', () => {
 
 		await requestLogout('proof');
 
-		expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ headers: { 'X-SQLTide-CSRF': 'proof' } }));
+		expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ cache: 'no-store', headers: { 'X-SQLTide-CSRF': 'proof' } }));
 	});
 });

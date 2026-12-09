@@ -1,6 +1,7 @@
 import { readApiResponse } from '$lib/api/_api/read-response';
 import type { BuildFeed, BuildStartResult, RunEventFeed } from '$lib/api/types';
 import { authenticatedFetch } from '$lib/auth/main/authenticated-fetch';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 
 export async function requestBuildStart(
 	selectors: string[],
@@ -26,7 +27,7 @@ export async function requestBuildStart(
 }
 
 export async function requestBuildFeed(after: number): Promise<BuildFeed> {
-	const response: Response = await fetch(`/api/build/current?after=${after}`);
+	const response: Response = await apiFetch(`/api/build/current?after=${after}`);
 	return readApiResponse<BuildFeed>(response, 'build feed');
 }
 
@@ -34,7 +35,7 @@ export async function requestRunEvents(
 	invocationId: string,
 	after: number
 ): Promise<RunEventFeed> {
-	const response: Response = await fetch(
+	const response: Response = await apiFetch(
 		`/api/runs/${encodeURIComponent(invocationId)}/events?after=${after}`
 	);
 	return readApiResponse<RunEventFeed>(response, 'run events');

@@ -29,6 +29,6 @@ describe('audit scheduler API', () => {
 		const result: AuditSchedulerPayload = await fetchAuditScheduler();
 
 		expect(result).toEqual(payload);
-		expect(fetchMock).toHaveBeenCalledWith('/api/audit-scheduler', { signal: undefined });
+		expect(fetchMock).toHaveBeenCalledWith('/api/audit-scheduler', { cache: 'no-store', signal: undefined });
 	});
 });

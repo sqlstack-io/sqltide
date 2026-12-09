@@ -13,6 +13,6 @@ describe('runs API', () => {
 		const runs: RunRecord[] = await requestRuns();
 
 		expect(runs).toEqual([]);
-		expect(fetchMock).toHaveBeenCalledWith('/api/runs', { signal: undefined });
+		expect(fetchMock).toHaveBeenCalledWith('/api/runs', { cache: 'no-store', signal: undefined });
 	});
 });
