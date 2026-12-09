@@ -9,6 +9,7 @@
 	import { getProject } from '$lib/api/main/project/get-project';
 	import type { BuildFeed, RunRecord, RunStatus } from '$lib/api/types';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
+	import { formatClock } from '$lib/formatting/main/format-clock';
 	import { formatDuration } from '$lib/formatting/main/format-duration';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
 	import type { Project } from '$lib/domain/types';
@@ -182,7 +183,7 @@
 <AppTopbar title="Runs">
 	<div class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
 		{#if history.refreshing}<RefreshCwIcon size={10} class="animate-spin" /> refreshing{/if}
-		{#if history.updatedAt !== null}updated {formatAgo(new Date(history.updatedAt).toISOString(), project.capturedAt)}{/if}
+		{#if history.updatedAt !== null}updated {formatClock(new Date(history.updatedAt).toISOString())}{/if}
 	</div>
 </AppTopbar>
 
