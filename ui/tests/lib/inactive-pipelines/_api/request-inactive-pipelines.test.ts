@@ -22,7 +22,7 @@ describe('inactive pipeline API', () => {
 		const result: Awaited<ReturnType<typeof requestInactivePipelines>> =
 			await requestInactivePipelines();
 
-		expect(fetchMock).toHaveBeenCalledWith('/api/destruction/pipelines/inactive', {});
+		expect(fetchMock).toHaveBeenCalledWith('/api/destruction/pipelines/inactive', { cache: 'no-store' });
 		expect(result).toEqual(pipelines);
 	});
 });

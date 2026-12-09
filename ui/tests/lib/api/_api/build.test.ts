@@ -21,6 +21,7 @@ describe('build API', () => {
 		await requestRunEvents('run/id', 23);
 
 		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/build', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({
@@ -30,8 +31,8 @@ describe('build API', () => {
 				confirmations: ['breaking-change']
 			})
 		});
-		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/build/current?after=17');
-		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/runs/run%2Fid/events?after=23');
+		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/build/current?after=17', { cache: 'no-store' });
+		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/runs/run%2Fid/events?after=23', { cache: 'no-store' });
 	});
 
 	it('given changed mode with missing upstream when starting then optional camel-case fields are sent', async () => {
@@ -41,6 +42,7 @@ describe('build API', () => {
 		await requestBuildStart([], null, [], null, true, true);
 
 		expect(fetchMock).toHaveBeenCalledWith('/api/build', {
+			cache: 'no-store',
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({

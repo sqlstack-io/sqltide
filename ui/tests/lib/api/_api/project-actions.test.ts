@@ -16,7 +16,7 @@ describe('project action API', () => {
 
 		await requestProjectReload();
 
-		expect(fetchMock).toHaveBeenCalledWith('/api/reload', { method: 'POST' });
+		expect(fetchMock).toHaveBeenCalledWith('/api/reload', { cache: 'no-store', method: 'POST' });
 	});
 
 	it('given a snapshot refresh when sent then warehouse recovery receives a post', async () => {
@@ -27,6 +27,6 @@ describe('project action API', () => {
 
 		await requestWarehouseRefresh();
 
-		expect(fetchMock).toHaveBeenCalledWith('/api/warehouse/refresh', { method: 'POST' });
+		expect(fetchMock).toHaveBeenCalledWith('/api/warehouse/refresh', { cache: 'no-store', method: 'POST' });
 	});
 });

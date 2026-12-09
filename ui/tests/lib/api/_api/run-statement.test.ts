@@ -11,6 +11,6 @@ describe('run statement API', () => {
 
 		await requestRunStatement('run/id', 7);
 
-		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs/run%2Fid/statements/7');
+		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/runs/run%2Fid/statements/7', { cache: 'no-store' });
 	});
 });

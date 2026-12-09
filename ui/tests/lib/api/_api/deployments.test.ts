@@ -27,12 +27,13 @@ describe('deployments API', () => {
 
 		expect(deployments).toEqual([]);
 		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/deployments/candidate%2Fid', {
+			cache: 'no-store',
 			signal: controller.signal
 		});
-		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/deployments/candidate%2Fid/diff');
+		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/deployments/candidate%2Fid/diff', { cache: 'no-store' });
 		expect(fetchMock).toHaveBeenNthCalledWith(
 			4,
-			'/api/deployments/candidate%2Fid/diff?against=base%2Fid'
+			'/api/deployments/candidate%2Fid/diff?against=base%2Fid', { cache: 'no-store' }
 		);
 	});
 });

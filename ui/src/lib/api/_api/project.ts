@@ -1,7 +1,8 @@
 import { readApiResponse } from '$lib/api/_api/read-response';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 
 export async function requestStatusPayload(signal?: AbortSignal): Promise<Record<string, unknown>> {
-	const response: Response = await fetch('/api/status', { signal });
+	const response: Response = await apiFetch('/api/status', { signal });
 	return readApiResponse<Record<string, unknown>>(response, 'status');
 }
 
@@ -21,7 +22,7 @@ export async function requestDefinitionsPayload(
 	}
 	const headers: HeadersInit | undefined =
 		versionKey && cached !== null ? { 'If-None-Match': `"${versionKey}"` } : undefined;
-	const response: Response = await fetch('/api/definitions', { headers, signal });
+	const response: Response = await apiFetch('/api/definitions', { headers, signal });
 	if (response.status === 304 && cached !== null) return cached;
 	const definitions: Record<string, unknown> = await readApiResponse<Record<string, unknown>>(
 		response,
@@ -48,7 +49,7 @@ function pruneDefinitionsCache(currentKey: string): void {
 }
 
 export async function requestStatePayload(signal?: AbortSignal): Promise<Record<string, unknown> | null> {
-	const response: Response = await fetch('/api/state', { signal });
+	const response: Response = await apiFetch('/api/state', { signal });
 	if (!response.ok) return null;
 	return readApiResponse<Record<string, unknown>>(response, 'state');
 }

@@ -1,9 +1,10 @@
 import { readApiResponse } from '$lib/api/_api/read-response';
 import type { CheckRunResult, CheckStatusRecord } from '$lib/api/types';
 import { authenticatedFetch } from '$lib/auth/main/authenticated-fetch';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 
 export async function requestCheckStatuses(): Promise<CheckStatusRecord[]> {
-	const response: Response = await fetch('/api/checks/status');
+	const response: Response = await apiFetch('/api/checks/status');
 	return readApiResponse<CheckStatusRecord[]>(response, 'checks status request');
 }
 

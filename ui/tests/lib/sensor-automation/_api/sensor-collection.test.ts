@@ -29,7 +29,7 @@ describe('sensor collection API', () => {
 		const result: SensorsPayload = await fetchSensors();
 
 		expect(result).toEqual(payload);
-		expect(fetchMock).toHaveBeenCalledWith('/api/sensors', { signal: undefined });
+		expect(fetchMock).toHaveBeenCalledWith('/api/sensors', { cache: 'no-store', signal: undefined });
 	});
 
 	it('given tick history when requested then the sensor name is encoded', async () => {
@@ -43,6 +43,7 @@ describe('sensor collection API', () => {
 
 		expect(result).toEqual(payload);
 		expect(fetchMock).toHaveBeenCalledWith('/api/sensors/quality%20alerts/ticks', {
+			cache: 'no-store',
 			signal: undefined
 		});
 	});

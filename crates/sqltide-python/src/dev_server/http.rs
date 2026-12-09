@@ -14,6 +14,7 @@ use sqltide_json::{JsonDialect, JsonInteger, JsonKey, JsonValue, StdlibJsonOptio
 
 const GZIP_MINIMUM_SIZE: usize = 1000;
 const JSON_CONTENT_TYPE: &str = "application/json";
+const API_CACHE_CONTROL: &str = "no-store";
 
 /// One HTTP request as the handlers see it.
 #[derive(Clone, Debug)]
@@ -528,6 +529,21 @@ const GZIP_EXCLUDED_CONTENT_TYPES: [&str; 14] = [
     "text/event-stream",
     "video/*",
 ];
+
+/// API replies reflect live server state, so neither the browser nor a proxy may store them:
+/// a reused response survives a server restart and shows data older than the server holds.
+/// Static assets and the UI shell keep the cache policy the asset middleware sets.
+pub(crate) fn forbid_api_caching(path: &str, mut reply: HttpReply) -> HttpReply {
+    if let Some(value) = api_cache_control(path) {
+        reply.set_header("cache-control", value.to_owned());
+    }
+    reply
+}
+
+/// The `Cache-Control` value every reply on `path` carries, when `path` is an API path.
+pub(crate) fn api_cache_control(path: &str) -> Option<&'static str> {
+    (path == "/api" || path.starts_with("/api/")).then_some(API_CACHE_CONTROL)
+}
 
 /// The GZip middleware: a body of at least the minimum size gains `Vary: Accept-Encoding`,
 /// and is compressed at level 9 when the client accepts gzip.

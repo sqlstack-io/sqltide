@@ -6,6 +6,7 @@ import {
 	authPayloadSchema,
 	capabilitiesSchema
 } from '$lib/auth/schemas';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 
 const recordSchema = z.record(z.string(), z.unknown());
 const bootstrapSchema = z.object({
@@ -20,7 +21,7 @@ const bootstrapSchema = z.object({
 });
 
 export async function requestBootstrapPayload(): Promise<BootstrapPayload | null> {
-	const response: Response = await fetch('/api/bootstrap');
+	const response: Response = await apiFetch('/api/bootstrap');
 	if (response.status === 401) return null;
 	const payload: unknown = await readApiResponse<unknown>(response, 'bootstrap');
 	return bootstrapSchema.parse(payload);

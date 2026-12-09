@@ -35,8 +35,8 @@ describe('message browser API', () => {
 		await fetchMessageRecord('order feed', 1, 2);
 		await fetchMessageFacets('order feed', document, ['kind'], controller.signal);
 
-		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/sources/order%20feed/messages', expect.objectContaining({ method: 'POST' }));
-		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/sources/order%20feed/messages/record', expect.objectContaining({ body: JSON.stringify({ partition: 1, offset: 2 }) }));
-		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/sources/order%20feed/messages/facets', expect.objectContaining({ signal: controller.signal }));
+		expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/sources/order%20feed/messages', expect.objectContaining({ cache: 'no-store', method: 'POST' }));
+		expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/sources/order%20feed/messages/record', expect.objectContaining({ cache: 'no-store', body: JSON.stringify({ partition: 1, offset: 2 }) }));
+		expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/sources/order%20feed/messages/facets', expect.objectContaining({ cache: 'no-store', signal: controller.signal }));
 	});
 });

@@ -29,7 +29,7 @@ describe('project API', () => {
 			'/api/definitions',
 			'/api/state'
 		]);
-		expect(fetchMock.mock.calls[1][1]).toEqual({ headers: undefined, signal: undefined });
+		expect(fetchMock.mock.calls[1][1]).toEqual({ cache: 'no-store', headers: undefined, signal: undefined });
 	});
 
 	it('given cached definitions when the server returns not modified then the session copy is reused', async () => {
@@ -49,6 +49,7 @@ describe('project API', () => {
 
 		expect(definitions).toEqual({ models: [{ name: 'orders' }] });
 		expect(fetchMock).toHaveBeenCalledWith('/api/definitions', {
+			cache: 'no-store',
 			headers: { 'If-None-Match': '"version-1"' },
 			signal: undefined
 		});
@@ -68,6 +69,7 @@ describe('project API', () => {
 
 		expect(definitions).toEqual({ models: [] });
 		expect(fetchMock).toHaveBeenCalledWith('/api/definitions', {
+			cache: 'no-store',
 			headers: undefined,
 			signal: undefined
 		});
@@ -102,6 +104,7 @@ describe('project API', () => {
 
 		expect(definitions).toEqual({ models: [] });
 		expect(fetchMock).toHaveBeenCalledWith('/api/definitions', {
+			cache: 'no-store',
 			headers: undefined,
 			signal: undefined
 		});

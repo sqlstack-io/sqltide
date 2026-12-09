@@ -1,4 +1,5 @@
 import { readApiResponse } from '$lib/api/_api/read-response';
+import { apiFetch } from '$lib/auth/main/api-fetch';
 
 type PlanRequestOptions = {
 	selectors: string[];
@@ -18,6 +19,6 @@ export async function requestPlan(options: PlanRequestOptions): Promise<Record<s
 	if (options.startTime !== null) params.set('start', options.startTime);
 	if (options.deploymentId) params.set('deployment', options.deploymentId);
 	if (options.includeReplayCounts) params.set('counts', 'true');
-	const response: Response = await fetch(`/api/plan?${params}`, { signal: options.signal });
+	const response: Response = await apiFetch(`/api/plan?${params}`, { signal: options.signal });
 	return readApiResponse<Record<string, unknown>>(response, 'plan request');
 }
