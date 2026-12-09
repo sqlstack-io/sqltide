@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.76.1](https://github.com/sqlstack-io/sqltide/compare/v0.76.0...v0.76.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* never cache API responses from the dev server ([#456](https://github.com/sqlstack-io/sqltide/issues/456)) ([b28967a](https://github.com/sqlstack-io/sqltide/commit/b28967ae3cdce3b7e8024bfc3628bddf7857936a))
+
 ## [0.76.0](https://github.com/sqlstack-io/sqltide/compare/v0.75.2...v0.76.0) (2026-12-09)
 
 
