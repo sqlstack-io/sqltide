@@ -55,7 +55,7 @@
 				href="https://sqlstack.io"
 				target="_blank"
 				rel="noreferrer"
-				class="text-[var(--sb-text-faint)] ms-[34%] text-[11px] leading-[14px] whitespace-nowrap no-underline hover:text-[var(--sb-text)] hover:underline"
+				class="text-[var(--sb-text-faint)] font-display ms-[34%] text-[11px] font-medium leading-[14px] whitespace-nowrap no-underline hover:text-[var(--sb-text)] hover:underline"
 				>by SQLStack</a
 			>
 		</span>
