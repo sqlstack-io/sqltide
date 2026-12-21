@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.77.0](https://github.com/sqlstack-io/sqltide/compare/v0.76.1...v0.77.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* require explicit build scope and verify reviewed plans ([#458](https://github.com/sqlstack-io/sqltide/issues/458))
+
+### Features
+
+* require explicit build scope and verify reviewed plans ([#458](https://github.com/sqlstack-io/sqltide/issues/458)) ([39def3f](https://github.com/sqlstack-io/sqltide/commit/39def3f51c4daaaea6b690edf5fceecd12518c4e))
+
 ## [0.76.1](https://github.com/sqlstack-io/sqltide/compare/v0.76.0...v0.76.1) (2026-12-09)
 
 
