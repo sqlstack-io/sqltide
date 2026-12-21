@@ -38,6 +38,15 @@ class BuildCancellationPersistenceTestCase:
 
 
 @dataclass(frozen=True)
+class ReviewedBuildScopeTestCase:
+    description: str
+    selectors: tuple[str, ...]
+    all_models: bool
+    mixed: bool
+    expected_scope: frozenset[str]
+
+
+@dataclass(frozen=True)
 class BuildStartTestCase:
     description: str
     selector: str

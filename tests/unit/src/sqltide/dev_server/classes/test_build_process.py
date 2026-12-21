@@ -2,6 +2,7 @@ import subprocess
 import threading
 from pathlib import Path
 from typing import cast
+from unittest.mock import patch
 
 import pytest
 
@@ -13,6 +14,7 @@ from tests.unit.src.sqltide.dev_server.classes._test_types import (
     BuildCancellationStateTestCase,
     BuildStartTestCase,
     BuildWarehouseCancellationTestCase,
+    ReviewedBuildScopeTestCase,
 )
 from tests.unit.src.sqltide.dev_server.classes.helpers import (
     ActiveQueryBuildProcess,
@@ -190,6 +192,50 @@ def test_given_statement_started_event_when_cancelling_then_exact_query_id_is_fo
     assert result["queryId"] == test_case.query_id
     assert cancelled_query_ids == [test_case.query_id]
     assert manager.feed(after=0)["cancellationStatus"] == test_case.expected_terminal_status
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        ReviewedBuildScopeTestCase(
+            description="all models in mixed mode",
+            selectors=(),
+            all_models=True,
+            mixed=True,
+            expected_scope=frozenset({"--all", "--mixed"}),
+        ),
+        ReviewedBuildScopeTestCase(
+            description="explicit selection",
+            selectors=("orders",),
+            all_models=False,
+            mixed=False,
+            expected_scope=frozenset({"--select", "orders"}),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_reviewed_plan_when_launching_then_child_receives_scope_and_fingerprint(
+    test_case: ReviewedBuildScopeTestCase,
+) -> None:
+    manager: BuildProcessManager = BuildProcessManager(reporter=SilentDevServerReporter())
+    process: PendingBuildProcess = PendingBuildProcess()
+    fingerprint: str = "a" * 64
+    with patch.object(subprocess, "Popen", return_value=process) as spawn:
+        manager.start(
+            project_dir=Path("/project"),
+            selectors=test_case.selectors,
+            start_time=None,
+            all_models=test_case.all_models,
+            mixed=test_case.mixed,
+            fingerprint=fingerprint,
+        )
+    process.finish()
+
+    spawn.assert_called_once()
+    argv: list[str] = spawn.call_args.args[0]
+    scope_args: set[str] = {"--all", "--mixed", "--select", *test_case.selectors}
+    assert scope_args.intersection(argv) == test_case.expected_scope
+    assert spawn.call_args.kwargs["env"]["SQLTIDE_REVIEWED_PLAN"] == fingerprint
 
 
 @pytest.mark.parametrize(
