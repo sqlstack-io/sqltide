@@ -255,7 +255,7 @@ def test_given_preservation_source_mode_when_running_plan_then_snapshot_path_sta
     monkeypatch.setattr(ClickHouseAdapter, "connect", provider)
 
     exit_code: int = run_cli(
-        argv=("sqt", "plan"),
+        argv=("sqt", "plan", "--all"),
         handlers=handlers_with_overrides(),
         environment={},
         working_directory=project_dir,
