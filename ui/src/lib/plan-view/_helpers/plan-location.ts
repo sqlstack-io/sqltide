@@ -35,7 +35,7 @@ export function readPlanLocation(url: URL): ParsedPlanLocation {
 export function planLocationRequestKey(url: URL): string {
 	const location: ParsedPlanLocation = readPlanLocation(url);
 	const tokens: string[] = location.selectors.map(selectorToken);
-	return `${tokens.join(',')}|${location.changed ? 'changed' : ''}|${location.includeMissingUpstream ? 'include-missing-upstream' : ''}|${replayStartToken(location.replayWindow) ?? ''}|${location.deploymentId ?? ''}`;
+	return `${tokens.join(',')}|${location.changed ? 'changed' : ''}|${location.includeMissingUpstream ? 'include-missing-upstream' : ''}|${replayStartToken(location.replayWindow) ?? ''}|${location.deploymentId ?? ''}|${url.searchParams.get('all')}|${url.searchParams.get('mixed')}`;
 }
 
 export function shouldClearReplayStart(url: URL): boolean {
@@ -58,6 +58,7 @@ export function writePlanSelection(
 ): URL {
 	const nextUrl: URL = new URL(url);
 	nextUrl.searchParams.delete('select');
+	nextUrl.searchParams.delete('all');
 	nextUrl.searchParams.delete('deployment');
 	nextUrl.searchParams.delete('changed');
 	nextUrl.searchParams.delete('include_missing_upstream');

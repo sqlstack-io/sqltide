@@ -1535,6 +1535,28 @@
        {
         "kind": "store_true",
         "options": [
+         "--all"
+        ],
+        "dest": "all_models",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "Select all models explicitly",
+        "group": 1
+       },       {
+        "kind": "store_true",
+        "options": [
+         "--mixed"
+        ],
+        "dest": "mixed",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "Allow both virtual staging and direct in-place changes",
+        "group": 1
+       },       {
+        "kind": "store_true",
+        "options": [
          "--changed"
         ],
         "dest": "changed",
@@ -1752,6 +1774,28 @@
         "group": 1
        },
        {
+        "kind": "store_true",
+        "options": [
+         "--all"
+        ],
+        "dest": "all_models",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "Select all models explicitly",
+        "group": 1
+       },       {
+        "kind": "store_true",
+        "options": [
+         "--mixed"
+        ],
+        "dest": "mixed",
+        "nargs": 0,
+        "const": true,
+        "default": false,
+        "help": "Allow both virtual staging and direct in-place changes",
+        "group": 1
+       },       {
         "kind": "store_true",
         "options": [
          "--changed"

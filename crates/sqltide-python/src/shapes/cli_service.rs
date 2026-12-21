@@ -354,6 +354,8 @@ shapes! {
         start_time(default = Given::None),
         events_output(default = Given::Bool(false)),
         confirmations(default = Given::EmptyTuple),
+        all_models(default = Given::Bool(false)),
+        mixed(default = Given::Bool(false)),
         changed(default = Given::Bool(false)),
         include_missing_upstream(default = Given::Bool(false)),
     }
@@ -370,6 +372,9 @@ shapes! {
         full_refresh,
         start_time,
         verbose,
+        mixed_deployment_id(default = Given::None),
+        all_models(default = Given::Bool(false)),
+        mixed(default = Given::Bool(false)),
         changed(default = Given::Bool(false)),
         include_missing_upstream(default = Given::Bool(false)),
     }
@@ -511,6 +516,8 @@ shapes! {
         start_time,
         json_output,
         verbose,
+        all_models(default = Given::Bool(false)),
+        mixed(default = Given::Bool(false)),
         changed(default = Given::Bool(false)),
         include_missing_upstream(default = Given::Bool(false)),
     }

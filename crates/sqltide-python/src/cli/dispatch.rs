@@ -443,6 +443,8 @@ pub(crate) fn dispatch_cli_command<'py>(
                     ("auto_approve", boolean(py, flag(args, "auto_approve")?)),
                     ("events_output", boolean(py, flag(args, "events")?)),
                     ("confirmations", tuple_of(py, args, "confirm")?),
+                    ("all_models", boolean(py, flag(args, "all_models")?)),
+                    ("mixed", boolean(py, flag(args, "mixed")?)),
                     ("changed", boolean(py, flag(args, "changed")?)),
                     (
                         "include_missing_upstream",
@@ -738,6 +740,8 @@ pub(crate) fn dispatch_cli_command<'py>(
                     ("deployment_id", getattr_none(args, "deployment_id")?),
                     ("json_output", json_output()?),
                     ("verbose", boolean(py, flag(args, "verbose")?)),
+                    ("all_models", boolean(py, flag(args, "all_models")?)),
+                    ("mixed", boolean(py, flag(args, "mixed")?)),
                     ("changed", boolean(py, flag(args, "changed")?)),
                     (
                         "include_missing_upstream",

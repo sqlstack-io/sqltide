@@ -41,6 +41,10 @@ class BuildRunRequest(BaseModel):
     deploymentId: str | None = None  # noqa: N815 - wire format is camelCase
     confirmations: list[str] = []
     changed: bool = False
+    allModels: bool = False  # noqa: N815
+    mixed: bool = False
+    mixedDeploymentId: str | None = None  # noqa: N815
+    fingerprint: str = ""
     includeMissingUpstream: bool = False  # noqa: N815 - wire format is camelCase
 
 

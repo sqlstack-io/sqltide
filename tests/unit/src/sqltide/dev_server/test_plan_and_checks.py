@@ -23,7 +23,7 @@ from sqltide.cli.build.constants import (
     EXPECTED_BUILD_READ_SCOPE_ENV_VAR,
     EXPECTED_BUILD_WRITE_SCOPE_ENV_VAR,
 )
-from sqltide.cli.build.models import WorkflowPreparationOptions
+from sqltide.cli.build.models import DirectWorkflowPreparation, WorkflowPreparationOptions
 from sqltide.cli.entry.constants import DEV_CLI_VARIABLES_ENV_VAR
 from sqltide.cli.entry.exceptions import CliUserError
 from sqltide.compiler.pipeline.models import CompileAnalysis
@@ -146,6 +146,73 @@ def test_given_direct_pipeline_when_planning_then_returns_direct_execution_phase
 
 @pytest.mark.parametrize(
     "test_case",
+    [DevRefactorTestCase(description="reviewed full build", expected_value=1)],
+    ids=lambda case: case.description,
+)
+def test_given_reviewed_plan_when_launching_then_only_matching_scope_starts(
+    tmp_path: Path, test_case: DevRefactorTestCase
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    client: NativeTestClient = build_state_test_client(project_dir=tmp_path)
+    with (
+        patch("sqltide._native.read_active_runs", return_value=[]),
+        patch(
+            "sqltide._native.BuildProcessManager.start", return_value={"invocationId": "new-run"}
+        ) as launch,
+    ):
+        assert client.post("/api/build", json={"selectors": []}).status_code == 400
+        plan: dict = client.get("/api/plan", params={"all": "true", "mixed": "true"}).json()
+        assert plan["pipelineCount"] == test_case.expected_value
+        assert "--all --mixed" in plan["command"]
+        request: dict[str, object] = {"allModels": True, "mixed": True, "fingerprint": "0" * 64}
+        assert client.post("/api/build", json=request).status_code == 409
+        launch.assert_not_called()
+        request["fingerprint"] = plan["fingerprint"]
+        assert client.post("/api/build", json=request).status_code == 200
+        options: dict = dict(launch.call_args.kwargs)
+        assert options["fingerprint"] == plan["fingerprint"]
+        argv, _ = build_invocation(
+            selectors=options["selectors"],
+            start_time=None,
+            execution_context=None,
+            all_models=options["all_models"],
+            mixed=options["mixed"],
+        )
+        assert "--all" in argv and "--mixed" in argv and "--select" not in argv
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DevRefactorTestCase(
+            description="extra teardown for an unchanged model", expected_value="Build plan changed"
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_reviewed_creation_when_child_adds_drop_then_same_model_scope_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, test_case: DevRefactorTestCase
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    client: NativeTestClient = build_state_test_client(project_dir=tmp_path)
+    preparation: DirectWorkflowPreparation = build_direct_plan_preparation()
+    analysis: CompileAnalysis = build_compile_callable(project_dir=tmp_path)()
+    with patch("sqltide._native.prepare_build_workflow", return_value=preparation):
+        response: NativeResponse = client.get("/api/plan", params={"select": "orders_clean"})
+    monkeypatch.setenv("SQLTIDE_REVIEWED_PLAN", response.json()["fingerprint"])
+    validate_expected_build_scope(preparation=preparation, analysis=analysis)
+    preview: MagicMock = cast(MagicMock, preparation.preview)
+    preview.plan = replace(
+        preview.plan,
+        teardown_operations=(replace(preview.plan.creation_operations[0], action="drop"),),
+    )
+    with pytest.raises(CliUserError) as rejection:
+        validate_expected_build_scope(preparation=preparation, analysis=analysis)
+    assert str(test_case.expected_value) in str(rejection.value)
+
+
+@pytest.mark.parametrize(
+    "test_case",
     [
         ModeAwarePlanTestCase(
             description="virtual plan exposes one staged phase",
@@ -194,7 +261,7 @@ def test_given_mode_aware_preparation_when_planning_then_returns_exact_execution
         test_case.expected_execution_order
     )
     assert payload["deploymentId"] == deployment_id
-    assert payload["command"].endswith(f"--deployment-id {deployment_id}")
+    assert ("--deployment-id" in payload["command"]) == (test_case.mode == "virtual")
     assert payload["upperBoundary"] == {
         "mode": "captured_at_execution",
         "continuesLive": True,
@@ -512,7 +579,13 @@ def test_given_changed_build_flags_when_starting_then_process_receives_them(
     ):
         response: NativeResponse = client.post(
             "/api/build",
-            json={"changed": True, "includeMissingUpstream": True},
+            json={
+                "changed": True,
+                "includeMissingUpstream": True,
+                "fingerprint": client.get(
+                    "/api/plan?changed=true&include_missing_upstream=true"
+                ).json()["fingerprint"],
+            },
         )
 
     assert response.status_code == 200
@@ -640,9 +713,16 @@ def test_given_planned_deployment_when_starting_build_then_launches_same_deploym
     tmp_path: Path,
 ) -> None:
     write_dev_server_project(project_dir=tmp_path)
+    (tmp_path / "pipelines/order_events/pipeline.toml").write_text(
+        'mode = "virtual"\n', encoding="utf-8"
+    )
     client: NativeTestClient = build_state_test_client(project_dir=tmp_path)
     deployment_id: str = str(test_case.expected_value)
     with (
+        patch(
+            "sqltide._native.prepare_build_workflow",
+            return_value=build_virtual_plan_preparation(deployment_id),
+        ),
         patch(
             "sqltide._native.read_active_runs",
             return_value=[],
@@ -657,6 +737,9 @@ def test_given_planned_deployment_when_starting_build_then_launches_same_deploym
             json={
                 "selectors": ["orders_clean"],
                 "deploymentId": deployment_id,
+                "fingerprint": client.get(
+                    "/api/plan", params={"select": "orders_clean", "deployment": deployment_id}
+                ).json()["fingerprint"],
             },
         )
 
@@ -1035,7 +1118,15 @@ def test_given_unresponsive_run_when_starting_build_then_conflict_explains_retry
             }
         ],
     ):
-        response: NativeResponse = client.post("/api/build", json={"selectors": ["orders_clean"]})
+        response: NativeResponse = client.post(
+            "/api/build",
+            json={
+                "selectors": ["orders_clean"],
+                "fingerprint": client.get("/api/plan", params={"select": "orders_clean"}).json()[
+                    "fingerprint"
+                ],
+            },
+        )
 
     assert response.status_code == 409
     assert response.json()["detail"] == test_case.expected_value
@@ -1092,7 +1183,15 @@ def test_given_active_run_scope_when_starting_build_then_only_overlap_conflicts(
             return_value=launch_payload,
         ) as start_build,
     ):
-        response: NativeResponse = client.post("/api/build", json={"selectors": ["orders_clean"]})
+        response: NativeResponse = client.post(
+            "/api/build",
+            json={
+                "selectors": ["orders_clean"],
+                "fingerprint": client.get("/api/plan", params={"select": "orders_clean"}).json()[
+                    "fingerprint"
+                ],
+            },
+        )
 
     assert response.status_code == test_case.expected_status
     assert start_build.called is test_case.expected_started
@@ -1128,7 +1227,9 @@ def test_given_build_exceeding_pipeline_limit_when_starting_then_rejects_before_
     client: NativeTestClient = build_state_test_client(project_dir=tmp_path)
 
     with patch("sqltide._native.BuildProcessManager.start") as start_build:
-        response: NativeResponse = client.post("/api/build", json={"selectors": []})
+        response: NativeResponse = client.post(
+            "/api/build", json={"selectors": [], "allModels": True}
+        )
 
     assert response.status_code == 400
     assert str(test_case.expected_value) in response.text

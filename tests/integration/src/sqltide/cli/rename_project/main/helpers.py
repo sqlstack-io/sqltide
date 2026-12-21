@@ -127,14 +127,14 @@ def built_shop_project(
     arguments: tuple[str, ...] = connection_arguments(
         settings=settings, project_dir=project_dir, database=database
     )
-    assert run_cli(("sqt", "build", "--auto-approve", *arguments)) == 0
+    assert run_cli(("sqt", "build", "--all", "--auto-approve", *arguments)) == 0
     return project_dir, arguments
 
 
 def plan_json(arguments: tuple[str, ...], capsys: pytest.CaptureFixture[str]) -> str:
     """The `sqt plan --json` output for the project."""
     _ = capsys.readouterr()
-    assert run_cli(("sqt", "plan", "--json", *arguments)) == 0
+    assert run_cli(("sqt", "plan", "--all", "--json", *arguments)) == 0
     return capsys.readouterr().out
 
 

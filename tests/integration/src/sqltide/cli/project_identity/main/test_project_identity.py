@@ -74,7 +74,7 @@ def test_given_history_under_directory_name_when_writing_then_it_moves_to_the_na
         settings=clickhouse_connection_settings,
     )
 
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "plan", "--all", *arguments)) == 0
     previewed: dict[str, str] = invocation_identities(
         clickhouse_client, database=clickhouse_database, invocation_ids=invocation_ids
     )
@@ -146,9 +146,10 @@ def test_given_same_directory_name_when_both_projects_build_then_histories_stay_
     ]
 
     built: list[int] = [
-        run_cli(("sqt", "build", "--auto-approve", *arguments)) for _, arguments in projects
+        run_cli(("sqt", "build", "--all", "--auto-approve", *arguments))
+        for _, arguments in projects
     ]
-    rebuilt: int = run_cli(("sqt", "build", "--auto-approve", *projects[0][1]))
+    rebuilt: int = run_cli(("sqt", "build", "--all", "--auto-approve", *projects[0][1]))
 
     assert built == [0, 0]
     assert rebuilt == 0

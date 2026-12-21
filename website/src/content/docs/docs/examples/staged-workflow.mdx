@@ -48,7 +48,7 @@ SELECT order_id, total_cents FROM tbl__large_orders ORDER BY order_id;
 ## 2. Publish both models
 
 ```bash
-sqt build
+sqt build --all
 sqt deployment promote --latest
 sqt playground query large.sql
 ```
@@ -59,8 +59,8 @@ Type `y` when `sqt build` asks. The query returns orders 1, 2 and 3.
 
 ```bash
 cp revisions/completed_orders.sql pipelines/pl__orders/order_report.sql
-sqt plan
-sqt build
+sqt plan --all
+sqt build --all
 ```
 
 `order_report` now keeps only completed orders. The plan rebuilds it and `large_orders`, which

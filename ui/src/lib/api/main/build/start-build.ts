@@ -1,5 +1,6 @@
 import { requestBuildStart } from '$lib/api/_api/build';
 import type { BuildStartResult } from '$lib/api/types';
+import type { BuildReview } from '$lib/planning/types';
 
 export async function startBuild(
 	selectors: string[],
@@ -7,7 +8,8 @@ export async function startBuild(
 	confirmations: string[] = [],
 	deploymentId: string | null = null,
 	changed: boolean = false,
-	includeMissingUpstream: boolean = false
+	includeMissingUpstream: boolean = false,
+	review?: BuildReview
 ): Promise<BuildStartResult> {
 	return requestBuildStart(
 		selectors,
@@ -15,6 +17,7 @@ export async function startBuild(
 		confirmations,
 		deploymentId,
 		changed,
-		includeMissingUpstream
+		includeMissingUpstream,
+		review
 	);
 }

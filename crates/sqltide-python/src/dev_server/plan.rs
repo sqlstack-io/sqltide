@@ -433,6 +433,37 @@ fn existing_warnings<'py>(payload: &Bound<'py, PyDict>) -> PyResult<Vec<Any<'py>
     }
 }
 
+/// Bind review to ordered physical actions and logical scope, excluding timings and live counts.
+pub(crate) fn review_scope<'py>(
+    payload: &Any<'py>,
+    preparation: &Any<'py>,
+    analysis: &Any<'py>,
+) -> PyResult<(String, usize)> {
+    use crate::build_workflow::{prepared_pipeline_scope, resolve_prepared_build_scope};
+    use sha2::{Digest, Sha256};
+    let py = payload.py();
+    let (writes, reads) = resolve_prepared_build_scope(py, preparation)?;
+    let pipelines = prepared_pipeline_scope(py, preparation, analysis)?;
+    let mut owners = std::collections::BTreeSet::new();
+    for model in get(&get(analysis, "compiled_project")?, "models")?.try_iter()? {
+        let model = model?;
+        if writes.contains(crate::build_workflow::identity(&get(&model, "key")?)?)? {
+            owners.insert(get(&model, "pipeline_name")?.extract::<String>()?);
+        }
+    }
+    let sorted = attr(py, "builtins", "sorted")?;
+    let scope = py_kwargs!(py;
+        database = payload.get_item("database")?,
+        phases = payload.get_item("phases")?,
+        protections = payload.get_item("protections")?,
+        writes = sorted.call1((writes,))?,
+        reads = sorted.call1((reads,))?,
+        pipelines = sorted.call1((pipelines,))?,
+    )?;
+    let json = crate::artifacts::json_dumps_compact(scope.as_any())?;
+    Ok((format!("{:x}", Sha256::digest(json)), owners.len()))
+}
+
 /// Serialize the exact mode-aware preparation the UI can execute.
 #[pyfunction]
 #[pyo3(signature = (*, preparation, analysis, selectors, planned_at, replay_row_counts, command))]

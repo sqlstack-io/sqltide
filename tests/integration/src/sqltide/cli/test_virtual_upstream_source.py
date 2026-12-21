@@ -63,7 +63,7 @@ def test_given_downstream_only_change_when_promoted_then_live_rows_keep_arriving
 
     def build_and_promote() -> None:
         options: tuple[str, ...] = ("--project-dir", str(project))
-        assert run_cli(("sqt", "build", "--auto-approve", *options)) == 0
+        assert run_cli(("sqt", "build", "--all", "--auto-approve", *options)) == 0
         assert run_cli(("sqt", "deployment", "promote", "--latest", *options)) == 0
 
     def report() -> tuple[str, ...]:
@@ -136,7 +136,7 @@ def test_given_superseded_upstream_when_promoting_candidate_then_promotion_is_re
     )
 
     def build(*arguments: str) -> int:
-        return run_cli(("sqt", "build", "--auto-approve", *arguments, *options))
+        return run_cli(("sqt", "build", "--all", "--auto-approve", *arguments, *options))
 
     def promote(*arguments: str) -> int:
         return run_cli(("sqt", "deployment", "promote", *arguments, *options))
@@ -215,7 +215,7 @@ def test_given_upstream_without_arrival_column_when_downstream_changes_then_buil
         )
 
     def build_and_promote() -> None:
-        assert run_cli(("sqt", "build", "--auto-approve", *options)) == 0
+        assert run_cli(("sqt", "build", "--all", "--auto-approve", *options)) == 0
         assert run_cli(("sqt", "deployment", "promote", "--latest", *options)) == 0
 
     def report() -> tuple[str, ...]:
@@ -281,7 +281,7 @@ def test_given_build_failing_during_replay_when_promoting_then_promotion_is_refu
     )
 
     def build(*arguments: str) -> int:
-        return run_cli(("sqt", "build", "--auto-approve", *arguments, *options))
+        return run_cli(("sqt", "build", "--all", "--auto-approve", *arguments, *options))
 
     def promote(*arguments: str) -> int:
         return run_cli(("sqt", "deployment", "promote", *arguments, *options))

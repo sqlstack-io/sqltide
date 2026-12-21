@@ -25,7 +25,7 @@ pipeline_mode = "direct"
 ## Plan behavior
 
 ```bash
-sqt plan
+sqt plan --all
 sqt plan --select orders
 sqt plan --select pipeline:order_events
 sqt plan --select orders --start-time 2026-07-01T00:00:00Z
@@ -33,7 +33,7 @@ sqt plan --select orders --start-time 2026-07-01T00:00:00Z
 
 A direct plan follows these rules:
 
-- no selector rebuilds every model
+- `--all` rebuilds every model
 - a selector includes the selected model or pipeline and all downstream models
 - upstream prerequisites outside the execution closure are preserved
 - matching warehouse state does not prune a requested rebuild
@@ -50,10 +50,10 @@ ordinary direct build already replays all retained source history.
 ## Build behavior
 
 ```bash
-sqt build
+sqt build --all
 sqt build --select orders
 sqt build --select orders --start-time 2026-07-01T00:00:00Z
-sqt build --auto-approve
+sqt build --all --auto-approve
 ```
 
 One build:

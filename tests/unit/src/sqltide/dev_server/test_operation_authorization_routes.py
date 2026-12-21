@@ -55,9 +55,14 @@ def test_given_pipeline_build_role_when_starting_build_then_http_boundary_enforc
             json=test_case.body,
             headers=proxy_proof_headers(username="bob"),
         )
+        plan: NativeResponse = client.get(
+            "/api/plan",
+            params={"select": "orders_clean"},
+            headers=proxy_proof_headers(username="alice"),
+        )
         allowed: NativeResponse = client.post(
             test_case.path,
-            json=test_case.body,
+            json={**test_case.body, "fingerprint": plan.json()["fingerprint"]},
             headers=proxy_proof_headers(username="alice"),
         )
 

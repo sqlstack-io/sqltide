@@ -37,7 +37,7 @@ one model, `pipelines/pl__orders/order_report.sql`. Consumers query its stable n
 ## 3. Publish the first version
 
 ```bash
-sqt build
+sqt build --all
 sqt deployment promote --latest
 sqt playground query consumer.sql
 ```
@@ -50,7 +50,7 @@ query returns orders 1, 2 and 3.
 
 ```bash
 cp revisions/completed_orders.sql pipelines/pl__orders/order_report.sql
-sqt build
+sqt build --all
 sqt playground query consumer.sql --compare
 ```
 

@@ -2,6 +2,8 @@ import { readApiResponse } from '$lib/api/_api/read-response';
 import { apiFetch } from '$lib/auth/main/api-fetch';
 
 type PlanRequestOptions = {
+	allModels?: boolean;
+	mixed?: boolean;
 	selectors: string[];
 	changed?: boolean;
 	includeMissingUpstream?: boolean;
@@ -13,6 +15,8 @@ type PlanRequestOptions = {
 
 export async function requestPlan(options: PlanRequestOptions): Promise<Record<string, unknown>> {
 	const params: URLSearchParams = new URLSearchParams();
+	if (options.allModels) params.set('all', 'true');
+	if (options.mixed) params.set('mixed', 'true');
 	for (const selector of options.selectors) params.append('select', selector);
 	if (options.changed) params.set('changed', 'true');
 	if (options.includeMissingUpstream) params.set('include_missing_upstream', 'true');

@@ -651,3 +651,10 @@ class VirtualFailedReplayPromotionIntegrationTestCase:
     description: str
     failed_deployment_id: str
     expected_refusal: str
+
+
+@dataclass(frozen=True)
+class BuildScopeTestCase:
+    description: str
+    deployment_id: str
+    expected_shadow: str

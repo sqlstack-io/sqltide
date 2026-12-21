@@ -87,7 +87,15 @@ export type PlanSqlChangeStatus =
 	| 'no_query_change'
 	| 'baseline_unavailable';
 export type ReplayWindow = { mode: 'full' } | { mode: 'from'; startTime: string };
+export type BuildReview = {
+	allModels: boolean;
+	mixed: boolean;
+	fingerprint: string;
+	mixedDeploymentId: string | null;
+};
 type PlanBase = {
+	fingerprint?: string;
+	pipelineCount?: number;
 	adapter: string;
 	database: string;
 	userScope: Selector[];

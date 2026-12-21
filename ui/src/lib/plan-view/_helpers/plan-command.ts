@@ -8,6 +8,8 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 		.split(/\s+/)
 		.filter(Boolean);
 	const selectors: Selector[] = [];
+	const allModels: boolean = tokens.includes('--all');
+	const mixed: boolean = tokens.includes('--mixed');
 	let changed: boolean = false;
 	let includeMissingUpstream: boolean = false;
 	let start: string | null = null;
@@ -33,6 +35,9 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 			index += 1;
 		}
 	}
+	if (allModels && (changed || selectors.length)) {
+		throw new Error('--all cannot be combined with --select or --changed');
+	}
 	if (changed && selectors.length > 0) {
 		throw new Error('--changed cannot be combined with --select');
 	}
@@ -47,6 +52,8 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 		}
 	}
 	return {
+		allModels,
+		mixed,
 		selectors,
 		changed,
 		includeMissingUpstream,

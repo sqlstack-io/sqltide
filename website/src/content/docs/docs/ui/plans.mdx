@@ -13,8 +13,10 @@ The UI launches direct, virtual, and mixed plans through the same
 `sqt build --auto-approve --events` execution path as the CLI. Protected pipelines still require
 their exact configured confirmation values. Virtual work remains staged until promotion.
 
-The plan you see reserves nothing. When you launch the build, SQLTide plans again against the
-warehouse as it is then, so the build can differ from the plan you saw.
+Choose a model or pipeline, **Changed models only**, or **All models** before executing.
+For both modes together, opt into **Allow mixed**. Check the modes and pipeline count next to
+Execute. The server and build process each compare the fresh plan with the reviewed fingerprint.
+If the scope or physical actions changed, review a new plan before trying again.
 
 The UI is pinned to the target and database used to launch `sqt dev`. Displayed commands omit that
 internal context, and the command box rejects target, database, connection, project, and variable

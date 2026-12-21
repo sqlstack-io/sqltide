@@ -157,9 +157,17 @@ fn preparation_options<'py>(
             ("metadata_database", metadata_database),
             ("selectors", field("selectors")?),
             ("deployment_id", field("deployment_id")?),
+            (
+                "mixed_deployment_id",
+                py.import("os")?
+                    .getattr("environ")?
+                    .call_method1("get", ("SQLTIDE_REVIEWED_MIXED_ID",))?,
+            ),
             ("full_refresh", field("full_refresh")?),
             ("start_time", field("start_time")?),
             ("verbose", field("verbose")?),
+            ("all_models", field("all_models")?),
+            ("mixed", field("mixed")?),
             ("changed", field("changed")?),
             (
                 "include_missing_upstream",
@@ -257,14 +265,13 @@ fn run_build<'py>(
         "start_invocation",
         &[("invocation_id", invocation_id)],
     )?;
-    let mut resolved_database: Value<'py> = or(options.getattr("database")?, &text(py, ""))?;
+    let mut resolved_database: Value<'py> = none(py);
     let mut attempt = || -> PyResult<Value<'py>> {
         for flag in ["json", "events"] {
             if options.getattr(format!("{flag}_output"))?.is_truthy()?
                 && !options.getattr("auto_approve")?.is_truthy()?
             {
                 let message: String = format!("--{flag} requires --auto-approve for build");
-                persist_failed_build(py, &started, options, client, text(py, &message), none(py))?;
                 let error: PyErr = crate::cli::python::user_error(
                     py,
                     &message,
@@ -294,9 +301,45 @@ fn run_build<'py>(
             &pipelines,
             options.getattr("database")?,
         )?;
+        let preparation_options: Value<'py> =
+            preparation_options(py, options, options.getattr("metadata_database")?)?;
+        let planning_started: Instant = Instant::now();
+        let preparation: Value<'py> = native(
+            py,
+            "prepare_validated_build",
+            &[
+                ("analysis", analysis.clone()),
+                ("options", preparation_options),
+                ("client", client.clone()),
+                ("adapter_profile", adapter_profile.clone()),
+            ],
+        )?;
+        let planning_ms: Value<'py> = elapsed_ms(py, planning_started)?;
         resolved_database = database.clone();
         let observability_started: Instant = Instant::now();
         let metadata_database: Value<'py> = or(options.getattr("metadata_database")?, &database)?;
+        if client.hasattr("rename_streambuild_metadata")? {
+            let mut databases = vec![database.clone()];
+            if !metadata_database.eq(&database)? {
+                databases.push(metadata_database.clone());
+            }
+            for target in databases {
+                client.call_method1("rename_streambuild_metadata", (&target,))?;
+                if !loaded_project.is_none() && !loaded_project.getattr("configuration")?.is_none()
+                {
+                    let project_dir = loaded_project
+                        .getattr("configuration")?
+                        .getattr("project_source")?
+                        .getattr("file_path")?
+                        .getattr("parent")?;
+                    client.call_method(
+                        "move_directory_run_history",
+                        (),
+                        Some(&crate::py_kwargs!(py; database = target, project_dir = project_dir)?),
+                    )?;
+                }
+            }
+        }
         call(
             py,
             INITIALIZE_OBSERVABILITY,
@@ -306,6 +349,8 @@ fn run_build<'py>(
                 ("database", metadata_database.clone()),
             ],
         )?;
+        let preparation =
+            crate::build_workflow::refresh_metadata_assertions(py, preparation, client)?;
         let project_identity: Value<'py> = native(
             py,
             "resolve_manifest_project_identity",
@@ -341,20 +386,6 @@ fn run_build<'py>(
             ],
         )?;
         let observability_ms: Value<'py> = elapsed_ms(py, observability_started)?;
-        let preparation_options: Value<'py> =
-            preparation_options(py, options, options.getattr("metadata_database")?)?;
-        let planning_started: Instant = Instant::now();
-        let preparation: Value<'py> = native(
-            py,
-            "prepare_validated_build",
-            &[
-                ("analysis", analysis),
-                ("options", preparation_options),
-                ("client", client.clone()),
-                ("adapter_profile", adapter_profile.clone()),
-            ],
-        )?;
-        let planning_ms: Value<'py> = elapsed_ms(py, planning_started)?;
         print_phase(
             py,
             options,
@@ -406,14 +437,16 @@ fn run_build<'py>(
             || error.is_instance_of::<PyOSError>(py)
         {
             let message: Value<'py> = error.value(py).str()?.into_any();
-            persist_failed_build(
-                py,
-                &started,
-                options,
-                client,
-                message.clone(),
-                resolved_database.clone(),
-            )?;
+            if !resolved_database.is_none() {
+                persist_failed_build(
+                    py,
+                    &started,
+                    options,
+                    client,
+                    message.clone(),
+                    resolved_database.clone(),
+                )?;
+            }
             print(py, &rendered_error(py, &error)?, true)?;
             return int(py, 1);
         }

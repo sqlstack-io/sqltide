@@ -11,6 +11,8 @@ export type PlanStatusInput = {
 };
 
 export type BuildCommandParts = {
+	readonly allModels?: boolean;
+	readonly mixed?: boolean;
 	readonly selectors: Selector[];
 	readonly changed: boolean;
 	readonly includeMissingUpstream: boolean;
@@ -29,6 +31,8 @@ export type ParsedPlanLocation = {
 };
 
 export type ParsedPlanCommand = {
+	readonly allModels: boolean;
+	readonly mixed: boolean;
 	readonly selectors: Selector[];
 	readonly changed: boolean;
 	readonly includeMissingUpstream: boolean;

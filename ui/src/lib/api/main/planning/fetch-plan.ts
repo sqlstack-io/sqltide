@@ -5,6 +5,8 @@ import type { Project } from '$lib/domain/types';
 import type { Plan } from '$lib/planning/types';
 
 type FetchPlanOptions = {
+	allModels?: boolean;
+	mixed?: boolean;
 	selectors: string[];
 	changed?: boolean;
 	includeMissingUpstream?: boolean;

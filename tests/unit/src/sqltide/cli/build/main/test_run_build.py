@@ -15,6 +15,7 @@ from sqltide.executor.backfill.models import BackfillDeploymentIdentity
 from sqltide.executor.observability.constants import RUN_INVOCATION_ID_ENV_VAR
 from sqltide.executor.workflow.models import PublishedBuildWorkflow
 from tests.unit.src.sqltide.cli.build.main._test_types import (
+    BuildScopeTestCase,
     CliAllowedPipelineLimitTestCase,
     CliBuildArtifactTestCase,
     CliBuildGateTestCase,
@@ -63,7 +64,7 @@ from tests.unit.src.sqltide.compiler.planner.helpers import (
             expected_exit_code=1,
             expected_stderr_fragment="--json requires --auto-approve for build",
             expected_stdout_fragment="",
-            expected_invocation_outcome="failed",
+            expected_invocation_outcome="",
         ),
         CliBuildGateTestCase(
             description="a declined confirmation cancels before any warehouse write",
@@ -93,6 +94,7 @@ def test_given_build_command_gates_when_running_then_it_refuses_before_writing(
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
         json_output=test_case.json_output,
         auto_approve=test_case.auto_approve,
         connection=connection,
@@ -104,7 +106,68 @@ def test_given_build_command_gates_when_running_then_it_refuses_before_writing(
     assert test_case.expected_stdout_fragment in captured.out
     assert not (tmp_path / "target/run/build/plan.json").exists()
     assert connection.workflow_mutation_statements == []
-    assert connection.invocation_observations[0].outcome == test_case.expected_invocation_outcome
+    assert tuple(item.outcome for item in connection.invocation_observations) == tuple(
+        filter(None, (test_case.expected_invocation_outcome,))
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        BuildScopeTestCase(
+            description="unselected deployment",
+            deployment_id="20260811T120000Z_plan",
+            expected_error="--all",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_ambiguous_scope_when_building_then_refuses_before_writes(
+    test_case: BuildScopeTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    write_mixed_scope_project(project_root=tmp_path)
+    connection: RecordingAdapterConnection = build_mixed_scope_project_connection()
+    deployment: str = test_case.deployment_id
+
+    def refuse(
+        *,
+        all_models: bool = False,
+        mixed: bool = False,
+        selectors: tuple[str, ...] = (),
+        deployment_id: str | None = None,
+    ) -> str:
+        assert (
+            run_scope_project_build_with_connection(
+                project_root=tmp_path,
+                json_output=False,
+                events_output=True,
+                auto_approve=True,
+                connection=connection,
+                selectors=selectors,
+                all_models=all_models,
+                mixed=mixed,
+                deployment_id=deployment_id,
+            )
+            == 1
+        )
+        assert not connection.workflow_mutation_statements
+        assert not connection.invocation_observations
+        assert not connection.target_mutation_lock_events
+        return capsys.readouterr().err
+
+    assert test_case.expected_error in refuse(deployment_id=deployment)
+    assert "cannot be combined" in refuse(all_models=True, selectors=("alpha",))
+    assert "--deployment-id" in refuse(selectors=("alpha",), deployment_id=deployment)
+    assert "--deployment-id" in refuse(all_models=True, mixed=True, deployment_id=deployment)
+    message: str = refuse(all_models=True)
+    assert "--mixed" in message
+    assert "virtual pipelines: pl__virtual_orders" in message
+    assert "direct pipelines: pl__orders" in message
+    monkeypatch.setenv("SQLTIDE_REVIEWED_PLAN", "0" * 64)
+    assert "Build plan changed" in refuse(selectors=("alpha",))
 
 
 @pytest.mark.parametrize(
@@ -138,6 +201,7 @@ confirmation = "{test_case.confirmation}"
 
     rejected_exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
         json_output=False,
         auto_approve=True,
         connection=rejected_connection,
@@ -149,6 +213,7 @@ confirmation = "{test_case.confirmation}"
 
     accepted_exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
         json_output=False,
         auto_approve=True,
         connection=build_scope_project_connection(),
@@ -182,6 +247,7 @@ def test_given_interrupted_execution_when_building_then_cancelled_invocation_is_
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
         json_output=False,
         auto_approve=True,
         connection=connection,
@@ -271,6 +337,7 @@ def test_given_direct_build_when_reporting_then_only_existing_relations_are_drop
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
         json_output=True,
         auto_approve=True,
         connection=connection,
@@ -370,6 +437,8 @@ def test_given_mixed_pipeline_modes_when_building_then_virtual_runs_before_direc
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
+        mixed=True,
         json_output=False,
         auto_approve=True,
         connection=connection,
@@ -436,6 +505,8 @@ def test_given_virtual_phase_failure_when_building_mixed_then_lock_releases_and_
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
+        mixed=True,
         json_output=test_case.json_output,
         auto_approve=True,
         connection=connection,
@@ -485,6 +556,8 @@ def test_given_direct_phase_failure_when_building_mixed_json_then_lock_releases(
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
+        mixed=True,
         json_output=test_case.json_output,
         auto_approve=True,
         connection=connection,
@@ -528,6 +601,8 @@ def test_given_exceeded_pipeline_limit_when_running_then_rejects_before_mutation
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
+        mixed=True,
         json_output=False,
         auto_approve=True,
         connection=connection,
@@ -699,6 +774,8 @@ def test_given_mixed_pipeline_modes_when_emitting_events_then_each_phase_has_exa
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
+        mixed=True,
         json_output=False,
         auto_approve=True,
         connection=build_mixed_scope_project_connection(),
@@ -757,6 +834,8 @@ def test_given_mixed_pipeline_modes_when_building_json_then_it_emits_one_documen
 
     exit_code: int = run_scope_project_build_with_connection(
         project_root=tmp_path,
+        all_models=True,
+        mixed=True,
         json_output=True,
         auto_approve=True,
         connection=connection,

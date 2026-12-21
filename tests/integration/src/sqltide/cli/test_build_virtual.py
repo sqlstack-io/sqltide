@@ -218,6 +218,7 @@ def test_given_virtual_build_command_when_running_then_it_behaves_as_expected(
                 database=clickhouse_database,
                 metadata_database=clickhouse_database,
                 selectors=test_case.selectors,
+                all_models=not test_case.selectors and not test_case.full_refresh,
                 deployment_id=test_case.deployment_id,
                 full_refresh=test_case.full_refresh,
                 start_time=test_case.start_time,
@@ -315,6 +316,7 @@ def test_given_virtual_fan_in_when_executing_artifacts_then_all_forms_match(
             connection=connection,
         )
         command_capture: CaptureResult[str] = capsys.readouterr()
+        assert command_exit_code == test_case.expected_exit_code, command_capture.err
         numbered: PublishedBuildWorkflow = publish_virtual_workflow(
             project_root=tmp_path,
             database=databases[1],
@@ -360,7 +362,6 @@ def test_given_virtual_fan_in_when_executing_artifacts_then_all_forms_match(
         clickhouse_client.command(f"DROP DATABASE IF EXISTS {combined_database} SYNC")
         connection.close()
 
-    assert command_exit_code == test_case.expected_exit_code, command_capture.err
     assert tuple(result[0] for result in numbered_results) == tuple(
         test_case.expected_exit_code for _result in numbered_results
     )
@@ -427,6 +428,7 @@ def test_given_candidate_relation_created_during_confirmation_when_building_then
                 database=clickhouse_database,
                 metadata_database=clickhouse_database,
                 selectors=(),
+                all_models=True,
                 deployment_id=test_case.deployment_id,
                 full_refresh=False,
                 start_time=None,

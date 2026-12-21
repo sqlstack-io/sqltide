@@ -395,6 +395,7 @@ def run_sqltide_virtual_build_cli(
     _run_sqltide_cli(
         command=(
             "build",
+            "--all",
             "--project-dir",
             str(project_dir),
             "--host",
@@ -422,6 +423,7 @@ def run_sqltide_build_cli(
     _run_sqltide_cli(
         command=(
             "build",
+            "--all",
             "--project-dir",
             str(project_dir),
             "--host",

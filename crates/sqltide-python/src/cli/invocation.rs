@@ -680,12 +680,19 @@ fn resolve_invocation_connection<'py>(
         return Ok(borrowed(Some(provided.clone())));
     }
     let config: Bound<'py, PyAny> = resolve_invocation_connection_config(py, invocation)?;
+    // A build must validate the selection and reviewed plan before even metadata DDL.
+    // Its entry point performs connection migrations after that gate.
+    let databases = if invocation.command == "build" {
+        Vec::new()
+    } else {
+        metadata_databases(invocation)?
+    };
     Ok(OwnedConnection {
         connection: Some(connect(
             py,
             &invocation.adapter,
             &config,
-            &metadata_databases(invocation)?,
+            &databases,
             history_project_dir(invocation)?.as_ref(),
         )?),
         close_after_command: true,
