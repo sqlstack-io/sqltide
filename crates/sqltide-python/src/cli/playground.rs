@@ -452,7 +452,7 @@ fn start(py: Python<'_>, project: &Bound<'_, PyAny>, created: Option<&str>) -> P
     let mut lines: Vec<String> = vec![running, String::new()];
     let mut next: Vec<(String, String)> = vec![(format!("cd {directory}"), String::new())];
     next.push((
-        "sqt build".to_owned(),
+        "sqt build --all".to_owned(),
         "shows the plan, then builds the first version".to_owned(),
     ));
     next.push((
@@ -669,7 +669,7 @@ fn candidate_relations(
         return Err(user_error(
             py,
             "There is no staged deployment to read.",
-            Some("Change a model, then run sqt build."),
+            Some("Change a model, then run sqt build --all."),
         ));
     };
     let suffix: String = format!("__{deployment_id}");

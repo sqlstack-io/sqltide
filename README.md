@@ -93,8 +93,8 @@ FROM __source("orders")
 ```bash
 sqt discover    # inspect authored resources
 sqt compile     # validate offline
-sqt plan        # read-only warehouse plan
-sqt build       # confirm and execute
+sqt plan --all   # preview every model
+sqt build --all  # confirm and execute
 sqt test
 sqt audit
 sqt dev         # local UI at 127.0.0.1:8000

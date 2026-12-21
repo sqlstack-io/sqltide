@@ -110,9 +110,38 @@ fn prepare_build_workflow<'py>(
             return prepare_direct(py, analysis, options, client, adapter_profile, &start_time);
         }
         (Some(direct_names), Some(virtual_names)) => {
+            if !options.getattr("deployment_id")?.is_none() {
+                return Err(user_error(
+                    py,
+                    "--deployment-id requires virtual models only; selection includes direct models",
+                ));
+            }
+            if !truthy(options, "mixed")? {
+                let mut direct = std::collections::BTreeSet::new();
+                let mut staged = std::collections::BTreeSet::new();
+                for model in items(&analysis.getattr("compiled_project")?.getattr("models")?)? {
+                    let name: String = model.getattr("key")?.getattr("name")?.extract()?;
+                    let pipeline: String = model.getattr("pipeline_name")?.extract()?;
+                    if direct_names.contains(&name) {
+                        direct.insert(pipeline);
+                    } else if virtual_names.contains(&name) {
+                        staged.insert(pipeline);
+                    }
+                }
+                return Err(user_error(
+                    py,
+                    &format!(
+                        "Selection spans virtual pipelines: {}; direct pipelines: {}. Use --mixed to stage virtual models and apply direct changes in place.",
+                        staged.into_iter().collect::<Vec<_>>().join(", "),
+                        direct.into_iter().collect::<Vec<_>>().join(", ")
+                    ),
+                ));
+            }
+            let reviewed_id = options.getattr("mixed_deployment_id")?;
             let virtual_options: Value<'py> = replace(
                 options,
                 &[
+                    ("deployment_id", reviewed_id),
                     ("selectors", strings(py, virtual_names)?),
                     ("include_missing_upstream", boolean(py, false)?),
                 ],
@@ -121,7 +150,6 @@ fn prepare_build_workflow<'py>(
                 options,
                 &[
                     ("selectors", strings(py, direct_names)?),
-                    ("deployment_id", none(py)),
                     ("full_refresh", boolean(py, false)?),
                 ],
             )?;
@@ -563,9 +591,66 @@ fn prepare_virtual<'py>(
     )
 }
 
+/// On first use, observability initialization creates the deployment and publication
+/// tables. Render their preflight assertions against that catalog, keeping the confirmed
+/// plan, target catalog, physical names and deployment identity fixed.
+pub(crate) fn refresh_metadata_assertions<'py>(
+    py: Python<'py>,
+    preparation: Value<'py>,
+    client: &Value<'py>,
+) -> PyResult<Value<'py>> {
+    let (direct, virtual_) = phases(&preparation)?;
+    let Some(phase) = virtual_ else {
+        return Ok(preparation);
+    };
+    let request = phase.getattr("request")?;
+    let names = request
+        .getattr("confirmed_metadata_catalog")?
+        .call_method0("relation_names")?;
+    let constants = py.import("sqltide.adapter.constants")?;
+    let deployments = constants.getattr("METADATA_DEPLOYMENTS_TABLE_NAME")?;
+    let publications = constants.getattr("METADATA_PUBLISH_HISTORY_TABLE_NAME")?;
+    if names.contains(&deployments)? && names.contains(&publications)? {
+        return Ok(preparation);
+    }
+    let catalog = client.call_method1("load_catalog", (request.getattr("metadata_database")?,))?;
+    let current = catalog.call_method0("relation_names")?;
+    if current.contains(&deployments)? == names.contains(&deployments)?
+        && current.contains(&publications)? == names.contains(&publications)?
+    {
+        return Ok(preparation);
+    }
+    let request = replace(&request, &[("confirmed_metadata_catalog", catalog)])?;
+    let workflow = native(
+        py,
+        "assemble_virtual_build_workflow",
+        &[
+            ("request", request.clone()),
+            ("client", client.clone()),
+            (
+                "plan_json",
+                phase.getattr("workflow")?.getattr("plan_json")?,
+            ),
+        ],
+    )?;
+    let phase = replace(&phase, &[("request", request), ("workflow", workflow)])?;
+    if direct.is_some() {
+        replace(&preparation, &[("virtual", phase)])
+    } else {
+        Ok(phase)
+    }
+}
+
 fn validate_common_flags(py: Python<'_>, options: &Value<'_>) -> PyResult<()> {
     let changed: bool = truthy(options, "changed")?;
     let selected: bool = truthy(options, "selectors")?;
+    let all = truthy(options, "all_models")?;
+    if all && (selected || changed) {
+        return Err(user_error(
+            py,
+            "--all cannot be combined with --select or --changed",
+        ));
+    }
     let full_refresh: bool = truthy(options, "full_refresh")?;
     let start_time: bool = !options.getattr("start_time")?.is_none();
     if changed && selected {
@@ -583,7 +668,7 @@ fn validate_common_flags(py: Python<'_>, options: &Value<'_>) -> PyResult<()> {
             "--full-refresh cannot be combined with --start-time",
         ));
     }
-    if (full_refresh || start_time) && !selected && !changed {
+    if (full_refresh || start_time) && !selected && !changed && !all {
         let required_flag: &str = if full_refresh {
             "--full-refresh"
         } else {
@@ -592,6 +677,12 @@ fn validate_common_flags(py: Python<'_>, options: &Value<'_>) -> PyResult<()> {
         return Err(user_error(
             py,
             &format!("{required_flag} requires --changed or at least one --select"),
+        ));
+    }
+    if !selected && !changed && !all {
+        return Err(user_error(
+            py,
+            "Choose a build scope with --select, --changed or --all",
         ));
     }
     Ok(())
@@ -682,6 +773,7 @@ fn prepare_validated_build<'py>(
     client: &Value<'py>,
     adapter_profile: &Value<'py>,
 ) -> PyResult<Value<'py>> {
+    validate_common_flags(py, options)?;
     let dynamic_selection: bool =
         truthy(options, "changed")? || truthy(options, "include_missing_upstream")?;
     if !dynamic_selection {
@@ -761,7 +853,7 @@ fn identities<'py>(py: Python<'py>, keys: &[Value<'py>]) -> PyResult<Bound<'py, 
 
 /// Exact write and read identities of a connected preparation.
 #[pyfunction]
-fn resolve_prepared_build_scope<'py>(
+pub(crate) fn resolve_prepared_build_scope<'py>(
     py: Python<'py>,
     preparation: &Value<'py>,
 ) -> PyResult<(Bound<'py, PyFrozenSet>, Bound<'py, PyFrozenSet>)> {
@@ -772,7 +864,7 @@ fn resolve_prepared_build_scope<'py>(
 /// `type:name=pipeline` for every scoped key that a compiled model owns.
 #[pyfunction]
 #[pyo3(signature = (*, preparation, analysis))]
-fn prepared_pipeline_scope<'py>(
+pub(crate) fn prepared_pipeline_scope<'py>(
     py: Python<'py>,
     preparation: &Value<'py>,
     analysis: &Value<'py>,
@@ -825,6 +917,24 @@ fn validate_expected_build_scope_py<'py>(
     validate_expected_build_scope(py, preparation, analysis)
 }
 
+pub(crate) fn reviewed_fingerprint<'py>(
+    py: Python<'py>,
+    preparation: &Value<'py>,
+    analysis: &Value<'py>,
+) -> PyResult<String> {
+    let payload = crate::dev_server::plan::build_mode_aware_plan_payload(
+        py,
+        preparation.clone(),
+        analysis.clone(),
+        strings(py, &[])?,
+        none(py),
+        PyDict::new(py).into_any(),
+        none(py),
+    )?;
+    let (actual, _) = crate::dev_server::plan::review_scope(&payload, preparation, analysis)?;
+    Ok(actual)
+}
+
 fn validate_expected_build_scope<'py>(
     py: Python<'py>,
     preparation: &Value<'py>,
@@ -832,6 +942,16 @@ fn validate_expected_build_scope<'py>(
 ) -> PyResult<()> {
     let constants: Bound<'py, PyModule> = py.import(BUILD_CONSTANTS)?;
     let environ: Value<'py> = py.import("os")?.getattr("environ")?;
+    let expected = environ.call_method1("get", ("SQLTIDE_REVIEWED_PLAN",))?;
+    if !expected.is_none() {
+        let actual = reviewed_fingerprint(py, preparation, analysis)?;
+        if !expected.eq(actual)? {
+            return Err(user_error(
+                py,
+                "Build plan changed; re-plan before executing",
+            ));
+        }
+    }
     let read = |name: &str| -> PyResult<Value<'py>> {
         environ.call_method1("get", (constants.getattr(name)?,))
     };

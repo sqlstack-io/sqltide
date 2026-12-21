@@ -432,7 +432,7 @@ def test_given_live_group_differs_when_planning_then_drift_is_reported_without_b
     declared_group: str = f"{test_case.expected_declared_group_prefix}{clickhouse_database}"
     _ = capsys.readouterr()
 
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "plan", "--all", *arguments)) == 0
     plan_text: str = capsys.readouterr().out
     warnings: list[dict[str, str]] = json.loads(plan_json(arguments, capsys))[
         "consumer_group_warnings"
@@ -532,7 +532,7 @@ def test_given_two_targets_when_completing_rename_with_from_then_each_target_car
         for target, store in stores.items()
     ]
     assert [
-        run_cli(("sqt", "build", "--auto-approve", *build_arguments[target]))
+        run_cli(("sqt", "build", "--all", "--auto-approve", *build_arguments[target]))
         for target in databases
     ] == [0, 0]
     groups: dict[str, str] = {
@@ -571,7 +571,7 @@ def test_given_two_targets_when_completing_rename_with_from_then_each_target_car
         == 1
     )
     assert "cannot be the new name 'storefront'" in capsys.readouterr().err
-    assert run_cli(("sqt", "build", "--auto-approve", *build_arguments["west"])) == 0
+    assert run_cli(("sqt", "build", "--all", "--auto-approve", *build_arguments["west"])) == 0
     built_under_new_name: tuple[str, ...] = manifest_ids(
         clickhouse_client, database=west_database, identity=test_case.new_name
     )
@@ -746,7 +746,9 @@ def test_given_other_project_in_database_when_completing_from_its_name_then_it_i
         )
         for name, project_dir in projects.items()
     }
-    assert [run_cli(("sqt", "build", "--auto-approve", *arguments[name])) for name in projects] == [
+    assert [
+        run_cli(("sqt", "build", "--all", "--auto-approve", *arguments[name])) for name in projects
+    ] == [
         0,
         0,
     ]

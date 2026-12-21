@@ -12,8 +12,10 @@ export function buildPlanCommand(parts: BuildCommandParts): string {
 	const tokens: string[] = parts.selectors.map(selectorToken);
 	const start: string | null = replayStartToken(parts.replayWindow);
 	const resolved: boolean = !parts.planLoading && parts.plan !== null;
-	const deploymentId: string | null = resolved ? (parts.plan?.deploymentId ?? null) : null;
+	const deploymentId: string | null = resolved && parts.plan?.mode === 'virtual' ? parts.plan.deploymentId : null;
 	const segments: string[] = ['sqt build'];
+	if (parts.allModels) segments.push('--all');
+	if (parts.mixed) segments.push('--mixed');
 	if (parts.changed) segments.push('--changed');
 	else if (tokens.length > 0) segments.push(`--select ${tokens.join(' ')}`);
 	if (parts.includeMissingUpstream) segments.push('--include-missing-upstream');

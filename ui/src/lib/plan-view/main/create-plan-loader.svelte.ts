@@ -4,6 +4,8 @@ import type { AppState } from '$lib/api/types';
 import type { Plan } from '$lib/planning/types';
 
 type PlanLoadRequest = {
+	allModels?: boolean;
+	mixed?: boolean;
 	selectors: string[];
 	changed: boolean;
 	includeMissingUpstream: boolean;
@@ -42,6 +44,12 @@ export function createPlanLoader(options: PlanLoaderOptions): PlanLoader {
 		latestRequest = requestOptions;
 		const currentVersion: number = ++requestVersion;
 		controller?.abort();
+		if (!requestOptions.allModels && !requestOptions.changed && !requestOptions.selectors.length) {
+			plan = null;
+			error = null;
+			loading = replayCountsLoading = false;
+			return;
+		}
 		controller = new AbortController();
 		if (requestOptions.includeReplayCounts) replayCountsLoading = true;
 		else loading = true;

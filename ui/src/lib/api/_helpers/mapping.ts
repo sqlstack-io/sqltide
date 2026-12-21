@@ -444,6 +444,8 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 		payload.mode === 'virtual' ? 'virtual' : payload.mode === 'mixed' ? 'mixed' : 'direct';
 	const upperBoundary: Payload = (payload.upperBoundary as Payload | undefined) ?? {};
 	const common: Omit<Plan, 'mode' | 'deploymentId'> = {
+		fingerprint: payload.fingerprint as string,
+		pipelineCount: payload.pipelineCount as number,
 		adapter,
 		database: (payload.database as string) ?? '',
 		userScope: ((payload.userScope as string[]) ?? []).map(parseUserScope),

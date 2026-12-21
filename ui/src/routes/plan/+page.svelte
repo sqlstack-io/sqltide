@@ -25,7 +25,7 @@
 	const planView = createPlanView();
 	const planLoader = createPlanLoader({
 		onLoaded(next, request): void {
-			if (request.deploymentId === null && next.deploymentId !== null) {
+			if (request.deploymentId === null && next.mode === 'virtual') {
 				planRequestKey = planView.locationRequestKey(planView.deploymentUrl(page.url, next.deploymentId));
 				void goto(planView.deploymentUrl(page.url, next.deploymentId), {
 					replaceState: true,
@@ -45,6 +45,8 @@
 	const location = $derived(planSelection.location);
 	const selectors = $derived(location.selectors);
 	const changed = $derived(location.changed);
+	const allModels = $derived(page.url.searchParams.get('all') === '1' && !changed && !selectors.length);
+	const mixed = $derived(page.url.searchParams.get('mixed') === '1');
 	const includeMissingUpstream = $derived(location.includeMissingUpstream);
 	const replayWindow = $derived(location.replayWindow);
 	const deploymentId = $derived(location.deploymentId);
@@ -62,6 +64,7 @@
 		includeReplayCounts: boolean = false
 	): void {
 		planLoader.request({
+			allModels, mixed,
 			selectors: tokens,
 			changed: changedMode,
 			includeMissingUpstream: includeMissing,
@@ -88,6 +91,7 @@
 	);
 	const executionCommand = $derived(
 		planView.buildCommand({
+			allModels, mixed,
 			selectors,
 			changed,
 			includeMissingUpstream,
@@ -99,6 +103,7 @@
 	);
 	const planStatus = $derived(planView.status({ planError, planLoading, plan }));
 	/** POST the planned options in the dev server's pinned context and follow the run live. */ async function execute(): Promise<void> {
+		if (!plan?.fingerprint || (!allModels && !changed && !selectors.length)) return;
 		executing = true;
 		executeError = null;
 		try {
@@ -108,9 +113,10 @@
 				tokens,
 				start,
 				acceptedConfirmations,
-				plan?.deploymentId ?? null,
+				plan.mode === 'virtual' ? plan.deploymentId : null,
 				changed,
-				includeMissingUpstream
+				includeMissingUpstream,
+				{ allModels, mixed, fingerprint: plan.fingerprint, mixedDeploymentId: plan.mode === 'mixed' ? plan.deploymentId : null }
 			);
 			await goto(`${base}/runs/${startResult.invocationId}?live=1`);
 		} catch (error) {
@@ -177,7 +183,9 @@
 			parsed.replayWindow,
 			parsed.deploymentId,
 			parsed.changed,
-			parsed.includeMissingUpstream
+			parsed.includeMissingUpstream,
+			parsed.allModels,
+			parsed.mixed
 		);
 		replacedNote =
 			parsed.changed
@@ -248,6 +256,8 @@
 			onchange={planSelection.setSelectors}
 		/>
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2">
+			<button type="button" class="rounded border px-2 py-1 text-xs aria-pressed:bg-primary aria-pressed:text-white" aria-pressed={allModels} onclick={() => planSelection.toggleScope('all', !allModels)}>All models</button>
+			<label class="text-xs"><input type="checkbox" checked={mixed} onchange={() => planSelection.toggleScope('mixed', !mixed)} /> Allow mixed (virtual + direct in place)</label>
 			<button
 				type="button"
 				aria-pressed={changed}
@@ -348,7 +358,7 @@
 			<div class="text-muted-foreground pt-1 font-mono text-[10.5px] leading-relaxed">
 				Replay reads through an upper boundary captured when Execute starts, then continues with live ingestion.
 				{#if plan.deploymentId !== null}
-					Deployment <code class="text-foreground">{plan.deploymentId}</code> is fixed in this Plan URL.
+					Deployment <code class="text-foreground">{plan.deploymentId}</code> is fixed for this plan.
 				{/if}
 			</div>
 		</div>
@@ -371,7 +381,7 @@
 							resolved from current SQL baselines and source settings
 						</div>
 					{:else if selectors.length === 0}
-						<div class="font-mono text-[13px]">no selector — all models</div>
+						<div class="font-mono text-[13px]">all models</div>
 					{:else}
 						<div class="font-display text-[22px] font-semibold leading-none">
 							{selectors.length}
@@ -800,7 +810,7 @@
 		<div class="flex flex-wrap items-center gap-3">
 			<div class="text-muted-foreground shrink-0 font-mono text-[10.5px]">
 				{#if plan === null}
-					Waiting for the current warehouse plan
+					{!changed && !allModels && selectors.length === 0 ? 'Select models or choose All models' : 'Waiting for the current warehouse plan'}
 				{:else}
 					Planned against the {planView.formatClock(plan.plannedAt)} snapshot
 					{#if lastBuild}
@@ -824,6 +834,9 @@
 				class="bg-[var(--sb-inset)] order-last min-w-0 basis-full truncate rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11.5px] lg:order-none lg:ml-auto lg:flex-1 lg:basis-auto"
 				>$ {executionCommand}</code
 			>
+			{#if plan && !planLoading}
+				<span class="text-xs">{plan.executionOrder.join(' + ')} · {plan.pipelineCount} {plan.pipelineCount === 1 ? 'pipeline' : 'pipelines'}</span>
+			{/if}
 			<CopyCommandButton
 				command={executionCommand}
 				disabled={planLoading || planError !== null || plan === null}
@@ -836,6 +849,8 @@
 						? "Runs these options in the dev server's pinned context"
 					: 'Requires build.direct.run or deployment.create'}
 					disabled={executing ||
+					!plan?.fingerprint ||
+					(!allModels && !changed && !selectors.length) ||
 					!warehouseConnected ||
 					planLoading ||
 					planError !== null ||

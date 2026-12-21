@@ -241,6 +241,7 @@ fn elapsed_ms(from: Instant, to: Instant) -> i128 {
     i128::try_from(to.duration_since(from).as_millis()).unwrap_or(i128::MAX)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn preparation_options<'py>(
     call: &Call<'py, '_>,
     selectors: &Bound<'py, PyTuple>,
@@ -248,6 +249,9 @@ fn preparation_options<'py>(
     start_time: Bound<'py, PyAny>,
     changed: bool,
     include_missing_upstream: bool,
+    all_models: bool,
+    mixed: bool,
+    mixed_deployment_id: Option<String>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = call.py;
     let database = call.app.services.database.clone();
@@ -264,6 +268,9 @@ fn preparation_options<'py>(
             start_time = start_time,
             verbose = false,
             changed = changed,
+            all_models = all_models,
+            mixed = mixed,
+            mixed_deployment_id = mixed_deployment_id,
             include_missing_upstream = include_missing_upstream,
         )?,
     )
@@ -301,8 +308,10 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
     let counts: bool = call.query_flag(3);
     let changed: bool = call.query_flag(4);
     let include_missing_upstream: bool = call.query_flag(5);
+    let all_models = call.query_flag(6);
+    let mixed = call.query_flag(7);
     let result: Outcome<Bound<'_, PyAny>> = (|| {
-        if start.is_some() && select.is_empty() && !changed {
+        if start.is_some() && select.is_empty() && !changed && !all_models {
             return Err(Failure::status(
                 400,
                 "--start-time requires --changed or at least one --select",
@@ -319,6 +328,9 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 pyo3::IntoPyObjectExt::into_bound_py_any(start.clone(), py)?,
                 changed,
                 include_missing_upstream,
+                all_models,
+                mixed,
+                None,
             )?;
             let preparation = invoke(
                 py,
@@ -341,8 +353,10 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                     selectors = &selectors,
                     start_time = start.clone(),
                     changed = changed,
+                    all_models = all_models,
+                    mixed = mixed,
                     include_missing_upstream = include_missing_upstream,
-                    deployment_id = resolved_deployment_id(&preparation)?,
+                    deployment_id = if direct.is_some() { py.None().into_bound(py) } else { resolved_deployment_id(&preparation)? },
                     execution_context = call.service(|services| &services.execution_context),
                 )?,
             )?;
@@ -378,6 +392,10 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                     replay_row_counts = replay_row_counts,
                 )?,
             )?;
+            let (fingerprint, count) =
+                super::plan::review_scope(&payload, &preparation, &analysis)?;
+            payload.set_item("fingerprint", fingerprint)?;
+            payload.set_item("pipelineCount", count)?;
             let completed: Instant = Instant::now();
             let timings = PyDict::new(py);
             timings.set_item("connectionWaitMs", elapsed_ms(started, acquired))?;
@@ -1052,6 +1070,10 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
         let analysis = servable(call)?;
         let needs_authorization: bool = !authz::is_system_admin(call)?;
         let changed: bool = request.getattr("changed")?.is_truthy()?;
+        let all_models = request.getattr("allModels")?.is_truthy()?;
+        let mixed = request.getattr("mixed")?.is_truthy()?;
+        let reviewed_id: Option<String> = request.getattr("mixedDeploymentId")?.extract()?;
+        let fingerprint: String = request.getattr("fingerprint")?.extract()?;
         let include_missing_upstream: bool =
             request.getattr("includeMissingUpstream")?.is_truthy()?;
         let dynamic_selection: bool = changed || include_missing_upstream;
@@ -1062,6 +1084,12 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 .try_iter()?
                 .collect::<PyResult<Vec<_>>>()?,
         )?;
+        if selectors.is_empty() && !all_models && !changed {
+            return Err(Failure::status(
+                400,
+                "Choose a build scope with --select, --changed or --all",
+            ));
+        }
         if !dynamic_selection {
             invoke(
                 py,
@@ -1078,24 +1106,25 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 active_runs.push(run);
             }
         }
-        let mut preparation: Option<Bound<'_, PyAny>> = None;
-        if needs_authorization || !active_runs.is_empty() || dynamic_selection {
-            let options = preparation_options(
-                call,
-                &selectors,
-                request.getattr("deploymentId")?,
-                request.getattr("startTime")?,
-                changed,
-                include_missing_upstream,
-            )?;
-            preparation = Some(invoke(
-                py,
-                NATIVE,
-                "prepare_build_workflow",
-                py_kwargs!(py; analysis = &analysis, options = options, client = &client, adapter_profile = analysis.getattr("adapter_profile")?)?,
-            )?);
-        }
-        if let (true, Some(preparation)) = (dynamic_selection, &preparation) {
+        let options = preparation_options(
+            call,
+            &selectors,
+            request.getattr("deploymentId")?,
+            request.getattr("startTime")?,
+            changed,
+            include_missing_upstream,
+            all_models,
+            mixed,
+            reviewed_id.clone(),
+        )?;
+        let preparation = invoke(
+            py,
+            NATIVE,
+            "prepare_build_workflow",
+            py_kwargs!(py; analysis = &analysis, options = options, client = &client, adapter_profile = analysis.getattr("adapter_profile")?)?,
+        )?;
+        let preparation = &preparation;
+        if dynamic_selection {
             invoke(
                 py,
                 NATIVE,
@@ -1103,10 +1132,10 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 py_kwargs!(py; analysis = &analysis, preparation = preparation)?,
             )?;
         }
-        if let (true, Some(preparation)) = (needs_authorization, &preparation) {
+        if needs_authorization {
             authz::require_prepared_build(call, &analysis, preparation)?;
         }
-        if let (false, Some(preparation)) = (active_runs.is_empty(), &preparation) {
+        if !active_runs.is_empty() {
             let scopes = attr(py, NATIVE, "resolve_prepared_build_scope")?.call1((preparation,))?;
             let writes = string_set(&scopes.get_item(0)?)?;
             let reads = string_set(&scopes.get_item(1)?)?;
@@ -1119,22 +1148,25 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 }
             }
         }
-        let none = || py.None().into_bound(py);
-        let (expected_write_scope, expected_read_scope, expected_pipeline_scope) =
-            match &preparation {
-                Some(preparation) => {
-                    let scopes =
-                        attr(py, NATIVE, "resolve_prepared_build_scope")?.call1((preparation,))?;
-                    let pipelines = invoke(
-                        py,
-                        NATIVE,
-                        "prepared_pipeline_scope",
-                        py_kwargs!(py; preparation = preparation, analysis = &analysis)?,
-                    )?;
-                    (scopes.get_item(0)?, scopes.get_item(1)?, pipelines)
-                }
-                None => (none(), none(), none()),
-            };
+
+        if fingerprint.is_empty()
+            || fingerprint
+                != crate::build_workflow::reviewed_fingerprint(py, preparation, &analysis)?
+        {
+            return Err(Failure::status(
+                409,
+                "Build plan changed; re-plan before executing",
+            ));
+        }
+        let scopes = attr(py, NATIVE, "resolve_prepared_build_scope")?.call1((preparation,))?;
+        let expected_write_scope = scopes.get_item(0)?;
+        let expected_read_scope = scopes.get_item(1)?;
+        let expected_pipeline_scope = invoke(
+            py,
+            NATIVE,
+            "prepared_pipeline_scope",
+            py_kwargs!(py; preparation = preparation, analysis = &analysis)?,
+        )?;
         let confirmations = PyTuple::new(
             py,
             request
@@ -1150,6 +1182,10 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 selectors = &selectors,
                 start_time = request.getattr("startTime")?,
                 changed = changed,
+                all_models = all_models,
+                mixed = mixed,
+                fingerprint = fingerprint,
+                mixed_deployment_id = reviewed_id,
                 include_missing_upstream = include_missing_upstream,
                 deployment_id = request.getattr("deploymentId")?,
                 confirmations = confirmations,
@@ -1307,6 +1343,8 @@ const PLAN_QUERY: &[QueryParam] = &[
     QueryParam::optional("counts", Scalar::Boolean),
     QueryParam::optional("changed", Scalar::Boolean),
     QueryParam::optional("include_missing_upstream", Scalar::Boolean),
+    QueryParam::optional("all", Scalar::Boolean),
+    QueryParam::optional("mixed", Scalar::Boolean),
 ];
 const DIFF_QUERY: &[QueryParam] = &[QueryParam::optional("against", TEXT)];
 const TICKS_QUERY: &[QueryParam] = &[

@@ -3,6 +3,7 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { startBuild } from '$lib/api/main/build/start-build';
+	import { fetchPlan } from '$lib/api/main/planning/fetch-plan';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
 	import { protectedPipelinesForBuild } from '$lib/domain/main/protection/protected-pipelines-for-build';
@@ -200,13 +201,20 @@
 	}
 
 	async function run(): Promise<void> {
+		if (!parsed.selectors.length || !buildAllowed) return;
 		executing = true;
 		executeError = null;
 		try {
+			const { selectors, startTime, confirmations } = parsed;
+			const plan: Awaited<ReturnType<typeof fetchPlan>> = await fetchPlan({ selectors, startTime });
+			if (!plan.fingerprint) throw new Error('Review a new plan before executing.');
+			const actions: string[] = plan.phases.flatMap((phase) =>
+				phase.actions.map((step) => `${step.action} ${step.physicalName ?? step.logicalName}`)
+			);
+			if (!open || !window.confirm(`${plan.mode} · ${plan.pipelineCount} pipeline(s)\n${actions.join('\n')}\nExecute?`)) return;
 			const started: { invocationId: string } = await startBuild(
-				parsed.selectors,
-				parsed.startTime,
-				parsed.confirmations
+				selectors, startTime, confirmations, plan.deploymentId, false, false,
+				{ allModels: false, mixed: false, fingerprint: plan.fingerprint, mixedDeploymentId: null }
 			);
 			open = false;
 			userEdited = false;
@@ -276,7 +284,7 @@
 					</p>
 				{:else if parsed.selectors.length === 0}
 					<p class="text-muted-foreground text-[12px]">
-						No --select flags — the whole project rebuilds.
+						Select models with --select, or choose All models on the Plan page.
 					</p>
 				{:else}
 					<div class="flex flex-wrap items-center gap-1.5">
@@ -423,6 +431,7 @@
 				<button
 					class="bg-primary flex shrink-0 items-center gap-1.5 rounded-[4px] px-3.5 py-2 font-mono text-[12px] font-medium text-white disabled:opacity-50"
 					disabled={parsed.error !== null ||
+						parsed.selectors.length === 0 ||
 						missingProtectedPipelines.length > 0 ||
 						executing ||
 						!buildAllowed}

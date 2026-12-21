@@ -192,6 +192,8 @@ fn shell_joined<'py>(py: Python<'py>, arguments: &[Any<'py>]) -> PyResult<Any<'p
     selectors,
     start_time,
     execution_context,
+    all_models = false,
+    mixed = false,
     changed = false,
     include_missing_upstream = false,
     deployment_id = None,
@@ -203,6 +205,8 @@ pub(crate) fn build_invocation<'py>(
     selectors: &Any<'py>,
     start_time: &Any<'py>,
     execution_context: &Any<'py>,
+    all_models: bool,
+    mixed: bool,
     changed: bool,
     include_missing_upstream: bool,
     deployment_id: Option<Any<'py>>,
@@ -233,6 +237,12 @@ pub(crate) fn build_invocation<'py>(
             items.push(selector?);
         }
         both(items);
+    }
+    if all_models {
+        both(vec![literal(py, "--all")]);
+    }
+    if mixed {
+        both(vec![literal(py, "--mixed")]);
     }
     if changed {
         both(vec![literal(py, "--changed")]);
@@ -563,6 +573,8 @@ impl BuildProcessManager {
         project_dir,
         selectors,
         start_time,
+        all_models = false,
+        mixed = false,
         changed = false,
         include_missing_upstream = false,
         deployment_id = None,
@@ -570,6 +582,8 @@ impl BuildProcessManager {
         expected_write_scope = None,
         expected_read_scope = None,
         expected_pipeline_scope = None,
+        fingerprint = None,
+        mixed_deployment_id = None,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn start<'py>(
@@ -577,6 +591,8 @@ impl BuildProcessManager {
         project_dir: Any<'py>,
         selectors: Any<'py>,
         start_time: Any<'py>,
+        all_models: bool,
+        mixed: bool,
         changed: bool,
         include_missing_upstream: bool,
         deployment_id: Option<Any<'py>>,
@@ -584,6 +600,8 @@ impl BuildProcessManager {
         expected_write_scope: Option<Any<'py>>,
         expected_read_scope: Option<Any<'py>>,
         expected_pipeline_scope: Option<Any<'py>>,
+        fingerprint: Option<String>,
+        mixed_deployment_id: Option<String>,
     ) -> PyResult<Bound<'py, PyDict>> {
         let py: Python<'py> = slf.py();
         let this: &Self = slf.get();
@@ -593,6 +611,8 @@ impl BuildProcessManager {
             &selectors,
             &start_time,
             &context,
+            all_models,
+            mixed,
             changed,
             include_missing_upstream,
             deployment_id,
@@ -644,6 +664,10 @@ impl BuildProcessManager {
                 expected_read_scope,
                 expected_pipeline_scope,
             )?;
+            for (key, value) in [("SQLTIDE_REVIEWED_PLAN", fingerprint), ("SQLTIDE_REVIEWED_MIXED_ID", mixed_deployment_id)] {
+                environment.call_method1("pop", (key, py.None()))?;
+                if let Some(value) = value { environment.set_item(key, value)?; }
+            }
             let spawned: PyResult<Any<'py>> = attr(py, "subprocess", "Popen")?.call(
                 (&argv,),
                 Some(&py_kwargs!(py;

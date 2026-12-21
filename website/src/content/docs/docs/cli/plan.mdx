@@ -7,18 +7,20 @@ Compare the compiled project with ClickHouse and print what a build would change
 changes nothing in ClickHouse; it writes the plan and the SQL a build would run to
 `target/run/plan/`.
 
+Choose exactly one of `--select`, `--changed`, or `--all`. An empty selection is refused. Add `--mixed` to explicitly permit both virtual staging and direct in-place changes, for example `sqt plan --all --mixed`.
+
 ```bash
-sqt plan
+sqt plan --all
 sqt plan --select orders
 sqt plan --select pipeline:order_events --json
-sqt plan --deployment-id 20260701T120000Z_release202607
-sqt plan --verbose
-sqt plan -v
+sqt plan --all --deployment-id 20260701T120000Z_release202607
+sqt plan --all --verbose
+sqt plan --all -v
 ```
 
 The effective project mode chooses the planner:
 
-- **Direct mode:** plan the requested destructive rebuild. No selector means every model; selectors
+- **Direct mode:** plan the requested destructive rebuild. `--all` selects every model; selectors
   include downstream closure. Matching objects are not pruned.
 - **Virtual environments:** plan changed deployment objects, replay roots, and policies against
   published and staged state.

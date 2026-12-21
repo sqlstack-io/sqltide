@@ -1,5 +1,6 @@
 import { readApiResponse } from '$lib/api/_api/read-response';
 import type { BuildFeed, BuildStartResult, RunEventFeed } from '$lib/api/types';
+import type { BuildReview } from '$lib/planning/types';
 import { authenticatedFetch } from '$lib/auth/main/authenticated-fetch';
 import { apiFetch } from '$lib/auth/main/api-fetch';
 
@@ -9,13 +10,15 @@ export async function requestBuildStart(
 	confirmations: string[],
 	deploymentId: string | null = null,
 	changed: boolean = false,
-	includeMissingUpstream: boolean = false
+	includeMissingUpstream: boolean = false,
+	review?: BuildReview
 ): Promise<BuildStartResult> {
 	const response: Response = await authenticatedFetch('/api/build', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({
 			selectors,
+			...review,
 			...(changed ? { changed: true } : {}),
 			...(includeMissingUpstream ? { includeMissingUpstream: true } : {}),
 			startTime,

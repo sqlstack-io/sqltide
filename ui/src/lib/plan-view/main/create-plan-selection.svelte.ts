@@ -12,13 +12,16 @@ type PlanSelectionOptions = {
 };
 
 type PlanSelection = {
+	toggleScope(flag: 'all' | 'mixed', enabled: boolean): void;
 	readonly location: ParsedPlanLocation;
 	apply(
 		selectors: Selector[],
 		replayWindow?: ReplayWindow,
 		deploymentId?: string | null,
 		changed?: boolean,
-		includeMissingUpstream?: boolean
+		includeMissingUpstream?: boolean,
+		allModels?: boolean,
+		mixed?: boolean
 	): void;
 	setSelectors(selectors: Selector[]): void;
 	setChanged(changed: boolean): void;
@@ -29,12 +32,25 @@ type PlanSelection = {
 export function createPlanSelection(options: PlanSelectionOptions): PlanSelection {
 	const location: ParsedPlanLocation = $derived(readPlanLocation(options.currentUrl()));
 
+	function toggleScope(flag: 'all' | 'mixed', enabled: boolean): void {
+		const url: URL = new URL(options.currentUrl());
+		url.searchParams.delete('deployment');
+		if (flag === 'all') {
+			for (const key of ['select', 'changed', 'include_missing_upstream', 'start']) url.searchParams.delete(key);
+		}
+		if (enabled) url.searchParams.set(flag, '1');
+		else url.searchParams.delete(flag);
+		options.navigate(url);
+	}
+
 	function apply(
 		selectors: Selector[],
 		replayWindow?: ReplayWindow,
 		deploymentId: string | null = null,
 		changed: boolean = location.changed,
-		includeMissingUpstream: boolean = location.includeMissingUpstream
+		includeMissingUpstream: boolean = location.includeMissingUpstream,
+		allModels: boolean = false,
+		mixed: boolean = options.currentUrl().searchParams.get('mixed') === '1'
 	): void {
 		const currentUrl: URL = options.currentUrl();
 		const nextUrl: URL = writePlanSelection(
@@ -45,6 +61,9 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 			changed,
 			includeMissingUpstream
 		);
+		if (allModels) nextUrl.searchParams.set('all', '1');
+		if (mixed) nextUrl.searchParams.set('mixed', '1');
+		else nextUrl.searchParams.delete('mixed');
 		if (planLocationRequestKey(nextUrl) === planLocationRequestKey(currentUrl)) return;
 		options.navigate(nextUrl);
 	}
@@ -54,6 +73,7 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 			return location;
 		},
 		apply,
+		toggleScope,
 		setSelectors(selectors: Selector[]): void {
 			apply(
 				selectors,

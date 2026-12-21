@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -1051,6 +1052,7 @@ def run_direct_plan(
             json_output=True,
             verbose=False,
             changed=changed,
+            all_models=not selectors and not changed,
         ),
         client=connection,
         loaded_project=_native.load_project_input_for_path(path=project_root),
@@ -1525,6 +1527,7 @@ def run_direct_build(
             auto_approve=auto_approve,
             start_time=start_time,
             changed=changed,
+            all_models=not selectors and not changed,
         ),
         client=connection,
         observation_client=connection,
@@ -1911,6 +1914,7 @@ def run_virtual_environment_build(
             database=database,
             metadata_database=database,
             selectors=selectors,
+            all_models=not selectors,
             deployment_id=deployment_id,
             full_refresh=False,
             start_time=None,
@@ -2420,3 +2424,54 @@ def write_failing_report(project: Path) -> None:
     (project / "pipelines" / "pl__orders" / "order_report.sql").write_text(
         _FAILING_REPORT_SQL, encoding="utf-8"
     )
+
+
+METADATA_TABLES: tuple[str, ...] = (
+    "_sqltide_owned_resources",
+    "_sqltide_target_mutation_lock",
+    "_sqltide_schema_versions",
+    "_sqltide_dead_letters",
+    "_sqltide_direct_fingerprints",
+    "_sqltide_invocations",
+    "_sqltide_manifests",
+    "_sqltide_node_results",
+    "_sqltide_run_events",
+    "_sqltide_run_statements",
+    "_sqltide_sensor_checkpoints",
+    "_sqltide_sensor_leases",
+    "_sqltide_sensor_overrides",
+    "_sqltide_sensor_steps",
+    "_sqltide_sensor_ticks",
+    "_sqltide_virtual_deployments",
+    "_sqltide_virtual_deployment_progress",
+    "_sqltide_virtual_object_state",
+    "_sqltide_virtual_publications",
+    "_sqltide_virtual_replay_boundaries",
+)
+
+
+def scope_catalog(client: Client, database: str) -> dict[str, tuple[str, str, int | None]]:
+    objects: Sequence = client.query(
+        "SELECT name, toString(uuid), create_table_query, total_rows FROM system.tables "
+        f"WHERE database = '{database}'"
+    ).result_rows
+    return {name: (uuid, ddl, rows) for name, uuid, ddl, rows in objects}
+
+
+def assert_ddl_scope(client: Client, database: str, since: int, allowed: set[str]) -> None:
+    """Check transient DDL as well as objects still visible after execution."""
+    client.command("SYSTEM FLUSH LOGS")
+    queries: Sequence = client.query(
+        "SELECT query FROM system.query_log WHERE type = 'QueryStart' "
+        f"AND toUnixTimestamp64Micro(event_time_microseconds) >= {since} "
+        f"AND position(query, '{database}.') > 0 "
+        "AND query_kind IN ('Create', 'Drop', 'Alter', 'Rename', 'Truncate')"
+    ).result_rows
+    for (query,) in queries:
+        targets: list[str] = re.findall(
+            rf"(?:TABLE|VIEW|DICTIONARY|RENAME TABLE|EXCHANGE TABLES|AND|TO)\s+"
+            rf"(?:IF (?:NOT )?EXISTS\s+)?{re.escape(database)}\.([a-zA-Z_0-9]+)",
+            query.replace("`", ""),
+            re.I,
+        )
+        assert targets and set(targets) <= allowed, query

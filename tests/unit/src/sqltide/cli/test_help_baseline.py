@@ -43,12 +43,12 @@ from tests.unit.src.sqltide.cli._test_types import CliHelpBaselineTestCase
         CliHelpBaselineTestCase(
             description="captures plan help",
             argv=("plan", "--help"),
-            expected_sha256="5e61de1f6441e62ce617db135a451ba8d145690d2725917997ead771b83efed8",
+            expected_sha256="bbd40d2b1726377c7a089785accb4ab9d0998d81dfda34d8db598b64e78f4240",
         ),
         CliHelpBaselineTestCase(
             description="captures build help",
             argv=("build", "--help"),
-            expected_sha256="f367770c7abf28553ba7e099bebc305071cb6296e3e64109e42fbc47a8d8a715",
+            expected_sha256="d9c65b604db0b464cacd00e328f753e79e887d1d351205a58b5b2476f7f45bb7",
         ),
         CliHelpBaselineTestCase(
             description="captures destroy help",

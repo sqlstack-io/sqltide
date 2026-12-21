@@ -55,10 +55,13 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     held_plan_requests: list[Route] = []
     plan_route_pattern: str = "**/api/plan?*"
     page.route(plan_route_pattern, lambda route: held_plan_requests.append(route))
-    with page.expect_request(lambda request: urlparse(request.url).path == "/api/plan"):
-        page.get_by_role("link", name="Plan", exact=True).click(no_wait_after=True)
+    page.get_by_role("link", name="Plan", exact=True).click(no_wait_after=True)
     expect(page).to_have_url(re.compile(r"/plan$"))
     expect(page.get_by_role("combobox", name="What to rebuild")).to_be_visible()
+    expect(page.get_by_role("button", name="Execute", exact=True)).to_be_disabled()
+    assert not held_plan_requests
+    with page.expect_request(lambda request: "all=true" in request.url):
+        page.get_by_role("button", name="All models", exact=True).click()
     expect(page.get_by_test_id("plan-loading-state")).to_contain_text("Planning all models…")
     assert len(held_plan_requests) == 1
     held_plan_requests[0].continue_()
@@ -179,8 +182,8 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
 
     page.get_by_role("button", name=f"Remove {test_case.selector}").click()
     expect(page).to_have_url(re.compile(r"/plan$"))
-    expect(page.get_by_role("button", name="From a time", exact=True)).to_be_disabled()
-    expect(page.get_by_text("no selector — all models", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="From a time", exact=True)).to_have_count(0)
+    expect(execute).to_be_disabled()
 
     page.get_by_role("button", name="Preview a command", exact=True).click()
     page.get_by_placeholder("sqt build --select pipeline:order_events").fill(
@@ -240,6 +243,11 @@ def test_given_planned_model_when_executing_then_live_and_durable_run_surfaces_a
     ) as start_info:
         execute.click()
     start_payload: dict[str, object] = start_info.value.json()
+    submitted: object = start_info.value.request.post_data_json
+    assert isinstance(submitted, dict)
+    assert submitted["selectors"] == [test_case.selector]
+    assert not submitted["allModels"] and not submitted["mixed"]
+    assert len(submitted["fingerprint"]) == 64
     launch_invocation_id: str = str(start_payload["invocationId"])
     assert start_payload["status"] == test_case.expected_start_status
     expect(page).to_have_url(re.compile(r"/runs/[0-9a-f-]+\?live=1$"), timeout=30_000)

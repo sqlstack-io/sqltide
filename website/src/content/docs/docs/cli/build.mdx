@@ -6,14 +6,16 @@ description: "Build selected pipelines directly or as an isolated deployment."
 `sqt build` plans the selected pipelines, shows the plan, asks you to confirm, then runs it. Each
 pipeline builds in its own mode, direct or virtual.
 
+Choose exactly one of `--select`, `--changed`, or `--all`. An empty selection is refused. Add `--mixed` to explicitly permit both virtual staging and direct in-place changes, for example `sqt build --all --mixed`.
+
 ```bash
-sqt build
+sqt build --all
 sqt build --select orders
-sqt build --auto-approve
-sqt build --auto-approve --json
-sqt build --auto-approve --events
+sqt build --all --auto-approve
+sqt build --all --auto-approve --json
+sqt build --all --auto-approve --events
 sqt build --select pipeline:orders --auto-approve --confirm DEPLOY_ORDERS
-sqt build --deployment-id 20260701T120000Z_release202607
+sqt build --all --deployment-id 20260701T120000Z_release202607
 sqt build --select orders --full-refresh
 sqt build --select orders --start-time 2026-07-01T00:00:00Z
 ```
@@ -63,7 +65,7 @@ The selected model or pipeline includes all downstream models. `--deployment-id`
 `--full-refresh` require virtual environments. `--start-time` works in both modes, requires
 `--changed` or a selection in direct mode, and cannot be combined with `--full-refresh`.
 
-In a mixed build, `--deployment-id` and `--full-refresh` apply only to the virtual phase.
+In a mixed build, `--full-refresh` applies only to the virtual phase. `--deployment-id` is refused whenever direct work is selected, even with `--mixed`.
 
 ## Protected pipelines
 

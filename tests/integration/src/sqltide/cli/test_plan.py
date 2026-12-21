@@ -250,6 +250,7 @@ def test_given_real_source_mode_when_planning_then_snapshot_validation_succeeds(
                 pipelines_root=pipelines_root,
                 database=clickhouse_database,
                 selectors=(),
+                all_models=True,
                 full_refresh=False,
                 start_time=None,
                 deployment_id=None,

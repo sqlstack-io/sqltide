@@ -259,7 +259,7 @@ def write_rollback_history(
 
 def _build(project: Path, deployment_id: str) -> None:
     arguments: tuple[str, ...] = ("--deployment-id", deployment_id, "--project-dir", str(project))
-    assert _native.run_cli(("sqt", "build", "--auto-approve", *arguments)) == 0
+    assert _native.run_cli(("sqt", "build", "--all", "--auto-approve", *arguments)) == 0
 
 
 def _promote(project: Path, deployment_id: str) -> None:

@@ -2709,6 +2709,8 @@ class BuildCommandOptions:
     start_time: str | None = None
     events_output: bool = False
     confirmations: tuple[str, ...] = ()
+    all_models: bool = False
+    mixed: bool = False
     changed: bool = False
     include_missing_upstream: bool = False
 
@@ -2729,6 +2731,9 @@ class WorkflowPreparationOptions:
     full_refresh: bool
     start_time: str | None
     verbose: bool
+    mixed_deployment_id: str | None = None
+    all_models: bool = False
+    mixed: bool = False
     changed: bool = False
     include_missing_upstream: bool = False
 
@@ -2854,6 +2859,8 @@ class PlanCommandOptions:
     start_time: str | None
     json_output: bool
     verbose: bool
+    all_models: bool = False
+    mixed: bool = False
     changed: bool = False
     include_missing_upstream: bool = False
 
@@ -6962,6 +6969,8 @@ def build_invocation(
     selectors: tuple[str, ...],
     start_time: str | None,
     execution_context: DevExecutionContext | None,
+    all_models: bool = False,
+    mixed: bool = False,
     changed: bool = False,
     include_missing_upstream: bool = False,
     deployment_id: str | None = None,
@@ -6995,6 +7004,8 @@ class BuildProcessManager:
         project_dir: Path,
         selectors: tuple[str, ...],
         start_time: str | None,
+        all_models: bool = False,
+        mixed: bool = False,
         changed: bool = False,
         include_missing_upstream: bool = False,
         deployment_id: str | None = None,
@@ -7002,6 +7013,8 @@ class BuildProcessManager:
         expected_write_scope: frozenset[str] | None = None,
         expected_read_scope: frozenset[str] | None = None,
         expected_pipeline_scope: frozenset[str] | None = None,
+        fingerprint: str | None = None,
+        mixed_deployment_id: str | None = None,
     ) -> dict[str, object]: ...
     def feed(self, *, after: int) -> dict[str, object]: ...
     def cancel(self, *, invocation_id: str) -> dict[str, object]: ...

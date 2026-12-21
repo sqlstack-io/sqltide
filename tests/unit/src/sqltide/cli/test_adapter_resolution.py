@@ -116,7 +116,7 @@ database = "analytics"
 [targets.test.destruction]
 max_table_size_to_drop = "100GiB"
 """.lstrip(),
-            argv=("sqt", "plan", "--host", "cli-host"),
+            argv=("sqt", "plan", "--all", "--host", "cli-host"),
             environment={
                 "SQLTIDE_CLICKHOUSE_PORT": "9000",
                 "SQLTIDE_CLICKHOUSE_USERNAME": "env-user",

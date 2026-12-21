@@ -83,8 +83,8 @@ def test_given_generated_playground_when_promoting_candidate_then_consumer_switc
         )
         return capsys.readouterr().out
 
-    assert run_cli(("sqt", "plan", *arguments)) == 0
-    assert run_cli(("sqt", "build", "--auto-approve", *arguments)) == 0
+    assert run_cli(("sqt", "plan", "--all", *arguments)) == 0
+    assert run_cli(("sqt", "build", "--all", "--auto-approve", *arguments)) == 0
     assert clickhouse_client.command(f"EXISTS TABLE {clickhouse_database}.tbl__order_report") == 0
     capsys.readouterr()
     assert run_cli(("sqt", "deployment", "promote", "--latest", *arguments)) == 0
@@ -108,9 +108,9 @@ def test_given_generated_playground_when_promoting_candidate_then_consumer_switc
     catalog_before: tuple[Sequence[object], ...] = tuple(
         clickhouse_client.query(catalog_query).result_rows
     )
-    assert run_cli(("sqt", "plan", *arguments)) == 0
+    assert run_cli(("sqt", "plan", "--all", *arguments)) == 0
     assert tuple(clickhouse_client.query(catalog_query).result_rows) == catalog_before
-    assert run_cli(("sqt", "build", "--auto-approve", *arguments)) == 0
+    assert run_cli(("sqt", "build", "--all", "--auto-approve", *arguments)) == 0
     assert run_cli(("sqt", "deployment", "show", "--latest", *arguments)) == 0
     assert run_cli(("sqt", "deployment", "diff", "--latest", *arguments)) == 0
     assert query_rows(query("consumer.sql")) == test_case.expected_initial_rows

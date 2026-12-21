@@ -54,6 +54,7 @@ def run_scope_project_build(*, project_root: Path, json_output: bool, auto_appro
     """Run `sqt build` against the scope project with a settled fake warehouse."""
 
     return run_scope_project_build_with_connection(
+        all_models=True,
         project_root=project_root,
         json_output=json_output,
         auto_approve=auto_approve,
@@ -157,6 +158,9 @@ def run_scope_project_build_with_connection(
     connection: RecordingAdapterConnection,
     confirmations: tuple[str, ...] = (),
     events_output: bool = False,
+    all_models: bool = False,
+    mixed: bool = False,
+    deployment_id: str | None = None,
     selectors: tuple[str, ...] = (),
     changed: bool = False,
     include_missing_upstream: bool = False,
@@ -169,6 +173,9 @@ def run_scope_project_build_with_connection(
             database=None,
             metadata_database=None,
             selectors=selectors,
+            all_models=all_models,
+            mixed=mixed,
+            deployment_id=deployment_id,
             json_output=json_output,
             verbose=False,
             auto_approve=auto_approve,
@@ -249,6 +256,7 @@ def run_scope_project_virtual_build(*, project_root: Path, deployment_id: str) -
             database=None,
             metadata_database=None,
             selectors=(),
+            all_models=True,
             deployment_id=deployment_id,
             json_output=True,
             verbose=False,

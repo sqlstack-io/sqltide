@@ -108,6 +108,7 @@ def run_lineage_browser_build(
         [
             str(repository_root / ".venv" / "bin" / "sqt"),
             "build",
+            "--all",
             "--project-dir",
             str(project_dir),
             "--host",

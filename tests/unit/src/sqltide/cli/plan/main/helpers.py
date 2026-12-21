@@ -154,6 +154,7 @@ def run_scope_project_plan(
             pipelines_root=project_root / "pipelines",
             database=None,
             selectors=selectors,
+            all_models=not selectors and not changed and not start_time and not full_refresh,
             full_refresh=full_refresh,
             start_time=start_time,
             deployment_id=deployment_id,

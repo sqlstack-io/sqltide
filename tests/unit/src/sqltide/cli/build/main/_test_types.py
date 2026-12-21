@@ -116,3 +116,10 @@ class CliAllowedPipelineLimitTestCase:
     project_max_pipelines: int
     selectors: tuple[str, ...]
     expected_exit_code: int
+
+
+@dataclass(frozen=True)
+class BuildScopeTestCase:
+    description: str
+    deployment_id: str
+    expected_error: str
