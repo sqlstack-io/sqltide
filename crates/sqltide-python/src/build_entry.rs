@@ -156,6 +156,7 @@ fn preparation_options<'py>(
             ("database", field("database")?),
             ("metadata_database", metadata_database),
             ("selectors", field("selectors")?),
+            ("exclude", field("exclude")?),
             ("deployment_id", field("deployment_id")?),
             (
                 "mixed_deployment_id",

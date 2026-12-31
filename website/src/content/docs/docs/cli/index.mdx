@@ -56,5 +56,22 @@ its published version and print a warning. When those changes alter its columns,
 that reads it can't use the published version, so the plan stops. Select `+<model>` to build the
 upstream changes too.
 
+### Leaving models out
+
+`--exclude` takes the same selectors as `--select` and leaves the models they name out. It needs
+`--select`, and an exclusion that leaves nothing selected is refused.
+
+```bash
+sqt test --select +order_events+ --exclude commerce_kpis
+sqt build --select order_events --exclude commerce_kpis
+```
+
+`plan` and `build` remove the excluded models after adding everything downstream, so an excluded
+model downstream of your selection isn't rebuilt. In virtual mode it keeps reading the version of
+the upstream model it reads now, even after you promote the build, and the plan prints a warning
+that says so. In direct mode the build drops and replays the models it rebuilds, so excluding a
+model that reads one of them stops the plan. Models downstream of an excluded model are still
+rebuilt.
+
 Combining selectors with `,`, paths with `~`, tags and globs are refused. `sqt destroy` takes only
 `pipeline:<name>`.

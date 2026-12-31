@@ -14,6 +14,7 @@ export type BuildCommandParts = {
 	readonly allModels?: boolean;
 	readonly mixed?: boolean;
 	readonly selectors: Selector[];
+	readonly exclude: string[];
 	readonly changed: boolean;
 	readonly includeMissingUpstream: boolean;
 	readonly replayWindow: ReplayWindow;
@@ -24,6 +25,8 @@ export type BuildCommandParts = {
 
 export type ParsedPlanLocation = {
 	readonly selectors: Selector[];
+	/** `--exclude` tokens; empty without a selection. */
+	readonly exclude: string[];
 	readonly changed: boolean;
 	readonly includeMissingUpstream: boolean;
 	readonly replayWindow: ReplayWindow;
@@ -34,6 +37,7 @@ export type ParsedPlanCommand = {
 	readonly allModels: boolean;
 	readonly mixed: boolean;
 	readonly selectors: Selector[];
+	readonly exclude: string[];
 	readonly changed: boolean;
 	readonly includeMissingUpstream: boolean;
 	readonly replayWindow: ReplayWindow;

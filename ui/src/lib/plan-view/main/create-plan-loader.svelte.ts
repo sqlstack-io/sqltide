@@ -7,6 +7,7 @@ type PlanLoadRequest = {
 	allModels?: boolean;
 	mixed?: boolean;
 	selectors: string[];
+	exclude?: string[];
 	changed: boolean;
 	includeMissingUpstream: boolean;
 	startTime: string | null;

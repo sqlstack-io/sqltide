@@ -26,6 +26,16 @@ describe('plan command', () => {
 		expect(parsed.selectors).toEqual(['orders', 'pipeline:pl__payments', '+revenue', 'kind:view']);
 	});
 
+	it('given --exclude when parsed then its names are kept apart from the selection', () => {
+		const parsed: ReturnType<typeof parsePlanCommand> = parsePlanCommand(
+			'sqt build --select orders+ --exclude kpis +audit_log --auto-approve'
+		);
+
+		expect(parsed.selectors).toEqual(['orders+']);
+		expect(parsed.exclude).toEqual(['kpis', '+audit_log']);
+		expect(() => parsePlanCommand('sqt build --exclude kpis')).toThrow('--exclude needs --select');
+	});
+
 	it('given changed and missing-upstream flags when parsed then both modes are retained', () => {
 		const parsed: ReturnType<typeof parsePlanCommand> = parsePlanCommand(
 			'sqt build --changed --include-missing-upstream'

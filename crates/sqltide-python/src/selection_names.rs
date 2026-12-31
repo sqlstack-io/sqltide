@@ -11,10 +11,12 @@ use sqltide_planner::selection::{Grammar, SelectionGraph, resolve_selection};
 /// Model names grouped by name: `(upstream, downstream)` neighbours of every compiled model.
 type ModelGraph = (HashMap<String, Vec<String>>, HashMap<String, Vec<String>>);
 
-/// The selected model names, or the message a command reports for a selection it refuses.
+/// The selected model names without the excluded ones, or the message a command reports for a
+/// selection it refuses.
 pub(crate) fn selected_model_names<'py>(
     compiled_pipelines: &Value<'py>,
     selectors: &Value<'py>,
+    exclude: Option<&Value<'py>>,
     grammar: Grammar,
 ) -> PyResult<Result<BTreeSet<String>, String>> {
     let pipelines: Vec<Value<'py>> = items(compiled_pipelines)?;
@@ -33,10 +35,14 @@ pub(crate) fn selected_model_names<'py>(
         ));
     }
     let (upstream, downstream): ModelGraph = model_graph(&pipelines, &kinds)?;
-    let selectors: Vec<String> = items(selectors)?
-        .iter()
-        .map(|selector| selector.extract())
-        .collect::<PyResult<_>>()?;
+    let texts = |values: &Value<'py>| -> PyResult<Vec<String>> {
+        items(values)?.iter().map(|value| value.extract()).collect()
+    };
+    let selectors: Vec<String> = texts(selectors)?;
+    let exclude: Vec<String> = match exclude {
+        Some(exclude) if !exclude.is_none() => texts(exclude)?,
+        _ => Vec::new(),
+    };
     Ok(resolve_selection(
         &SelectionGraph {
             pipelines: &pipeline_models,
@@ -45,6 +51,7 @@ pub(crate) fn selected_model_names<'py>(
             downstream: &downstream,
         },
         &selectors,
+        &exclude,
         grammar,
     ))
 }

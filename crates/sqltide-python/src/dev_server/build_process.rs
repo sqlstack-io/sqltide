@@ -192,6 +192,7 @@ fn shell_joined<'py>(py: Python<'py>, arguments: &[Any<'py>]) -> PyResult<Any<'p
     selectors,
     start_time,
     execution_context,
+    exclude = None,
     all_models = false,
     mixed = false,
     changed = false,
@@ -205,6 +206,7 @@ pub(crate) fn build_invocation<'py>(
     selectors: &Any<'py>,
     start_time: &Any<'py>,
     execution_context: &Any<'py>,
+    exclude: Option<Any<'py>>,
     all_models: bool,
     mixed: bool,
     changed: bool,
@@ -235,6 +237,13 @@ pub(crate) fn build_invocation<'py>(
         let mut items: Vec<Any<'py>> = vec![literal(py, "--select")];
         for selector in selectors.try_iter()? {
             items.push(selector?);
+        }
+        both(items);
+    }
+    if let Some(exclude) = exclude.filter(|value| value.is_truthy().unwrap_or(false)) {
+        let mut items: Vec<Any<'py>> = vec![literal(py, "--exclude")];
+        for excluded in exclude.try_iter()? {
+            items.push(excluded?);
         }
         both(items);
     }
@@ -573,6 +582,7 @@ impl BuildProcessManager {
         project_dir,
         selectors,
         start_time,
+        exclude = None,
         all_models = false,
         mixed = false,
         changed = false,
@@ -591,6 +601,7 @@ impl BuildProcessManager {
         project_dir: Any<'py>,
         selectors: Any<'py>,
         start_time: Any<'py>,
+        exclude: Option<Any<'py>>,
         all_models: bool,
         mixed: bool,
         changed: bool,
@@ -611,6 +622,7 @@ impl BuildProcessManager {
             &selectors,
             &start_time,
             &context,
+            exclude,
             all_models,
             mixed,
             changed,

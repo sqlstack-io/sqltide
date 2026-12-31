@@ -43,15 +43,25 @@ pub(crate) fn evaluate_selection(call: &Call<'_, '_>) -> Outcome<HttpReply> {
         .getattr("realized_project")?
         .getattr("project")?
         .getattr("pipelines")?;
-    let resolved: Result<Vec<String>, String> = if !exclude.trim().is_empty() {
-        Err("SQLTide has no --exclude; narrow the selection instead.".to_owned())
-    } else if select.trim().is_empty() {
-        Ok(Vec::new())
-    } else {
-        let selectors = pyo3::types::PyList::new(py, [select.as_str()])?.into_any();
-        selected_model_names(&pipelines, &selectors, Grammar::Command)?
-            .map(|names| names.into_iter().collect())
+    let texts = |text: &str| {
+        let text: Vec<&str> = [text.trim()]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .collect();
+        pyo3::types::PyList::new(py, text).map(pyo3::Bound::into_any)
     };
+    let resolved: Result<Vec<String>, String> =
+        if select.trim().is_empty() && exclude.trim().is_empty() {
+            Ok(Vec::new())
+        } else {
+            selected_model_names(
+                &pipelines,
+                &texts(&select)?,
+                Some(&texts(&exclude)?),
+                Grammar::Command,
+            )?
+            .map(|names| names.into_iter().collect())
+        };
     let (names, error): (Vec<String>, JsonValue) = match resolved {
         Ok(names) => (names, JsonValue::Null),
         Err(message) => (Vec::new(), problem(message)),

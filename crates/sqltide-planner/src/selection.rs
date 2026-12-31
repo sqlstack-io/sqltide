@@ -3,7 +3,8 @@
 //!
 //! A selection is whitespace-separated tokens, unioned. A token is a bare name (a pipeline first, then
 //! a model), `pipeline:<name>`, `model:<name>` or `kind:table` / `kind:view`, with an optional `+`
-//! before (also everything upstream) and after (also everything downstream).
+//! before (also everything upstream) and after (also everything downstream). `--exclude` takes the
+//! same grammar and leaves its models out of the selection.
 
 use dagnet_selector_syntax::selector::main::selection_tokens_with_kinds::selection_tokens_with_kinds;
 use dagnet_selector_syntax::selector::models::ParsedSelector;
@@ -31,12 +32,37 @@ pub enum Grammar {
     NamesOnly,
 }
 
-/// The model names `selectors` name, each expanded by its own `+` markers.
+/// The model names `selectors` name, each expanded by its own `+` markers, without the ones
+/// `exclude` names.
 ///
 /// # Errors
 /// Returns a message naming the token when it is malformed, names nothing in the project, or uses
-/// syntax SQLTide, or `grammar`, does not support.
+/// syntax SQLTide, or `grammar`, does not support; or when `exclude` is given without `selectors`
+/// or leaves nothing selected.
 pub fn resolve_selection(
+    graph: &SelectionGraph<'_>,
+    selectors: &[String],
+    exclude: &[String],
+    grammar: Grammar,
+) -> Result<BTreeSet<String>, String> {
+    let selected: BTreeSet<String> = union(graph, selectors, grammar)?;
+    if exclude.is_empty() {
+        return Ok(selected);
+    }
+    if selectors.is_empty() {
+        return Err(
+            "--exclude needs --select: select models, then exclude some of them".to_owned(),
+        );
+    }
+    let excluded: BTreeSet<String> = union(graph, exclude, grammar)?;
+    let remaining: BTreeSet<String> = selected.difference(&excluded).cloned().collect();
+    if remaining.is_empty() {
+        return Err("--exclude leaves out every selected model, so nothing is selected".to_owned());
+    }
+    Ok(remaining)
+}
+
+fn union(
     graph: &SelectionGraph<'_>,
     selectors: &[String],
     grammar: Grammar,
@@ -184,10 +210,14 @@ mod tests {
     /// `orders`: raw -> events -> facts -> kpis (a view), and events -> audit_log; `billing`: invoices,
     /// and a pipeline `empty` with no models.
     fn resolve(selectors: &[&str]) -> Result<Vec<String>, String> {
-        resolve_with(selectors, Grammar::Command)
+        resolve_with(selectors, &[], Grammar::Command)
     }
 
-    fn resolve_with(selectors: &[&str], grammar: Grammar) -> Result<Vec<String>, String> {
+    fn resolve_with(
+        selectors: &[&str],
+        exclude: &[&str],
+        grammar: Grammar,
+    ) -> Result<Vec<String>, String> {
         let pipelines: Vec<(String, Vec<String>)> = vec![
             (
                 "orders".to_owned(),
@@ -227,8 +257,11 @@ mod tests {
             upstream: &upstream,
             downstream: &downstream,
         };
-        let selectors: Vec<String> = selectors.iter().map(|text| (*text).to_owned()).collect();
-        resolve_selection(&graph, &selectors, grammar).map(|names| names.into_iter().collect())
+        let owned = |texts: &[&str]| -> Vec<String> {
+            texts.iter().map(|text| (*text).to_owned()).collect()
+        };
+        resolve_selection(&graph, &owned(selectors), &owned(exclude), grammar)
+            .map(|names| names.into_iter().collect())
     }
 
     fn names(expected: &[&str]) -> Result<Vec<String>, String> {
@@ -264,6 +297,30 @@ mod tests {
             names(&["raw", "events", "facts", "kpis"])
         );
         assert_eq!(resolve(&["+invoices+"]), names(&["invoices"]));
+    }
+
+    #[test]
+    fn exclude_removes_what_it_names_after_expansion() {
+        assert_eq!(
+            resolve_with(&["events+"], &["facts"], Grammar::Command),
+            names(&["events", "kpis", "audit_log"])
+        );
+        assert_eq!(
+            resolve_with(&["orders"], &["kind:view", "+events"], Grammar::Command),
+            names(&["facts", "audit_log"])
+        );
+        let refused = |selectors: &[&str], exclude: &[&str], expected: &str| {
+            let error: String =
+                resolve_with(selectors, exclude, Grammar::Command).expect_err(expected);
+            assert!(error.contains(expected), "{error}");
+        };
+        refused(&[], &["facts"], "--exclude needs --select");
+        refused(&["facts"], &["+kpis"], "leaves out every selected model");
+        refused(
+            &["facts"],
+            &["nope"],
+            "Unknown selected model or pipeline 'nope'",
+        );
     }
 
     #[test]
@@ -304,11 +361,12 @@ mod tests {
     #[test]
     fn names_only_scopes_refuse_what_would_widen_them() {
         assert_eq!(
-            resolve_with(&["pipeline:billing facts"], Grammar::NamesOnly),
+            resolve_with(&["pipeline:billing facts"], &[], Grammar::NamesOnly),
             names(&["facts", "invoices"])
         );
         for selector in ["facts+", "+facts", "kind:view"] {
-            let error: String = resolve_with(&[selector], Grammar::NamesOnly).expect_err(selector);
+            let error: String =
+                resolve_with(&[selector], &[], Grammar::NamesOnly).expect_err(selector);
             assert!(
                 error.contains("is not supported") || error.contains("namespace 'kind'"),
                 "{selector}: {error}"

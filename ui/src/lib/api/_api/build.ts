@@ -11,13 +11,15 @@ export async function requestBuildStart(
 	deploymentId: string | null = null,
 	changed: boolean = false,
 	includeMissingUpstream: boolean = false,
-	review?: BuildReview
+	review?: BuildReview,
+	exclude: string[] = []
 ): Promise<BuildStartResult> {
 	const response: Response = await authenticatedFetch('/api/build', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({
 			selectors,
+			...(exclude.length ? { exclude } : {}),
 			...review,
 			...(changed ? { changed: true } : {}),
 			...(includeMissingUpstream ? { includeMissingUpstream: true } : {}),

@@ -1058,9 +1058,21 @@ fn plan_deployment<'py>(
             },
         )
         .collect::<PyResult<_>>()?;
-    let subtrees: Vec<RebuildSubtree> = py
+    let mut subtrees: Vec<RebuildSubtree> = py
         .detach(|| rebuild_subtrees(&graph.graph, &changes))
         .map_err(|error| graph_input_error(py, error))?;
+    // A published object downstream of a change, such as an excluded model, keeps its version.
+    if let Some(published_keys) = &published_keys {
+        for subtree in &mut subtrees {
+            let mut kept: Vec<usize> = Vec::with_capacity(subtree.affected.len());
+            for &position in &subtree.affected {
+                if !published_keys.contains(graph.key(py, position))? {
+                    kept.push(position);
+                }
+            }
+            subtree.affected = kept;
+        }
+    }
     let rebuild_subtree_objects: Bound<'py, PyTuple> = graph.subtree_objects(py, &subtrees)?;
 
     let mutable_ref_keys: Bound<'py, PyAny> = desired_state.getattr("mutable_ref_warning_keys")?;

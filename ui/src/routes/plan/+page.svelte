@@ -46,20 +46,26 @@
 	});
 	const location = $derived(planSelection.location);
 	const selectors = $derived(location.selectors);
-	// The bar holds the text being typed; the plan follows it once the server reads it without a problem.
-	const selection = createSelection({ initial: { select: untrack(() => selectors.join(' ')), exclude: '' } });
+	const exclude = $derived(location.exclude);
+	// The bar holds the text being typed; the plan follows it once the server has read it without a problem.
+	const selection = createSelection({
+		initial: { select: untrack(() => selectors.join(' ')), exclude: untrack(() => exclude.join(' ')) }
+	});
 	const selectionNames = $derived([
 		...project.pipelines.map((pipeline) => ({ value: pipeline.name, hint: 'pipeline' })),
 		...project.models.map((model) => ({ value: model.name, hint: model.pipeline }))
 	]);
+	const words = (text: string): string[] => text.split(/\s+/).filter(Boolean);
 	$effect(() => {
-		const typed: string[] = selection.select.split(/\s+/).filter(Boolean);
-		if (selection.problem || typed.join(' ') === selectors.join(' ')) return;
-		planSelection.setSelectors(typed);
+		const typed: string[] = words(selection.select);
+		const typedExclude: string[] = words(selection.exclude);
+		if (selection.evaluating || selection.problem) return;
+		if (typed.join(' ') !== selectors.join(' ')) planSelection.setSelectors(typed);
+		else if (typedExclude.join(' ') !== exclude.join(' ')) planSelection.setExclude(typedExclude);
 	});
 	$effect(() => {
 		const current: string = selectors.join(' ');
-		if (current !== selection.select.split(/\s+/).filter(Boolean).join(' ')) selection.select = current;
+		if (current !== words(selection.select).join(' ')) selection.select = current;
 	});
 	const changed = $derived(location.changed);
 	const allModels = $derived(page.url.searchParams.get('all') === '1' && !changed && !selectors.length);
@@ -83,6 +89,7 @@
 		planLoader.request({
 			allModels, mixed,
 			selectors: tokens,
+			exclude,
 			changed: changedMode,
 			includeMissingUpstream: includeMissing,
 			startTime: start,
@@ -110,6 +117,7 @@
 		planView.buildCommand({
 			allModels, mixed,
 			selectors,
+			exclude,
 			changed,
 			includeMissingUpstream,
 			replayWindow,
@@ -133,7 +141,8 @@
 				plan.mode === 'virtual' ? plan.deploymentId : null,
 				changed,
 				includeMissingUpstream,
-				{ allModels, mixed, fingerprint: plan.fingerprint, mixedDeploymentId: plan.mode === 'mixed' ? plan.deploymentId : null }
+				{ allModels, mixed, fingerprint: plan.fingerprint, mixedDeploymentId: plan.mode === 'mixed' ? plan.deploymentId : null },
+				exclude
 			);
 			await goto(`${base}/runs/${startResult.invocationId}?live=1`);
 		} catch (error) {
@@ -202,7 +211,8 @@
 			parsed.changed,
 			parsed.includeMissingUpstream,
 			parsed.allModels,
-			parsed.mixed
+			parsed.mixed,
+			parsed.exclude
 		);
 		replacedNote =
 			parsed.changed

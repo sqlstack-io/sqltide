@@ -715,6 +715,7 @@ fn resolve_rule_ignores<'py>(
             py,
             &compiled_project.getattr("pipelines")?,
             &py.get_type::<PyTuple>().call1((selectors,))?,
+            None,
             Grammar::NamesOnly,
         )?;
         let paths: Bound<'py, PyList> = PyList::empty(py);

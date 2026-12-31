@@ -7,7 +7,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet};
 
 use crate::build_cli::build_protection_requirements;
-use crate::direct_build::{Value, build, call, class, is_a, items, none, or, string, text, tuple};
+use crate::direct_build::{
+    Value, build, call, class, is_a, items, none, or, replace, string, text, tuple,
+};
 
 const NATIVE: &str = "sqltide._native";
 const CLI_EXCEPTIONS: &str = "sqltide.cli.entry.exceptions";
@@ -430,6 +432,7 @@ fn build_direct_build_preview<'py>(
                     ("realized_project", realized_project.clone()),
                     ("graph", analysis.getattr("graph")?),
                     ("selectors", options.getattr("selectors")?),
+                    ("exclude", options.getattr("exclude")?),
                 ],
             )?;
             let mode: &str = if options.getattr("selectors")?.is_truthy()? {
@@ -575,6 +578,7 @@ fn build_virtual_build_preview<'py>(
             ("realized_project", realized_project),
             ("graph", analysis.getattr("graph")?),
             ("selectors", options.getattr("selectors")?),
+            ("exclude", options.getattr("exclude")?),
         ],
     )?;
     let replay_lineage_mode: Value<'py> = or(
@@ -675,6 +679,8 @@ fn build_virtual_build_preview<'py>(
             ("replay_lineage_mode", replay_lineage_mode.clone()),
         ],
     )?;
+    let plan: Value<'py> =
+        with_excluded_reader_warnings(py, plan, &selection.getattr("excluded_readers")?)?;
     let (execution, context) = run_scopes(py, analysis, &plan)?;
     let root_reports: Value<'py> = native(
         py,
@@ -765,4 +771,60 @@ fn build_virtual_build_preview<'py>(
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(build_direct_build_preview, module)?)?;
     module.add_function(wrap_pyfunction!(build_virtual_build_preview, module)?)
+}
+
+/// The plan with a warning for each excluded model that reads a model the plan rebuilds: the
+/// excluded model keeps reading the version it reads now.
+fn with_excluded_reader_warnings<'py>(
+    py: Python<'py>,
+    plan: Value<'py>,
+    readers: &Value<'py>,
+) -> PyResult<Value<'py>> {
+    let readers: Vec<Value<'py>> = items(readers)?;
+    if readers.is_empty() {
+        return Ok(plan);
+    }
+    let mut rebuilt: Vec<String> = Vec::new();
+    for prepared in items(&plan.getattr("prepared_shadow_objects")?)? {
+        rebuilt.push(prepared.getattr("logical_model_name")?.extract()?);
+    }
+    let mut warnings: Vec<Value<'py>> = items(&plan.getattr("warnings")?)?;
+    for reader in readers {
+        let upstream: Vec<String> = items(&reader.get_item(1)?)?
+            .iter()
+            .map(|name| name.extract::<String>())
+            .collect::<PyResult<Vec<String>>>()?
+            .into_iter()
+            .filter(|name| rebuilt.contains(name))
+            .collect();
+        if upstream.is_empty() {
+            continue;
+        }
+        let versions: &str = if upstream.len() == 1 {
+            "version"
+        } else {
+            "versions"
+        };
+        warnings.push(build(
+            py,
+            PLANNER_MODELS,
+            "PlannerWarning",
+            &[
+                ("warning_code", text(py, "excluded_reader")),
+                (
+                    "message",
+                    text(
+                        py,
+                        &format!(
+                            "is excluded, so it keeps reading the current {versions} of {}, even \
+                             after this build is promoted.",
+                            upstream.join(", ")
+                        ),
+                    ),
+                ),
+                ("root_key", reader.get_item(0)?),
+            ],
+        )?);
+    }
+    replace(&plan, &[("warnings", tuple(py, warnings)?)])
 }

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use pyo3::exceptions::{PyException, PyIndexError, PyOSError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet, PySlice, PyString};
+use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet, PySlice, PyString, PyTuple};
 
 use crate::build_cli::formatted;
 use crate::build_command::{int, invocation_record, print};
@@ -73,7 +73,7 @@ pub(crate) fn strict_pair<'py>(
 
 /// Filter discovered SQL tests by target selectors and explicit paths.
 #[pyfunction]
-#[pyo3(signature = (*, loaded_tests, compiled_pipelines, selectors, paths, project_dir))]
+#[pyo3(signature = (*, loaded_tests, compiled_pipelines, selectors, paths, project_dir, exclude=None))]
 fn select_loaded_sql_tests<'py>(
     py: Python<'py>,
     loaded_tests: &Value<'py>,
@@ -81,13 +81,22 @@ fn select_loaded_sql_tests<'py>(
     selectors: &Value<'py>,
     paths: &Value<'py>,
     project_dir: &Value<'py>,
+    exclude: Option<&Value<'py>>,
 ) -> PyResult<Value<'py>> {
-    if !selectors.is_truthy()? && !paths.is_truthy()? {
+    let excluding: bool = match exclude {
+        Some(exclude) => exclude.is_truthy()?,
+        None => false,
+    };
+    if !selectors.is_truthy()? && !paths.is_truthy()? && !excluding {
         return Ok(loaded_tests.clone());
     }
     let selected_paths: Bound<'py, PySet> = selected_paths(py, paths, project_dir)?;
-    let selected_target_names: HashSet<String> =
-        selected_target_names(py, compiled_pipelines, selectors)?;
+    let selected_target_names: HashSet<String> = selected_target_names(
+        py,
+        compiled_pipelines,
+        selectors,
+        exclude.filter(|_| excluding),
+    )?;
     let mut selected: Vec<Value<'py>> = Vec::new();
     for loaded_test in items(loaded_tests)? {
         let resolved: Value<'py> = loaded_test.getattr("file_path")?.call_method0("resolve")?;
@@ -133,11 +142,12 @@ fn selected_target_names(
     py: Python<'_>,
     compiled_pipelines: &Value<'_>,
     selectors: &Value<'_>,
+    exclude: Option<&Value<'_>>,
 ) -> PyResult<HashSet<String>> {
-    if !selectors.is_truthy()? {
+    if !selectors.is_truthy()? && exclude.is_none() {
         return Ok(HashSet::new());
     }
-    match selected_model_names(compiled_pipelines, selectors, Grammar::Command)? {
+    match selected_model_names(compiled_pipelines, selectors, exclude, Grammar::Command)? {
         Ok(names) => Ok(names.into_iter().collect()),
         Err(message) => Err(user_error(py, message)?),
     }
@@ -939,6 +949,7 @@ struct TestCommand<'a, 'py> {
     pipelines_root: &'a Value<'py>,
     project_dir: Value<'py>,
     selectors: &'a Value<'py>,
+    exclude: &'a Value<'py>,
     paths: &'a Value<'py>,
     verbose: &'a Value<'py>,
     json_output: bool,
@@ -1010,6 +1021,7 @@ impl<'py> TestCommand<'_, 'py> {
             self.selectors,
             self.paths,
             project_dir,
+            Some(self.exclude),
         )?;
         *selected_node_count = selected.len()? as i64;
         if !selected.is_truthy()? {
@@ -1157,7 +1169,7 @@ fn test_node_result<'py>(
 #[pyfunction]
 #[pyo3(signature = (
     *, pipelines_root, project_dir, selectors, paths, verbose, client, loaded_project,
-    adapter_profile, target_dir=None, database=None, json_output=false
+    adapter_profile, target_dir=None, database=None, json_output=false, exclude=None
 ))]
 #[allow(clippy::too_many_arguments)]
 fn run_test<'py>(
@@ -1173,7 +1185,9 @@ fn run_test<'py>(
     target_dir: Option<Value<'py>>,
     database: Option<Value<'py>>,
     json_output: bool,
+    exclude: Option<Value<'py>>,
 ) -> PyResult<i64> {
+    let exclude: Value<'py> = exclude.unwrap_or_else(|| PyTuple::empty(py).into_any());
     let started: Value<'py> = call(py, START_INVOCATION, "start_invocation", &[])?;
     let project_dir: Value<'py> = if project_dir.is_truthy()? {
         project_dir.clone()
@@ -1186,6 +1200,7 @@ fn run_test<'py>(
         pipelines_root,
         project_dir,
         selectors,
+        exclude: &exclude,
         paths,
         verbose,
         json_output,

@@ -8,7 +8,7 @@ from sqltide._native import build_project_graph_from_compiled_project, resolve_s
 from sqltide.cli.entry.exceptions import CliUserError
 from sqltide.cli.selection.models import SelectionResolution
 from sqltide.compiler.compile.models import CompiledPipeline
-from sqltide.compiler.discovery.types import ReplayLineageMode
+from sqltide.compiler.discovery.types import PipelineMode, ReplayLineageMode
 from sqltide.compiler.pipeline.models import RealizedProject
 from tests.unit.src.sqltide.cli.selection.main._test_types import (
     CliExecutionClosureLineageMismatchTestCase,
@@ -328,3 +328,36 @@ def test_given_side_ref_expands_to_conflicting_mode_when_resolving_then_rejects_
             graph=build_project_graph_from_compiled_project(project=realized_project.project),
             selectors=test_case.selectors,
         )
+
+
+@pytest.mark.parametrize("mode", [PipelineMode.VIRTUAL, PipelineMode.DIRECT])
+def test_given_an_excluded_downstream_model_when_resolving_then_it_stays_unbuilt(
+    mode: PipelineMode,
+) -> None:
+    pipelines: tuple[CompiledPipeline, ...] = tuple(
+        replace(pipeline, pipeline=replace(pipeline.pipeline, mode=mode))
+        for pipeline in compile_selector_project().project.pipelines
+    )
+    realized_project: RealizedProject = realize_selector_project(pipelines)
+    graph = build_project_graph_from_compiled_project(project=realized_project.project)
+
+    if mode is PipelineMode.DIRECT:
+        with pytest.raises(CliUserError, match="orders_enriched can't be excluded"):
+            resolve_selection(
+                realized_project=realized_project,
+                graph=graph,
+                selectors=("orders_clean",),
+                exclude=("orders_enriched",),
+            )
+        return
+    resolution: SelectionResolution = resolve_selection(
+        realized_project=realized_project,
+        graph=graph,
+        selectors=("orders_clean",),
+        exclude=("orders_enriched",),
+    )
+
+    assert sorted(key.name for key in resolution.execution_logical_model_keys) == ["orders_clean"]
+    assert [(key.name, upstream) for key, upstream in resolution.excluded_readers] == [
+        ("tbl__orders_enriched", ("orders_clean",))
+    ]

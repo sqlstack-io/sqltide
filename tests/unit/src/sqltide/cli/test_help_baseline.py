@@ -38,17 +38,17 @@ from tests.unit.src.sqltide.cli._test_types import CliHelpBaselineTestCase
         CliHelpBaselineTestCase(
             description="captures test help",
             argv=("test", "--help"),
-            expected_sha256="e4afc96528cddadbbc771225caf6eff62678c8f36edd33d68696739c606d5538",
+            expected_sha256="e1ead775c76f57a98b42debf0be7da3f117f4bc546d17b09f61c1239352e5da8",
         ),
         CliHelpBaselineTestCase(
             description="captures plan help",
             argv=("plan", "--help"),
-            expected_sha256="834fcb0306946791098081a2fc88fb2ee2108b9eb23d1ef291388348c000fb23",
+            expected_sha256="3bd14ad2bdbf97ff613a4a1146fdec282b2b04f669aba995bc2f379d5f9e7737",
         ),
         CliHelpBaselineTestCase(
             description="captures build help",
             argv=("build", "--help"),
-            expected_sha256="384ed27a640271d626939f6c0dca69046758bed9e9e6f56f32639cca2e35876c",
+            expected_sha256="7dffc8a60fb5ff34b4c00d436f7499d0c211100c6d76ecb3037260695a16f3b5",
         ),
         CliHelpBaselineTestCase(
             description="captures destroy help",
@@ -63,7 +63,7 @@ from tests.unit.src.sqltide.cli._test_types import CliHelpBaselineTestCase
         CliHelpBaselineTestCase(
             description="captures audit help",
             argv=("audit", "--help"),
-            expected_sha256="b029b637f36ad07a3aa9854798387d36143d66ce3e94d0483fec16eda42b4e46",
+            expected_sha256="cba6d760f80b444396543bce2dfdde56ee55679f7ab788d5a0cc5a7d42f75bc5",
         ),
         CliHelpBaselineTestCase(
             description="captures deployment help",
@@ -103,7 +103,7 @@ from tests.unit.src.sqltide.cli._test_types import CliHelpBaselineTestCase
         CliHelpBaselineTestCase(
             description="captures reconcile help",
             argv=("reconcile", "--help"),
-            expected_sha256="6c80170f2543f054606c02f2f1b9ea28f92fe953f818ff03020d786e4fb60aaa",
+            expected_sha256="1d88741c7853473bc32b75cf66eeb6e57030de9a78bacd441007ca9f0ec067ac",
         ),
         CliHelpBaselineTestCase(
             description="captures rename-project help",

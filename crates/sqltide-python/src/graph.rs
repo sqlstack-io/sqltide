@@ -342,25 +342,28 @@ fn selector_error(py: Python<'_>, message: String) -> PyResult<PyErr> {
     ))
 }
 
-/// The model keys of explicitly named models and pipelines, each expanded by its own `+` markers.
+/// The model keys of explicitly named models and pipelines, each expanded by its own `+` markers,
+/// without the ones `exclude` names.
 #[pyfunction]
-#[pyo3(signature = (*, compiled_pipelines, selectors))]
+#[pyo3(signature = (*, compiled_pipelines, selectors, exclude=None))]
 pub(crate) fn resolve_named_model_keys<'py>(
     py: Python<'py>,
     compiled_pipelines: &Bound<'py, PyAny>,
     selectors: &Bound<'py, PyAny>,
+    exclude: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
-    model_keys(py, compiled_pipelines, selectors, Grammar::Command)
+    model_keys(py, compiled_pipelines, selectors, exclude, Grammar::Command)
 }
 
-/// The model keys `selectors` name, read with `grammar`.
+/// The model keys `selectors` name without the ones `exclude` names, read with `grammar`.
 pub(crate) fn model_keys<'py>(
     py: Python<'py>,
     compiled_pipelines: &Bound<'py, PyAny>,
     selectors: &Bound<'py, PyAny>,
+    exclude: Option<&Bound<'py, PyAny>>,
     grammar: Grammar,
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
-    let names = match selected_model_names(compiled_pipelines, selectors, grammar)? {
+    let names = match selected_model_names(compiled_pipelines, selectors, exclude, grammar)? {
         Ok(names) => names,
         Err(message) => return Err(selector_error(py, message)?),
     };

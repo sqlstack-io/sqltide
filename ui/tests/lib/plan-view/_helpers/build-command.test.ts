@@ -15,6 +15,7 @@ function virtualPlan(deploymentId: string): Plan {
 function parts(overrides: Partial<BuildCommandParts>): BuildCommandParts {
 	return {
 		selectors: [],
+		exclude: [],
 		changed: false,
 		includeMissingUpstream: false,
 		replayWindow: { mode: 'full' },
@@ -28,6 +29,15 @@ function parts(overrides: Partial<BuildCommandParts>): BuildCommandParts {
 describe('build plan command', () => {
 	it('given no selection when built then it names an all-models direct build', () => {
 		expect(buildPlanCommand(parts({}))).toBe('sqt build');
+	});
+
+	it('given an exclusion when built then it follows the selection, and only with one', () => {
+		expect(buildPlanCommand(parts({ selectors: ['order_events+'], exclude: ['commerce_kpis'] }))).toBe(
+			'sqt build --select order_events+ --exclude commerce_kpis'
+		);
+		expect(buildPlanCommand(parts({ changed: true, exclude: ['commerce_kpis'] }))).toBe(
+			'sqt build --changed'
+		);
 	});
 
 	it('given selectors when built then each becomes a --select token as written', () => {
