@@ -1,7 +1,7 @@
 // The copy check over the UI's source, copied from SQLBuild's. Rules: "UI copy" in ui/README.md.
 // It logs every finding and fails only on a finding missing from scripts/copy-style/baseline.txt,
 // or a baseline entry that no longer occurs, so the baseline can only shrink.
-// `COPY_BASELINE=write npx vitest run tests/lib/copy-style` rewrites it.
+// `COPY_BASELINE=write npx vitest run scripts/copy-style` rewrites it.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';

@@ -1,5 +1,5 @@
 // The copy check: finds the UI's copy sites in source text and the rules each breaks. Pure; the test
-// in tests/lib/copy-style/copy-style.test.ts reads the files and states the rules.
+// in copy-style.test.ts reads the files and states the rules.
 // Copied from SQLBuild's ui/src/lib/copy-style/check.ts, which Dagnet does not share. SQLTide adds its
 // FactRow rows as copy sites.
 
