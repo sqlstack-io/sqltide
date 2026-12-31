@@ -74,13 +74,13 @@
 
 <div class="overflow-hidden rounded-[4px] border border-border">
 	<table class="w-full table-fixed text-left">
-		<thead><tr class="text-[var(--sb-text-faint)] border-b border-border font-mono text-[10px] uppercase tracking-[0.14em]">
-			<th class="w-[150px] px-1 py-1 font-normal"><button class="hover:text-foreground w-full px-2 py-1 text-left uppercase tracking-[0.14em]" onclick={() => pickSort('broker')}>Timestamp{sortIndicator('broker')}</button></th>
-			<th class="w-[150px] px-1 py-1 font-normal"><button class="hover:text-foreground w-full px-2 py-1 text-left uppercase tracking-[0.14em]" onclick={() => pickSort('landed')}>Landed at{sortIndicator('landed')}</button></th>
-			<th class="w-[120px] px-1 py-1 font-normal"><button class="hover:text-foreground w-full px-2 py-1 text-left uppercase tracking-[0.14em]" onclick={() => pickSort('offset')}>P / Offset{sortIndicator('offset')}</button></th>
-			<th class="w-[200px] px-1 py-1 font-normal"><button class="hover:text-foreground w-full px-2 py-1 text-left uppercase tracking-[0.14em]" onclick={() => pickSort('key')}>Key{sortIndicator('key')}</button></th>
-			<th class="px-3 py-2 font-normal">Value</th>
-			{#each browser.document.previewPaths as path, index (index)}<th class="w-[180px] px-3 py-2 font-normal normal-case">{path.join('.')}</th>{/each}
+		<thead><tr class="text-muted-foreground border-b border-border text-[12px] font-medium">
+			<th class="w-[150px] px-1 py-1 font-medium"><button class="hover:text-foreground w-full px-2 py-1 text-left font-medium" onclick={() => pickSort('broker')}>Timestamp{sortIndicator('broker')}</button></th>
+			<th class="w-[150px] px-1 py-1 font-medium"><button class="hover:text-foreground w-full px-2 py-1 text-left font-medium" onclick={() => pickSort('landed')}>Landed at{sortIndicator('landed')}</button></th>
+			<th class="w-[120px] px-1 py-1 font-medium"><button class="hover:text-foreground w-full px-2 py-1 text-left font-medium" onclick={() => pickSort('offset')}>P / Offset{sortIndicator('offset')}</button></th>
+			<th class="w-[200px] px-1 py-1 font-medium"><button class="hover:text-foreground w-full px-2 py-1 text-left font-medium" onclick={() => pickSort('key')}>Key{sortIndicator('key')}</button></th>
+			<th class="px-3 py-2 font-medium">Value</th>
+			{#each browser.document.previewPaths as path, index (index)}<th class="w-[180px] px-3 py-2 font-medium normal-case">{path.join('.')}</th>{/each}
 		</tr></thead>
 		<tbody class={browser.loading && browser.rows.length > 0 ? 'opacity-50' : ''}>
 			{#if browser.loading && browser.rows.length === 0}

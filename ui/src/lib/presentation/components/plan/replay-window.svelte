@@ -201,7 +201,7 @@
 <div class="rounded-[4px] border border-border">
 	<div class="flex items-center gap-3 border-b border-border px-3 py-2.5">
 		<span
-			class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]"
+			class="text-muted-foreground text-[12px] font-medium"
 			>Replay window</span
 		>
 		<div class="ml-auto flex overflow-hidden rounded-[4px] border border-border">
@@ -307,7 +307,7 @@
 				<!-- slider + calendar, mutually bound; both clamped to the retention window -->
 				<div class="flex flex-col gap-3 rounded-[4px] border border-[var(--border-subtle)] p-2.5">
 					<div>
-						<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">
+						<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">
 							Quick range
 						</div>
 						<div class="grid grid-cols-5 gap-1">
@@ -331,7 +331,7 @@
 						</div>
 					</div>
 					<label class="block">
-						<span class="text-[var(--sb-text-faint)] block font-mono text-[10px] uppercase tracking-[0.14em]">
+						<span class="text-muted-foreground block text-[12px] font-medium">
 							Start position
 						</span>
 						<input
@@ -364,7 +364,7 @@
 
 				<div class="grid grid-cols-2 gap-3">
 					<div class="rounded-[3px] border border-[var(--border-subtle)] px-2.5 py-2">
-						<div class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
+						<div class="text-muted-foreground text-[12px] font-medium">
 							Skipped
 						</div>
 						<div class="text-muted-foreground pt-1 font-mono text-[12px]">
@@ -372,7 +372,7 @@
 						</div>
 					</div>
 					<div class="rounded-[3px] border border-[var(--border-subtle)] px-2.5 py-2">
-						<div class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
+						<div class="text-muted-foreground text-[12px] font-medium">
 							Will replay
 						</div>
 						<div class="pt-1 font-mono text-[12px]" style:color="var(--sb-secondary)">

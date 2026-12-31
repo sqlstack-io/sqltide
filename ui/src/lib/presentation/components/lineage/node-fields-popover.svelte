@@ -1,7 +1,7 @@
 <script lang="ts">
 	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
-	import * as Popover from '$ui-kit/popover/main';
+	import * as Popover from '@sqlstack/ui-kit/popover';
 	import { NODE_FIELD_LABELS } from '$lib/lineage/constants';
 	import { getNodeFields } from '$lib/lineage/main/get-node-fields';
 	import type { NodeFieldSet } from '$lib/lineage/types';
@@ -21,7 +21,7 @@
 	</Popover.Trigger>
 	<Popover.Content class="w-56 p-2" align="start">
 		<div
-			class="text-[var(--sb-text-faint)] px-1 pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+			class="text-muted-foreground px-1 pb-1.5 text-[12px] font-medium"
 		>
 			Show on nodes
 		</div>

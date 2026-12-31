@@ -23,8 +23,8 @@ from tests.e2e.src.sqltide.dev_server._test_types import (
             expected_table_heading="Largest project tables",
             expected_freshness_state="Not configured",
             expected_test_state="Not run on test",
-            expected_header_font_size="10px",
-            expected_header_font_weight="400",
+            expected_header_font_size="12px",
+            expected_header_font_weight="500",
             expected_body_font_size="11.5px",
             expected_body_font_weight="400",
         )

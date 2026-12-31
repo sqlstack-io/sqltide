@@ -1,6 +1,6 @@
 .PHONY: check-python-boundary check-shape-surface dist rust-check rust-test test-browser test-e2e test-goldens test-integration ui-verify
 
-NPM_VERSION := 11.6.2
+NPM_VERSION := 11.21.3
 
 
 format:

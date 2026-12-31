@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Dialog as DialogPrimitive } from "bits-ui";
-	import { cn } from "$ui-kit/utils.js";
+	import { cn } from "$ui-kit/utils";
 
 	let {
 		ref = $bindable(null),

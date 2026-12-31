@@ -2,7 +2,7 @@
 	"name": "sk-scaffold",
 	"private": true,
 	"version": "0.0.1",
-	"packageManager": "npm@11.6.2",
+	"packageManager": "npm@11.21.3",
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
@@ -47,6 +47,8 @@
 		"@dagrejs/dagre": "^3.0.0",
 		"@fontsource-variable/space-grotesk": "^5.2.10",
 		"@fontsource/ibm-plex-mono": "^5.2.7",
+		"@sqlstack/dagnet-ui": "git+https://github.com/sqlstack-io/dagnet.git#8892e53322ef2d05882610d41796737188e7452e::path:ui/packages/dagnet-ui",
+		"@sqlstack/ui-kit": "git+https://github.com/sqlstack-io/dagnet.git#8892e53322ef2d05882610d41796737188e7452e::path:ui/packages/ui-kit",
 		"@xyflow/svelte": "^1.6.0",
 		"prismjs": "^1.30.0",
 		"zod": "^4.4.3"

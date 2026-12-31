@@ -69,7 +69,7 @@
 </script>
 
 {#snippet caption(text: string)}
-	<div class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
+	<div class="text-muted-foreground text-[12px] font-medium">
 		{text}
 	</div>
 {/snippet}
@@ -109,7 +109,7 @@
 				<div class="overflow-x-auto">
 					<div class="min-w-[620px]">
 						<div
-							class="text-[var(--sb-text-faint)] grid border-b border-border bg-[var(--sb-surface-low)] font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground grid border-b border-border bg-[var(--sb-surface-low)] text-[12px] font-medium"
 							style:grid-template-columns="minmax(0,2fr) minmax(90px,1fr) minmax(90px,1fr) 90px"
 						>
 							<span class="border-r border-[var(--border-subtle)] px-3 py-1.5">User</span>
@@ -172,7 +172,7 @@
 					}}
 				>
 					<label class="block">
-						<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+						<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 							>Username</span
 						>
 						<input
@@ -182,7 +182,7 @@
 						/>
 					</label>
 					<label class="block">
-						<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+						<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 							>Display name</span
 						>
 						<input
@@ -191,7 +191,7 @@
 						/>
 					</label>
 					<label class="block">
-						<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+						<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 							>Email</span
 						>
 						<input
@@ -201,7 +201,7 @@
 						/>
 					</label>
 					<label class="block">
-						<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+						<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 							>Authentication</span
 						>
 						<select
@@ -214,7 +214,7 @@
 					</label>
 					{#if users.state.form.authenticationSource === 'password'}
 						<label class="block">
-							<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+							<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 								>Initial password</span
 							>
 							<input
@@ -416,7 +416,7 @@
 				}}
 			>
 				<label class="block">
-					<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+					<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 						>New password</span
 					>
 					<input
@@ -429,7 +429,7 @@
 					/>
 				</label>
 				<label class="block">
-					<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]"
+					<span class="text-muted-foreground mb-1 block text-[12px] font-medium"
 						>Confirm password</span
 					>
 					<input

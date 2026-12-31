@@ -3,7 +3,7 @@
 	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import * as Dialog from '$ui-kit/dialog/main';
-	import Button from '$ui-kit/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { destructionOperationLabel } from '$lib/pipeline-view/main/destruction-operation-label';
 	import type { DestructionController } from './types';
 

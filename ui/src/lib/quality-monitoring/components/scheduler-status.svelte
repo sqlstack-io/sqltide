@@ -64,7 +64,7 @@
 		<ClockIcon size={13} class="text-muted-foreground" />
 		<div class="min-w-0">
 			<div class="flex items-baseline gap-2">
-				<span class="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sb-text-faint)]">
+				<span class="text-[12px] text-muted-foreground font-medium">
 					Audit scheduler
 				</span>
 				{#if display}

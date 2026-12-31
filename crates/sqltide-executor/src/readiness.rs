@@ -97,7 +97,7 @@ pub fn audit(observation: &Observation, thresholds: &Thresholds) -> Audit {
 }
 
 fn ratio(staged: i64, active: i64) -> Option<f64> {
-    (active != 0).then(|| staged as f64 / active as f64)
+    (active != 0).then_some(staged as f64 / active as f64)
 }
 
 fn assessment(observation: &Observation, thresholds: &Thresholds) -> Assessment {

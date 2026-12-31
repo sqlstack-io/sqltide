@@ -5,6 +5,11 @@ This SvelteKit application is the frontend served by `sqt dev`. Production asset
 
 ## Local Development
 
+Use Node.js 24.24.0 with npm 11.21.3 or later. The UI installs its shared theme, components and
+app frame from two packages in a pinned revision of the
+[Dagnet](https://github.com/sqlstack-io/dagnet) repository (`@sqlstack/ui-kit` and
+`@sqlstack/dagnet-ui`); older npm releases cannot install packages from a repository subfolder.
+
 Start the SQLTide backend from a project directory:
 
 ```bash

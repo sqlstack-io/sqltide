@@ -6,7 +6,7 @@
 	import RotateIcon from '@lucide/svelte/icons/rotate-ccw';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import TerminalIcon from '@lucide/svelte/icons/terminal';
-	import * as Popover from '$ui-kit/popover/main';
+	import * as Popover from '@sqlstack/ui-kit/popover';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import SelectionCombobox from '$lib/presentation/components/plan/selection-combobox.svelte';
 	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
@@ -208,7 +208,7 @@
 		<div class="flex items-center gap-2 pb-2">
 			<span
 				id="plan-selection-label"
-				class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground text-[12px] font-medium"
 				>What to rebuild</span
 			>
 			<!-- Deliberately not a second input field: pasting REPLACES the selection
@@ -222,7 +222,7 @@
 				</Popover.Trigger>
 				<Popover.Content class="w-[min(440px,calc(100vw-2rem))] p-3" align="end">
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Paste a command to see what it would do
 					</div>
@@ -341,10 +341,10 @@
 	{#if planStatus === 'ready' && plan !== null}
 		<div class="border-b border-border bg-[var(--sb-surface-low)] px-[18px] py-3">
 			<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-				<span class="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sb-text-faint)]">
+				<span class="text-[12px] text-muted-foreground font-medium">
 					Build mode
 				</span>
-				<strong class="font-mono text-[12px] uppercase" data-testid="plan-build-mode">{plan.mode}</strong>
+				<strong class="text-[12px] font-medium" data-testid="plan-build-mode">{plan.mode}</strong>
 				<span class="text-muted-foreground text-[11.5px]">
 					{#if plan.mode === 'virtual'}
 						changes are staged for later promotion
@@ -371,7 +371,7 @@
 			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div class="rounded-[4px] border border-border p-3">
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						You selected
 					</div>
@@ -404,7 +404,7 @@
 						: 'color-mix(in srgb, var(--primary) 45%, var(--border))'}
 				>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						{plan.mode === 'direct'
 							? 'Will be dropped and recreated'
@@ -447,7 +447,7 @@
 			{#if summary.sourceRecreations.length > 0}
 				<div data-testid="plan-source-recreations">
 					<div
-						class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 					>
 						Sources recreated
 						<span class="normal-case tracking-normal">— declared Kafka settings changed</span>
@@ -508,7 +508,7 @@
 
 			<div>
 				<div
-					class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+					class="text-muted-foreground pb-2 text-[12px] font-medium"
 				>
 					Execution phases
 				</div>
@@ -517,7 +517,7 @@
 						<div class="rounded-[4px] border border-border p-3">
 							<div class="flex items-baseline gap-2">
 								<span class="font-mono text-[10px] text-[var(--sb-text-faint)]">{phaseIndex + 1}</span>
-								<strong class="font-mono text-[11.5px] uppercase">{phase.mode}</strong>
+								<strong class="text-[11.5px] font-medium">{phase.mode}</strong>
 								<span class="text-muted-foreground ml-auto font-mono text-[10px]">
 									{phase.effect === 'staged' ? 'staged' : 'applied immediately'}
 								</span>
@@ -554,7 +554,7 @@
 			{#if summary.planEntries.length > 0}
 			<div>
 				<div
-					class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+					class="text-muted-foreground pb-2 text-[12px] font-medium"
 				>
 					Model SQL baselines
 				</div>
@@ -621,7 +621,7 @@
 			<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 					>
 						Teardown <span class="normal-case tracking-normal">— reverse dependency order</span>
 					</div>
@@ -643,7 +643,7 @@
 				</div>
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 					>
 						Creation <span class="normal-case tracking-normal">— dependency order</span>
 					</div>
@@ -683,7 +683,7 @@
 			{#if plan?.replayRoots.length}
 				<div class="rounded-[4px] border border-border p-3">
 					<div class="flex items-center pb-1.5">
-						<div class="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sb-text-faint)]">
+						<div class="text-[12px] text-muted-foreground font-medium">
 							Replay roots
 						</div>
 						{#if plan.replayRoots.some((root) => root.rowsToReplay === null)}
@@ -732,7 +732,7 @@
 					style:border-color="color-mix(in srgb, var(--sb-warning) 45%, var(--border))"
 				>
 					<div
-						class="pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="pb-1.5 text-[12px] font-medium"
 						style:color="var(--sb-warning)"
 					>
 						Planner warnings
@@ -755,7 +755,7 @@
 					style:border-color="color-mix(in srgb, var(--sb-error) 45%, var(--border))"
 				>
 					<div
-						class="pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="pb-1.5 text-[12px] font-medium"
 						style:color="var(--sb-error)"
 					>
 						Ownership hazards

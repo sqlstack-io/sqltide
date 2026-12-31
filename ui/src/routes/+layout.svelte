@@ -1,10 +1,12 @@
 <script lang="ts">
 	import './layout.css';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { getAuth } from '$lib/auth/main/get-auth';
+	import AppNav from '@sqlstack/dagnet-ui/shell/app-nav.svelte';
+	import { navDrawer } from '@sqlstack/dagnet-ui/shell/nav-drawer.svelte';
 	import AppSidebar from '$lib/presentation/components/app-sidebar.svelte';
 	import AppVersionNotice from '$lib/presentation/components/app-version-notice.svelte';
 	import CompileErrorScreen from '$lib/presentation/components/compile-error-screen.svelte';
@@ -23,6 +25,8 @@
 			void goto(`${base}/`);
 		}
 	});
+
+	afterNavigate(() => (navDrawer.open = false));
 
 	onMount(async () => {
 		await initializeBootstrap();
@@ -56,7 +60,9 @@
 			<DemoBanner />
 		{/if}
 		<div class="flex min-h-0 flex-1 overflow-hidden">
-			<AppSidebar />
+			<AppNav>
+				{#snippet sidebar()}<AppSidebar />{/snippet}
+			</AppNav>
 			<div class="flex min-w-0 flex-1 flex-col">
 				{@render children()}
 			</div>

@@ -37,28 +37,28 @@
 	{#if progress.found}
 		<div class="grid grid-cols-2 gap-px bg-[var(--border-subtle)] sm:grid-cols-3 lg:grid-cols-6">
 			<div class="bg-background px-3 py-2">
-				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px] uppercase">elapsed</div>
+				<div class="text-muted-foreground text-[12px] font-medium">Elapsed</div>
 				<div class="code pt-0.5 text-[11.5px]">{formatDuration(progress.elapsedSeconds ?? 0)}</div>
 			</div>
 			<div class="bg-background px-3 py-2">
-				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px] uppercase">rows read</div>
+				<div class="text-muted-foreground text-[12px] font-medium">Rows read</div>
 				<div class="code pt-0.5 text-[11.5px]">{formatCompact(progress.readRows ?? 0)}</div>
 			</div>
 			<div class="bg-background px-3 py-2">
-				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px] uppercase">bytes read</div>
+				<div class="text-muted-foreground text-[12px] font-medium">Bytes read</div>
 				<div class="code pt-0.5 text-[11.5px]">{formatBytes(progress.readBytes ?? 0)}</div>
 			</div>
 			<div class="bg-background px-3 py-2">
-				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px] uppercase">avg throughput</div>
+				<div class="text-muted-foreground text-[12px] font-medium">Avg throughput</div>
 				<div class="code pt-0.5 text-[11.5px]">{formatRate(progress.readRowsPerSecond ?? 0)}</div>
 				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px]">{formatBytes(progress.readBytesPerSecond ?? 0)}/s</div>
 			</div>
 			<div class="bg-background px-3 py-2">
-				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px] uppercase">memory</div>
+				<div class="text-muted-foreground text-[12px] font-medium">Memory</div>
 				<div class="code pt-0.5 text-[11.5px]">{formatBytes(progress.memoryUsageBytes ?? 0)}</div>
 			</div>
 			<div class="bg-background px-3 py-2">
-				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px] uppercase">telemetry</div>
+				<div class="text-muted-foreground text-[12px] font-medium">Telemetry</div>
 				<div class="pt-0.5 font-mono text-[10.5px]" style:color="var(--sb-success)">query active</div>
 				<div class="text-[var(--sb-text-faint)] font-mono text-[9.5px]">worker {workerSignalAgeSeconds ?? 0}s ago</div>
 			</div>
@@ -83,7 +83,7 @@
 
 	{#if settings.length > 0}
 		<div class="flex flex-wrap gap-1.5 border-t border-[var(--border-subtle)] px-3 py-2">
-			<span class="text-[var(--sb-text-faint)] pr-1 font-mono text-[9.5px] uppercase">effective settings</span>
+			<span class="text-muted-foreground pr-1 text-[12px] font-medium">Effective settings</span>
 			{#each settings as [name, value] (name)}
 				<span class="sb-tag code">{name}={value}</span>
 			{/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
@@ -201,26 +202,24 @@
 </script>
 
 <AppTopbar title="Quality">
-	<button
-		class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11px] disabled:opacity-60"
+	<Button
+		aria-label="Run audits"
 		disabled={runningAll !== null || runningCheck !== null || !auditsAllowed}
 		title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}
 		onclick={() => void executeAllAudits()}
 	>
-		<PlayIcon size={11} />
-		{runningAll === 'audits'
-			? `running ${project.audits.length} audits…`
-			: 'Run audits'}
-	</button>
-	<button
-		class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11px] disabled:opacity-60"
+		<PlayIcon />
+		<span class="max-md:hidden">{runningAll === 'audits' ? `Running ${project.audits.length} audits…` : 'Run audits'}</span>
+	</Button>
+	<Button
+		aria-label="Run tests"
 		disabled={runningAll !== null || runningCheck !== null || !testsAllowed}
 		title={testsAllowed ? undefined : 'Requires the quality.test.run permission'}
 		onclick={() => void executeAllTests()}
 	>
-		<PlayIcon size={11} />
-		{runningAll === 'tests' ? `running ${runAllProgress + 1}/${project.tests.length}…` : 'Run tests'}
-	</button>
+		<PlayIcon />
+		<span class="max-md:hidden">{runningAll === 'tests' ? `Running ${runAllProgress + 1} of ${project.tests.length}…` : 'Run tests'}</span>
+	</Button>
 </AppTopbar>
 
 <div class="min-h-0 flex-1 overflow-y-auto">
@@ -281,7 +280,7 @@
 			<!-- ── audits ──────────────────────────────────────────────────────── -->
 			<div>
 			<div
-				class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 			>
 				Audits
 			</div>
@@ -403,7 +402,7 @@
 								{#if audit.result && !audit.result.passed && audit.result.sampleRows.length}
 									<div>
 										<div
-											class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+											class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 										>
 											Violating rows — sample of {audit.result.failingRowCount.toLocaleString()}
 										</div>
@@ -413,7 +412,7 @@
 													<tr class="bg-[var(--sb-surface-low)]">
 														{#each audit.result.sampleColumns as column (column)}
 															<th
-																class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-normal"
+																class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-medium"
 																>{column}</th
 															>
 														{/each}
@@ -454,7 +453,7 @@
 			<!-- ── tests ───────────────────────────────────────────────────────── -->
 			<div>
 			<div
-				class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 			>
 				Tests
 			</div>
@@ -542,7 +541,7 @@
 											{/if}
 											<div class="grid grid-cols-2 gap-3">
 												<div>
-													<div class="pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]" style:color="var(--sb-warning)">
+													<div class="pb-1.5 text-[12px] font-medium" style:color="var(--sb-warning)">
 														Missing — expected, not produced
 													</div>
 													{#if target.missingRows.length === 0}
@@ -554,7 +553,7 @@
 																	<tr class="bg-[var(--sb-surface-low)]">
 																		{#each target.columns as column (column)}
 																			<th
-																				class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-normal"
+																				class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-medium"
 																				>{column}</th
 																			>
 																		{/each}
@@ -577,7 +576,7 @@
 													{/if}
 												</div>
 												<div>
-													<div class="pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]" style:color="var(--sb-error)">
+													<div class="pb-1.5 text-[12px] font-medium" style:color="var(--sb-error)">
 														Unexpected — produced, not expected
 													</div>
 													{#if target.unexpectedRows.length === 0}
@@ -589,7 +588,7 @@
 																	<tr class="bg-[var(--sb-surface-low)]">
 																		{#each target.columns as column (column)}
 																			<th
-																				class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-normal"
+																				class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-medium"
 																				>{column}</th
 																			>
 																		{/each}

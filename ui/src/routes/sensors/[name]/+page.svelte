@@ -50,7 +50,7 @@
 </script>
 
 {#snippet caption(text: string)}
-	<div class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
+	<div class="text-muted-foreground text-[12px] font-medium">
 		{text}
 	</div>
 {/snippet}

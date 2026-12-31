@@ -43,7 +43,7 @@
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
 	import SearchIcon from '@lucide/svelte/icons/search';
 	import XIcon from '@lucide/svelte/icons/x';
-	import * as Popover from '$ui-kit/popover/main';
+	import * as Popover from '@sqlstack/ui-kit/popover';
 	import type { Project } from '$lib/domain/types';
 
 	type Props = {

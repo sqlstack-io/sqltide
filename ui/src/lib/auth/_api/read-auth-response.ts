@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { ZodType } from 'zod';
+import { ApiError } from '$lib/api/errors';
 import { authErrorPayloadSchema } from '../schemas';
 
 export async function readAuthResponse<T>(
@@ -11,7 +12,10 @@ export async function readAuthResponse<T>(
 		const payload: unknown = await response.json().catch(() => ({}));
 		const errorPayload: z.infer<typeof authErrorPayloadSchema> | undefined =
 			authErrorPayloadSchema.safeParse(payload).data;
-		throw new Error(errorPayload?.detail ?? `${operation} failed with HTTP ${response.status}`);
+		throw new ApiError(
+			errorPayload?.detail ?? `${operation} failed with HTTP ${response.status}`,
+			response.status
+		);
 	}
 	return schema.parse(await response.json());
 }

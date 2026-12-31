@@ -88,7 +88,7 @@
 				     downstream. Stated with its consequence, in plain words. -->
 				<div class="rounded-[4px] border border-border p-3.5">
 					<div
-						class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-2 text-[12px] font-medium"
 					>
 						Reconstruction horizon
 					</div>
@@ -112,7 +112,7 @@
 				{#if coverage.length}
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 						>
 							Reconstruction coverage
 							<span class="normal-case tracking-normal">— held history vs rebuildable history</span>
@@ -229,7 +229,7 @@
 				{#if managedArtifacts.length}
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground pb-2 text-[12px] font-medium"
 						>
 							Managed objects
 						</div>

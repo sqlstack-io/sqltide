@@ -149,7 +149,7 @@
 			{@const authored = model.columns.filter((column) => column.replayRole === null)}
 			{@const replay = model.columns.filter((column) => column.replayRole !== null)}
 			<div>
-				<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">
+				<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">
 					Projected columns
 				</div>
 				{#each authored as column (column.name)}
@@ -161,7 +161,7 @@
 			</div>
 			{#if replay.length}
 				<div>
-					<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">
+					<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">
 						Replay columns
 					</div>
 					{#each replay as column (column.name)}
@@ -173,7 +173,7 @@
 				</div>
 			{/if}
 		{:else if source && source.columnMapping}
-			<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">
+			<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">
 				Replay column mapping
 			</div>
 			{#each Object.entries(source.columnMapping) as [role, column] (role)}
@@ -199,7 +199,7 @@
 			</div>
 			{#if model.refs.length > 1}
 				<div>
-					<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">
+					<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">
 						References
 					</div>
 					{#each model.refs as ref (ref.name + ref.type)}
@@ -228,7 +228,7 @@
 		{/if}
 		{#if audits.length}
 			<div>
-				<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">Audits</div>
+				<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">Audits</div>
 				{#each audits as audit (audit.name)}
 					<div class="flex items-center gap-2.5 border-b border-[var(--border-subtle)] py-1.5">
 						<span
@@ -253,7 +253,7 @@
 		{/if}
 		{#if tests.length}
 			<div>
-				<div class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]">Tests</div>
+				<div class="text-muted-foreground pb-1.5 text-[12px] font-medium">Tests</div>
 				{#each tests as test (test.name)}
 					<div class="flex items-center gap-2.5 border-b border-[var(--border-subtle)] py-1.5">
 						<span

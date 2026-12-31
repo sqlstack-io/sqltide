@@ -77,7 +77,7 @@
 </script>
 
 <div class="min-h-0 flex-1 p-[18px]">
-	<div class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+	<div class="text-muted-foreground pb-2 text-[12px] font-medium">
 		Events {#if running}<span class="text-[var(--sb-secondary)]">· live</span>{/if}
 	</div>
 	<div class="overflow-hidden rounded-[4px] border border-border">

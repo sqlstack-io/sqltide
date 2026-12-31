@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -29,12 +30,7 @@
 </script>
 
 <AppTopbar title={modelName}>
-	<a
-		href="{base}/plan?select={modelName}"
-		class="bg-primary flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 font-mono text-[11px] text-white"
-	>
-		<ReplaceIcon size={12} /> Plan rebuild
-	</a>
+	<Button variant="default" href="{base}/plan?select={modelName}" aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
 </AppTopbar>
 
 <div class="min-h-0 flex-1 overflow-y-auto">
@@ -75,7 +71,7 @@
 				     cannot be seen from the CLI at all. -->
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-2 text-[12px] font-medium"
 					>
 						SQL artifacts
 					</div>
@@ -85,18 +81,18 @@
 				<!-- columns -->
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-2 text-[12px] font-medium"
 					>
 						Columns · exact ClickHouse types
 					</div>
 					<table class="sb-list w-full text-left">
 						<thead>
 							<tr
-								class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]"
+								class="text-muted-foreground text-[12px] font-medium"
 							>
-								<th class="px-3 py-2 font-normal">Column</th>
-								<th class="px-3 py-2 font-normal">Type</th>
-								<th class="px-3 py-2 font-normal">Note</th>
+								<th class="px-3 py-2 font-medium">Column</th>
+								<th class="px-3 py-2 font-medium">Type</th>
+								<th class="px-3 py-2 font-medium">Note</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -124,7 +120,7 @@
 				<div class="grid grid-cols-2 gap-5">
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground pb-2 text-[12px] font-medium"
 						>
 							Upstream
 						</div>
@@ -151,7 +147,7 @@
 					</div>
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground pb-2 text-[12px] font-medium"
 						>
 							Downstream
 						</div>
@@ -176,7 +172,7 @@
 			<div class="flex flex-col gap-5">
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Live
 					</div>
@@ -225,7 +221,7 @@
 
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Storage
 					</div>
@@ -251,7 +247,7 @@
 
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Replay
 					</div>
@@ -274,7 +270,7 @@
 				{#if coverage && coverage.state !== 'unknown' && source}
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 						>
 							Reconstruction
 						</div>
@@ -336,7 +332,7 @@
 
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Checks
 					</div>
