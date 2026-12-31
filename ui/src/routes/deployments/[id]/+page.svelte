@@ -1,4 +1,8 @@
 <script lang="ts">
+	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
+	import { plural } from '@sqlstack/ui-kit/counts';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/labels';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -184,8 +188,8 @@
 		<ErrorPreview text={loadError} title="Deployment failed to load" clamp="line-clamp-4" class="max-w-full" />
 	{:else if detail === null}
 		<div class="flex items-center gap-2 pb-3">
-			<a href="{base}/deployments" class="text-muted-foreground hover:text-foreground text-[12px]"
-				>← deployments</a
+			<a href="{base}/deployments" class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
+				><ArrowLeftIcon size={12} /> Deployments</a
 			>
 		</div>
 		<div
@@ -210,27 +214,16 @@
 		</div>
 	{:else}
 		<div class="flex items-center gap-2 pb-3">
-			<a href="{base}/deployments" class="text-muted-foreground hover:text-foreground text-[12px]"
-				>← deployments</a
+			<a href="{base}/deployments" class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
+				><ArrowLeftIcon size={12} /> Deployments</a
 			>
-			<span
-				class="sb-tag code"
-				style:color={detail.state === 'active'
-					? 'var(--sb-secondary)'
-					: detail.state === 'staged'
-						? 'var(--sb-warning)'
-						: 'var(--sb-text-faint)'}>{detail.state}</span
-			>
-			{#if detail.state === 'staged'}
-				<span class="text-[var(--sb-text-faint)] text-[11.5px]">
-					nothing changes until this is {isInitialPublish ? 'published' : 'promoted'}
-				</span>
-			{:else if detail.state === 'physical_missing'}
+			<StatusLabel
+				tone={deploymentStateTone[detail.state] ?? 'var(--sb-text-faint)'}
+				label={deploymentStateLabel[detail.state] ?? detail.state}
+			/>
+			{#if detail.state === 'physical_missing'}
 				<span class="text-[11.5px]" style:color="var(--sb-error)">
-					invalid · {detail.missingRelationNames.length} mapped relation{detail.missingRelationNames
-						.length === 1
-						? ''
-						: 's'} missing · promotion and rollback disabled
+					{plural(detail.missingRelationNames.length, 'mapped relation')} missing · promotion and rollback disabled
 				</span>
 			{/if}
 		</div>
@@ -278,7 +271,7 @@
 						{:else if diff === null}
 							<div class="text-muted-foreground p-4 text-[12px]">comparing…</div>
 						{:else}
-							<table class="sb-list w-full text-left">
+							<table class="sb-list static w-full text-left">
 								<thead>
 									<tr
 										class="text-muted-foreground text-[12px] font-medium"
@@ -342,8 +335,8 @@
 							value={detail.publishedAt
 								? formatTimestamp(detail.publishedAt)
 								: isInitialPublish
-									? 'not published'
-									: 'not promoted'}
+									? 'Not published'
+									: 'Not promoted'}
 							mono
 						/>
 					</div>
@@ -423,17 +416,16 @@
 						</div>
 						<div class="px-3 py-2.5">
 							{#if detail.state !== 'incomplete'}
-								<div class="text-muted-foreground pb-2 text-[11.5px]">
+								<div
+									class="text-muted-foreground pb-2 text-[12px]"
+									title={isInitialPublish ? undefined : 'Bindings change one at a time, not all together'}
+								>
 									{#if isInitialPublish}
-										This operation adds {additionCount} live binding{additionCount === 1 ? '' : 's'}.
-										It replaces 0 and removes 0 live bindings.
+										Adds {plural(additionCount, 'live binding')}.
 									{:else}
-										Bindings change one at a time, not all together. This operation adds
-										{additionCount}, replaces {replacementCount}, and removes {removalCount}. After
-										promotion, {detail.wouldOrphan.relationCount} physical relation{detail.wouldOrphan
-											.relationCount === 1
-											? ''
-											: 's'} ({formatBytes(detail.wouldOrphan.bytes)}) will no longer be live.
+										Replaces {plural(replacementCount, 'relation')}{#if additionCount > 0}, adds {additionCount}{/if}{#if removalCount > 0}, removes {removalCount}{/if}.
+										{plural(detail.wouldOrphan.relationCount, 'relation')} ({formatBytes(detail.wouldOrphan.bytes)})
+										{detail.wouldOrphan.relationCount === 1 ? 'stops' : 'stop'} being live.
 									{/if}
 								</div>
 							{/if}
@@ -451,8 +443,8 @@
 							>
 								{promoting
 									? isInitialPublish
-										? 'publishing…'
-										: 'promoting…'
+										? 'Publishing…'
+										: 'Promoting…'
 									: isInitialPublish
 										? 'Publish'
 										: isPartialPromotion
@@ -473,7 +465,7 @@
 			</div>
 		</div>
 
-		<table class="sb-list mt-4 w-full text-left">
+		<table class="sb-list static mt-4 w-full text-left">
 			<thead>
 				<tr class="text-muted-foreground text-[12px] font-medium">
 					<th class="px-3 py-2 font-medium">Model</th>

@@ -4,7 +4,7 @@ import { labelRunEvent } from '$lib/run-presentation/_helpers/run-event-label';
 import { buildRunGraph } from '$lib/run-presentation/_helpers/run-graph';
 import { buildRunEventLabelContext } from '$lib/run-presentation/_helpers/run-step-counts';
 import { buildTimeline } from '$lib/run-presentation/_helpers/timeline';
-import { RUN_OUTCOME_COLORS } from '$lib/run-presentation/constants';
+import { runTone } from '$lib/status/labels';
 import type {
 	RunActivityPresentation,
 	RunEventLabelContext,
@@ -39,7 +39,7 @@ export function buildRunPresentation(input: RunPresentationInput): RunPresentati
 		...activity,
 		...graph,
 		outcome: input.status,
-		outcomeColor: RUN_OUTCOME_COLORS[input.status],
+		outcomeColor: runTone(input.status),
 		timeline,
 		eventLabels
 	};

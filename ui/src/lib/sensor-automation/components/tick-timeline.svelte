@@ -71,6 +71,7 @@
 		data-testid="tick-timeline"
 		role="application"
 		aria-label="Tick timeline; scroll to zoom, drag to pan, double-click to reset"
+		title="Scroll to zoom, drag to pan, double-click to reset"
 		style:opacity={timeline.loading ? 0.55 : 1}
 		onwheel={onWheel}
 		onpointerdown={onPointerDown}
@@ -105,8 +106,7 @@
 			</span>
 		{/each}
 	</div>
-	<div class="text-[var(--sb-text-faint)] flex justify-between pt-0.5 font-mono text-[10px]">
-		<span>scroll to zoom · drag to pan · double-click to reset</span>
+	<div class="text-[var(--sb-text-faint)] flex justify-end pt-0.5 font-mono text-[10px]">
 		<span>
 			{#if timeline.error !== null}
 				<span style:color="var(--sb-error)">{timeline.error}</span>

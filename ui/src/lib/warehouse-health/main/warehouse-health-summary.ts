@@ -7,7 +7,8 @@ function availableFraction(disk: WarehouseDiskHealth): number | null {
 		: null;
 }
 
-export function warehouseHealthSummary(health: WarehouseHealth): string {
+/** The one finding worth reading first, or null when there is none. */
+export function warehouseHealthSummary(health: WarehouseHealth): string | null {
 	const disk: WarehouseDiskHealth | undefined =
 		health.disks.find((item) => item.status === 'critical') ??
 		health.disks.find((item) => item.status === 'warning');
@@ -24,5 +25,5 @@ export function warehouseHealthSummary(health: WarehouseHealth): string {
 	if (health.inodes.status === 'critical' || health.inodes.status === 'warning') {
 		return `Inode capacity ${health.inodes.status}: ${health.inodes.free ?? 'unknown'} free`;
 	}
-	return health.warnings[0] ?? 'Current point-in-time warehouse diagnostics.';
+	return health.warnings[0] ?? null;
 }

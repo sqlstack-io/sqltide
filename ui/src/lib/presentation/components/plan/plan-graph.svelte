@@ -226,7 +226,7 @@
 						setTimeout(() => fitView?.(FIT), 80);
 					}}
 				>
-					<RotateIcon size={11} /> reset layout
+					<RotateIcon size={11} /> Reset layout
 				</button>
 				<!-- Nothing to gain from expanding a plan that already fits: zoom is
 				     capped, so the extra height would only add whitespace. -->
@@ -236,7 +236,7 @@
 						onclick={() => (expanded = !expanded)}
 					>
 						<ChevronsUpDownIcon size={11} />
-						{expanded ? 'collapse' : 'expand'}
+						{expanded ? 'Collapse' : 'Expand'}
 					</button>
 				{/if}
 			</div>

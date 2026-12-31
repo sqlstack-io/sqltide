@@ -80,7 +80,7 @@
 </script>
 
 <div class="relative">
-	<button class="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-[4px] border border-dashed border-border px-2 py-[3px] font-mono text-[10.5px]" onclick={() => (open = !open)}><PlusIcon size={11} /> filter</button>
+	<button class="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-[4px] border border-dashed border-border px-2 py-[3px] font-mono text-[10.5px]" onclick={() => (open = !open)}><PlusIcon size={11} /> Filter</button>
 	{#if open}
 		<div class="bg-background absolute left-0 top-[26px] z-20 w-[300px] rounded-[4px] border border-border p-2.5 shadow-lg">
 			<div class="flex flex-wrap gap-1 pb-2">
@@ -110,8 +110,8 @@
 			{/if}
 
 			<div class="flex justify-end gap-1.5">
-				<button class="text-muted-foreground hover:text-foreground rounded-[4px] border border-border px-2 py-[3px] font-mono text-[10.5px]" onclick={() => (open = false)}>cancel</button>
-				<button class="rounded-[4px] border border-[var(--primary)] px-2 py-[3px] font-mono text-[10.5px] disabled:opacity-40" disabled={!ready} onclick={add}>add</button>
+				<button class="text-muted-foreground hover:text-foreground rounded-[4px] border border-border px-2 py-[3px] font-mono text-[10.5px]" onclick={() => (open = false)}>Cancel</button>
+				<button class="rounded-[4px] border border-[var(--primary)] px-2 py-[3px] font-mono text-[10.5px] disabled:opacity-40" disabled={!ready} onclick={add}>Add</button>
 			</div>
 		</div>
 	{/if}

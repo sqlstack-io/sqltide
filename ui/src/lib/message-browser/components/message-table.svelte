@@ -84,11 +84,11 @@
 		</tr></thead>
 		<tbody class={browser.loading && browser.rows.length > 0 ? 'opacity-50' : ''}>
 			{#if browser.loading && browser.rows.length === 0}
-				<tr><td colspan={columnCount} class="text-muted-foreground px-3 py-6 text-center font-mono text-[11px]">querying the warehouse…</td></tr>
+				<tr><td colspan={columnCount} class="text-muted-foreground px-3 py-6 text-center font-mono text-[11px]">Querying the warehouse…</td></tr>
 			{:else if !browser.loading && browser.rows.length === 0 && browser.error !== null}
-				<tr><td colspan={columnCount} class="px-3 py-6 text-center font-mono text-[11px]" style:color="var(--sb-danger)">query failed — adjust the filters above</td></tr>
+				<tr><td colspan={columnCount} class="px-3 py-6 text-center font-mono text-[11px]" style:color="var(--sb-danger)">Query failed</td></tr>
 			{:else if !browser.loading && browser.rows.length === 0}
-				<tr><td colspan={columnCount} class="text-muted-foreground px-3 py-6 text-center font-mono text-[11px]">no messages match — searched the {windowLabel}</td></tr>
+				<tr><td colspan={columnCount} class="text-muted-foreground px-3 py-6 text-center font-mono text-[11px]">No messages in the {windowLabel}</td></tr>
 			{:else}
 				{#each displayRows as row (rowKey(row))}
 					<tr class="cursor-pointer border-b border-[var(--border-subtle)] last:border-b-0 hover:bg-[var(--sb-hover)]" onclick={(event) => void toggleRow(event, row)}>

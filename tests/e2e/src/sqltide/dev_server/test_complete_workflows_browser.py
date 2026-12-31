@@ -311,7 +311,7 @@ def test_given_incompatible_replay_input_when_planning_then_rejects_and_safe_reb
     assert start_info.value.status == 200
     assert start_info.value.json()["status"] == "starting"
     expect(page).to_have_url(re.compile(r"/runs/[0-9a-f-]+\?live=1$"), timeout=30_000)
-    expect(page.get_by_text("succeeded", exact=True).first).to_be_visible(timeout=120_000)
+    expect(page.get_by_text("Succeeded", exact=True).first).to_be_visible(timeout=120_000)
     expect(page.get_by_text("run completed", exact=True)).to_be_visible()
 
     repaired_columns: tuple[str, ...] = tuple(

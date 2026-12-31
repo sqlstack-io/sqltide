@@ -157,19 +157,19 @@
 				<button class="px-2 py-1 font-mono text-[10px] {browser.document.timeColumn === column ? 'bg-[var(--sb-hover)] text-foreground' : 'text-muted-foreground hover:text-foreground'} border-l border-border first:border-l-0" onclick={() => applyDocument({ ...browser.document, timeColumn: column })}>{label}</button>
 			{/each}
 		</div>
-		<button class="rounded-[4px] border border-[var(--primary)] px-2 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={fromTimeText === '' && toTimeText === ''} onclick={applyTimeRange}>apply</button>
+		<button class="rounded-[4px] border border-[var(--primary)] px-2 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={fromTimeText === '' && toTimeText === ''} onclick={applyTimeRange}>Apply</button>
 	{:else}
 		<input bind:value={offsetPartitionText} placeholder="partition" class="bg-[var(--sb-inset)] w-[90px] rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px]" />
 		<input bind:value={fromOffsetText} placeholder="from offset" class="bg-[var(--sb-inset)] w-[110px] rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px]" />
 		<input bind:value={toOffsetText} placeholder="to offset" class="bg-[var(--sb-inset)] w-[110px] rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px]" />
-		<button class="rounded-[4px] border border-[var(--primary)] px-2 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={!/^\d+$/.test(offsetPartitionText.trim())} onclick={applyOffsetRange}>apply</button>
+		<button class="rounded-[4px] border border-[var(--primary)] px-2 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={!/^\d+$/.test(offsetPartitionText.trim())} onclick={applyOffsetRange}>Apply</button>
 	{/if}
 
 	<ChipEditor {knownPartitions} onAdd={addPredicate} />
 	{#each browser.document.predicates as predicate, index (index)}
 		<span class="bg-[var(--sb-hover)] flex items-center gap-1 rounded-[4px] border border-border px-2 py-[3px] font-mono text-[10.5px]">
 			{predicateLabel(predicate)}
-			<button class="text-muted-foreground hover:text-foreground" onclick={() => removePredicate(index)} title="remove filter"><XIcon size={10} /></button>
+			<button class="text-muted-foreground hover:text-foreground" onclick={() => removePredicate(index)} title="Remove filter"><XIcon size={10} /></button>
 		</span>
 	{/each}
 </div>

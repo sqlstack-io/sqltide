@@ -43,7 +43,7 @@
 				onclick={() => void reloadProject()}
 			>
 				<RotateIcon size={12} />
-				{app.reloading ? 'compiling…' : 'reload'}
+				{app.reloading ? 'Compiling…' : 'Reload'}
 			</button>
 			<span class="text-[var(--sb-text-faint)] font-mono text-[11px]">
 				fix the file, then reload — the server recompiles from disk

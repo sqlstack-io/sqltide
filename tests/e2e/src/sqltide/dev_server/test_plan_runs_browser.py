@@ -214,7 +214,7 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
             description="plan execution reaches durable successful run history",
             selector="moving_orders",
             expected_start_status="starting",
-            expected_outcome="succeeded",
+            expected_outcome="Succeeded",
             expected_model_node_id="model:moving_orders",
         )
     ],
@@ -297,11 +297,11 @@ def test_given_planned_model_when_executing_then_live_and_durable_run_surfaces_a
     run_link: Locator = page.locator(f'a[href="/runs/{final_invocation_id}"]')
     expect(run_link).to_be_visible(timeout=30_000)
     run_row: Locator = page.locator("tr").filter(has=run_link)
-    expect(run_row).to_contain_text("Success")
+    expect(run_row).to_contain_text("Succeeded")
     expect(run_row).to_contain_text(re.compile(rf"sqt build .*--select {test_case.selector}"))
-    page.get_by_role("button", name=re.compile(r"^Failed\s+\d+$")).click()
+    page.get_by_role("tab", name=re.compile(r"^Failed\s*\d+$")).click()
     expect(page.get_by_text("No failed builds.", exact=True)).to_be_visible()
-    page.get_by_role("button", name=re.compile(r"^Succeeded\s+\d+$")).click()
+    page.get_by_role("tab", name=re.compile(r"^Succeeded\s*\d+$")).click()
     expect(run_link).to_be_visible()
     assert launch_invocation_id
     assert all(message.type != "error" for message in console_messages)

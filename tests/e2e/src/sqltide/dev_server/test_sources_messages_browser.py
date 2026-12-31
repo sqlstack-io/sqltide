@@ -21,7 +21,7 @@ from tests.e2e.src.sqltide.dev_server._test_types import (
         SourceTopicBrowserE2ETestCase(
             description="managed source and topic inventory remain cross-linked",
             source_name="order_events",
-            expected_kind="managed Kafka",
+            expected_kind="Managed Kafka",
             expected_retained_rows=12,
         )
     ],
@@ -95,14 +95,14 @@ def test_given_managed_kafka_source_when_navigating_inventory_then_live_facts_re
     expect(topic_cells.nth(5)).to_have_text(str(test_case.expected_retained_rows))
     expect(page.get_by_text(unmanaged_topic, exact=True)).to_have_count(0)
     unmanaged_toggle: Locator = page.get_by_role(
-        "checkbox", name="unmanaged topics (1)", exact=True
+        "checkbox", name="Unmanaged topics (1)", exact=True
     )
     expect(unmanaged_toggle).to_be_visible(timeout=30_000)
     unmanaged_toggle.check()
     expect(page.get_by_text(unmanaged_topic, exact=True)).to_be_visible()
-    page.get_by_placeholder("search topics…").fill(unmanaged_topic)
+    page.get_by_placeholder("Search topics").fill(unmanaged_topic)
     expect(page.get_by_text(topic, exact=True)).to_have_count(0)
-    page.get_by_placeholder("search topics…").fill("")
+    page.get_by_placeholder("Search topics").fill("")
     topic_link.click()
     expect(page).to_have_url(re.compile(rf"/sources/{test_case.source_name}/messages$"))
     expect(page.get_by_role("button", name="Timestamp ▼", exact=True)).to_be_visible()
@@ -152,7 +152,7 @@ def test_given_landed_messages_when_filtering_console_then_shareable_record_evid
     expect(page.get_by_role("columnheader", name="Value", exact=True)).to_be_visible()
 
     page.get_by_role("button", name="Offset range", exact=True).click()
-    expect(page.get_by_role("button", name="apply", exact=True)).to_be_disabled()
+    expect(page.get_by_role("button", name="Apply", exact=True)).to_be_disabled()
     page.get_by_placeholder("partition").fill("0")
     page.get_by_placeholder("from offset").fill("0")
     page.get_by_placeholder("to offset").fill("2")
@@ -161,7 +161,7 @@ def test_given_landed_messages_when_filtering_console_then_shareable_record_evid
             urlparse(response.url).path.endswith("/messages") and response.request.method == "POST"
         )
     ) as offset_info:
-        page.get_by_role("button", name="apply", exact=True).click()
+        page.get_by_role("button", name="Apply", exact=True).click()
     offset_request: dict[str, object] = cast(
         dict[str, object], offset_info.value.request.post_data_json
     )
@@ -243,7 +243,7 @@ def test_given_landed_messages_when_filtering_console_then_shareable_record_evid
     assert record_payload["value"] == expected_full_value
     expect(page.get_by_role("button", name="Copy value", exact=True)).to_be_enabled()
     expect(page.get_by_text(re.compile(r"^full record unavailable"))).to_have_count(0)
-    page.get_by_role("button", name="raw", exact=True).click()
+    page.get_by_role("button", name="Raw", exact=True).click()
     expect(page.locator("pre")).to_have_text(expected_full_value)
     page.get_by_role("button", name="headers (1)", exact=True).click()
     expect(page.get_by_text(test_case.expected_header_name, exact=True)).to_be_visible()

@@ -32,8 +32,8 @@
 	onclick={copyCommand}
 >
 	{#if copied}
-		<CheckIcon size={12} color="var(--sb-success)" /> copied
+		<CheckIcon size={12} color="var(--sb-success)" /> Copied
 	{:else}
-		<CopyIcon size={12} /> copy
+		<CopyIcon size={12} /> Copy
 	{/if}
 </button>

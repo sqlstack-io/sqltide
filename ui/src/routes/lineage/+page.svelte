@@ -120,6 +120,7 @@
 					? 'bg-[var(--sb-hover)] text-foreground'
 					: 'text-muted-foreground hover:text-foreground'}"
 				onclick={() => setMode('logical')}
+				title="Authored sources, models and typed reference edges"
 			>
 				Logical
 			</button>
@@ -129,6 +130,7 @@
 					? 'bg-[var(--sb-hover)] text-foreground'
 					: 'text-muted-foreground hover:text-foreground'}"
 				onclick={() => setMode('physical')}
+				title="Every ClickHouse object: kafka__ → mv__ → raw__ → mv__model → tbl__model"
 			>
 				Physical
 			</button>
@@ -145,14 +147,6 @@
 				Deployments
 			</button>
 		{/if}
-
-		<span class="text-[var(--sb-text-faint)] hidden max-w-[380px] font-mono text-[10.5px] leading-snug xl:inline">
-			{#if mode === 'logical'}
-				authored sources, models and typed reference edges
-			{:else}
-				every ClickHouse object: kafka__ → mv__ → raw__ → mv__model → tbl__model
-			{/if}
-		</span>
 
 		<div class="flex w-full flex-wrap items-center gap-2.5 sm:w-auto xl:ml-auto">
 			<div class="hidden xl:block"><EdgeLegend /></div>

@@ -26,7 +26,7 @@
 	}
 </script>
 
-<AppTopbar title="Warehouse Health" />
+<AppTopbar title="Warehouse" />
 
 <div class="min-h-0 flex-1 overflow-y-auto" data-testid="warehouse-health-page">
 	{#if health === null}
@@ -44,17 +44,19 @@
 					<WarehouseHealthStatus status={health.status} />
 					<span class="font-mono text-[11px]">{health.adapter}{health.version ? ` ${health.version}` : ''}</span>
 					<span class="text-muted-foreground font-mono text-[10.5px]">{health.database}</span>
-					<span class="text-muted-foreground ml-auto font-mono text-[10.5px]">
-						measured {formatAgo(health.measuredAt, project.capturedAt)} · {health.collectionDurationMs}ms
+					<span
+						class="text-muted-foreground ml-auto inline-flex items-center gap-1.5 text-[12px]"
+						title="Read-only diagnostics from the warehouse's system tables, measured once per snapshot. SQLTide keeps no metric history and changes nothing."
+					>
+						Measured {formatAgo(health.measuredAt, project.capturedAt)} · {health.collectionDurationMs} ms
+						<InfoIcon size={12} />
 					</span>
 				</div>
-				<div class="px-3.5 py-3">
-					<div class="text-[13px] font-medium">{warehouseHealthSummary(health)}</div>
-					<div class="text-muted-foreground mt-1 text-[12px]">
-						Point-in-time read-only diagnostics measured {formatAgo(health.measuredAt, project.capturedAt)} in
-						{health.collectionDurationMs}ms.
+				{#if warehouseHealthSummary(health) !== null}
+					<div class="px-3.5 py-3">
+						<div class="text-[13px] font-medium">{warehouseHealthSummary(health)}</div>
 					</div>
-				</div>
+				{/if}
 				{#if health.stale || health.warnings.length}
 					<div class="px-3.5 py-2.5 text-[11.5px]" style:color={health.stale ? 'var(--sb-warning)' : 'var(--muted-foreground)'}>
 						{health.stale ? 'Showing the last usable evidence. ' : ''}{health.warnings.join(' ')}
@@ -134,36 +136,35 @@
 					<div class="text-muted-foreground text-[12px] font-medium">Server</div>
 					<div class="mt-3 font-mono text-[20px]">{health.uptimeSeconds === null ? '—' : formatDuration(health.uptimeSeconds)}</div>
 					<div class="text-muted-foreground font-mono text-[10px]">uptime</div>
-					<div class="mt-2 font-mono text-[10.5px]">{health.availability} evidence</div>
 				</div>
 			</section>
 
 			<section>
 				<div class="text-muted-foreground flex items-baseline pb-2 text-[12px] font-medium">
-					Largest project tables <span class="ml-auto normal-case tracking-normal">active parts in {health.database}</span>
+					Largest tables <span class="ml-auto font-normal">Active parts in {health.database}</span>
 				</div>
 				<div class="overflow-x-auto rounded-[4px] border border-border">
-					<table class="sb-list w-full text-left">
+					<table class="sb-list static w-full text-left">
 						<thead>
 							<tr class="text-muted-foreground text-[12px] font-medium">
 								<th class="px-3 py-2 font-medium">Table</th>
-								<th class="px-3 py-2 text-right font-medium">Rows</th>
-								<th class="px-3 py-2 text-right font-medium">Disk</th>
-								<th class="px-3 py-2 text-right font-medium">Active parts</th>
+								<th class="px-3 py-2 num text-right font-medium">Rows</th>
+								<th class="px-3 py-2 num text-right font-medium">Disk</th>
+								<th class="px-3 py-2 num text-right font-medium">Active parts</th>
 							</tr>
 						</thead>
 						<tbody>
 							{#if health.tables === null}
-								<tr><td colspan="4" class="code text-muted-foreground px-3 text-[11.5px]">Project table footprint is unavailable.</td></tr>
+								<tr><td colspan="4" class="code text-muted-foreground px-3">Project table footprint is unavailable.</td></tr>
 							{:else if health.tables.length === 0}
-								<tr><td colspan="4" class="code text-muted-foreground px-3 text-[11.5px]">No active MergeTree parts were reported for this project database.</td></tr>
+								<tr><td colspan="4" class="code text-muted-foreground px-3">No active MergeTree parts were reported for this project database.</td></tr>
 							{:else}
 								{#each health.tables as table (table.name)}
 									<tr>
-										<td class="code px-3 text-[11.5px]">{table.name}</td>
-										<td class="code px-3 text-right text-[11.5px]">{table.rows === null ? '—' : formatInteger(table.rows)}</td>
-										<td class="code px-3 text-right text-[11.5px]">{formatWarehouseBytes(table.bytesOnDisk)}</td>
-										<td class="code px-3 text-right text-[11.5px]">{table.activeParts === null ? '—' : formatInteger(table.activeParts)}</td>
+										<td class="code px-3">{table.name}</td>
+										<td class="code px-3 text-right">{table.rows === null ? '—' : formatInteger(table.rows)}</td>
+										<td class="code px-3 text-right">{formatWarehouseBytes(table.bytesOnDisk)}</td>
+										<td class="code px-3 text-right">{table.activeParts === null ? '—' : formatInteger(table.activeParts)}</td>
 									</tr>
 								{/each}
 							{/if}
@@ -172,10 +173,6 @@
 				</div>
 			</section>
 
-			<section class="flex gap-2.5 rounded-[4px] border border-border px-3.5 py-3 text-[11px] text-muted-foreground">
-				<InfoIcon size={13} class="mt-0.5 shrink-0" />
-				<p>Read-only point-in-time diagnostics from ClickHouse system tables. Memory values remain separately labelled when only server RSS and host capacity are available. SQLTide does not retain metric history or perform remediation.</p>
-			</section>
 		</div>
 	{/if}
 </div>

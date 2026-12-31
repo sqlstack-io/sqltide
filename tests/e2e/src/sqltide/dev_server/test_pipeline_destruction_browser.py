@@ -233,7 +233,7 @@ def test_given_selected_pipeline_when_confirming_destruction_then_both_gates_are
         f"Select inactive {inactive_pipeline_name} for destruction"
     )
     expect(inactive_selection).to_be_visible()
-    expect(page.get_by_text("retained manifest", exact=True)).to_be_visible()
+    expect(page.get_by_text("Retained manifest", exact=True)).to_be_visible()
     inactive_selection.click()
     page.get_by_role("button", name="Destructive actions…", exact=True).click()
     drawer = page.get_by_test_id("destructive-actions-drawer")
@@ -243,10 +243,10 @@ def test_given_selected_pipeline_when_confirming_destruction_then_both_gates_are
     inactive_selection.click()
     page.get_by_label("Show inactive pipelines").click()
 
-    page.get_by_role("button", name=re.compile(r"^Virtual")).click()
+    page.get_by_role("tab", name=re.compile(r"^Virtual")).click()
     expect(page.get_by_text("No pipelines match the current filters", exact=True)).to_be_visible()
     expect(page.get_by_label(f"Select {test_case.pipeline_name} for an action")).to_have_count(0)
-    page.get_by_role("button", name=re.compile(r"^Direct")).click()
+    page.get_by_role("tab", name=re.compile(r"^Direct")).click()
     expect(page.get_by_label(f"Select {test_case.pipeline_name} for an action")).to_be_visible()
 
     page.get_by_label(f"Select {test_case.pipeline_name} for an action").click()
@@ -255,7 +255,7 @@ def test_given_selected_pipeline_when_confirming_destruction_then_both_gates_are
 
     page.goto(f"{base_url}/pipelines", wait_until="domcontentloaded")
     page.get_by_label(f"Select {test_case.pipeline_name} for an action").click()
-    search: Locator = page.get_by_placeholder("Search pipelines…")
+    search: Locator = page.get_by_placeholder("Search pipelines")
     search.fill("no matching pipeline")
     filter_summary: Locator = page.get_by_test_id("pipeline-filter-summary")
     expect(filter_summary).to_contain_text("1 selected")
@@ -374,7 +374,7 @@ def test_given_reset_permission_when_opening_destructive_actions_then_reset_ente
 
     page.set_viewport_size({"width": 390, "height": 844})
     page.goto(f"{base_url}/pipelines", wait_until="domcontentloaded")
-    expect(page.get_by_placeholder("Search pipelines…")).to_be_visible()
+    expect(page.get_by_placeholder("Search pipelines")).to_be_visible()
     expect(page.get_by_role("button", name="Reset target", exact=True)).to_have_count(0)
     page.get_by_role("button", name="Destructive actions…", exact=True).click()
     drawer: Locator = page.get_by_test_id("destructive-actions-drawer")

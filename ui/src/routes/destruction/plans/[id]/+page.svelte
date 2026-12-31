@@ -159,10 +159,10 @@
 					</span>
 				</div>
 				<div class="overflow-hidden rounded-md border border-border">
-					<table class="sb-list w-full table-fixed text-left text-[11px]">
+					<table class="sb-list static w-full table-fixed text-left text-[11px]">
 						<caption class="sr-only">Frozen physical resources affected by this destruction plan</caption>
 						<thead class="text-[12px] text-muted-foreground font-medium">
-							<tr><th class="w-[34%] px-3 py-2 font-medium">Resource</th><th class="w-[14%] px-3 py-2 font-medium">Kind</th><th class="px-3 py-2 font-medium">Logical / pipeline</th><th class="hidden w-[11%] px-3 py-2 text-right font-medium md:table-cell">Bytes</th><th class="hidden w-[8%] px-3 py-2 text-right font-medium lg:table-cell">Parts</th><th class="w-[9%] px-3 py-2 font-medium">State</th></tr>
+							<tr><th class="w-[34%] px-3 py-2 font-medium">Resource</th><th class="w-[14%] px-3 py-2 font-medium">Kind</th><th class="px-3 py-2 font-medium">Logical / pipeline</th><th class="hidden w-[11%] px-3 py-2 num text-right font-medium md:table-cell">Bytes</th><th class="hidden w-[8%] px-3 py-2 num text-right font-medium lg:table-cell">Parts</th><th class="w-[9%] px-3 py-2 font-medium">State</th></tr>
 						</thead>
 						<tbody>
 							{#each destruction.resourceList.visible as resource (`${resource.kind}:${resource.name}`)}

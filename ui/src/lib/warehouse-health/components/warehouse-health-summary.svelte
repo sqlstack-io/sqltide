@@ -39,9 +39,11 @@
 		<div class="flex items-center gap-3 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
 			{#if health}
 				<WarehouseHealthStatus status={health.status} />
-				<span class="text-muted-foreground text-[11.5px]">
-					{health.stale ? 'Last usable evidence. ' : ''}{warehouseHealthSummary(health)}
-				</span>
+				{#if health.stale || warehouseHealthSummary(health) !== null}
+					<span class="text-muted-foreground text-[12px]">
+						{health.stale ? 'Last usable evidence. ' : ''}{warehouseHealthSummary(health) ?? ''}
+					</span>
+				{/if}
 			{:else}
 				<span class="text-muted-foreground text-[11.5px]">No warehouse diagnostics in this snapshot.</span>
 			{/if}
@@ -55,7 +57,7 @@
 				<div class="border-b border-[var(--border-subtle)] px-3.5 py-2.5 sm:border-r xl:border-b-0">
 					<div class="text-muted-foreground text-[12px] font-medium">Available</div>
 					<div class="pt-0.5 font-mono text-[13px]">{formatWarehouseBytes(primaryDisk?.unreservedBytes ?? null)}</div>
-					<div class="text-muted-foreground truncate font-mono text-[10.5px]">{primaryDisk?.name ?? 'no disk evidence'}</div>
+					<div class="text-muted-foreground truncate font-mono text-[10.5px]">{primaryDisk?.name ?? 'No disk evidence'}</div>
 				</div>
 				<div class="border-b border-[var(--border-subtle)] px-3.5 py-2.5 xl:border-r xl:border-b-0">
 					<div class="text-muted-foreground text-[12px] font-medium">Inodes free</div>

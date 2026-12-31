@@ -102,7 +102,9 @@
 			? 'var(--sb-error)'
 			: node.warningChecks > 0
 				? 'var(--sb-warning)'
-				: 'var(--sb-success)'
+				: node.passingChecks === node.totalChecks
+					? 'var(--sb-success)'
+					: 'var(--muted-foreground)'
 	);
 
 	// Deployment relations carry their own hue: the question they answer is
@@ -222,7 +224,7 @@
 			{/if}
 			{#if showChecks}
 				<span class="font-mono text-[10px]" style:color={checkColour}>
-					{node.totalChecks - node.failingChecks - node.warningChecks}/{node.totalChecks} audits
+					{node.passingChecks} passing of {node.totalChecks}
 				</span>
 			{/if}
 			{#if showRows}

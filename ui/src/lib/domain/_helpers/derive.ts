@@ -129,6 +129,7 @@ function sourceGraphNode(project: Project, source: Source): GraphNode {
 		rowsPerSecond: source.live.rowsPerSecond,
 		failingChecks: 0,
 		warningChecks: 0,
+		passingChecks: 0,
 		totalChecks: 0,
 		drift: false
 	};
@@ -153,6 +154,7 @@ function modelGraphNode(project: Project, model: Model): GraphNode {
 		rowsPerSecond: null,
 		failingChecks: counts.failing,
 		warningChecks: counts.warning,
+		passingChecks: counts.passing,
 		totalChecks: counts.total,
 		drift: !model.live.inSyncWithCompiled
 	};
@@ -227,6 +229,7 @@ function appendDeploymentRelations(
 				rowsPerSecond: null,
 				failingChecks: 0,
 				warningChecks: 0,
+				passingChecks: 0,
 				totalChecks: 0,
 				drift: false,
 				deployment: { deploymentId: deployment.deploymentId, state }
@@ -310,6 +313,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 				rowsPerSecond: source.live.rowsPerSecond,
 				failingChecks: 0,
 				warningChecks: 0,
+				passingChecks: 0,
 				totalChecks: 0,
 				drift: false
 			});
@@ -327,6 +331,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 				rowsPerSecond: source.live.rowsPerSecond,
 				failingChecks: 0,
 				warningChecks: 0,
+				passingChecks: 0,
 				totalChecks: 0,
 				drift: false
 			});
@@ -344,6 +349,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 				rowsPerSecond: source.live.rowsPerSecond,
 				failingChecks: 0,
 				warningChecks: 0,
+				passingChecks: 0,
 				totalChecks: 0,
 				drift: false
 			});
@@ -379,6 +385,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 				rowsPerSecond: source.live.rowsPerSecond,
 				failingChecks: 0,
 				warningChecks: 0,
+				passingChecks: 0,
 				totalChecks: 0,
 				drift: false
 			});
@@ -405,6 +412,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 				rowsPerSecond: null,
 				failingChecks: counts.failing,
 				warningChecks: counts.warning,
+		passingChecks: counts.passing,
 				totalChecks: counts.total,
 				drift: !model.live.inSyncWithCompiled
 			});
@@ -427,6 +435,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 			rowsPerSecond: null,
 			failingChecks: 0,
 			warningChecks: 0,
+			passingChecks: 0,
 			totalChecks: 0,
 			drift: false
 		});
@@ -444,6 +453,7 @@ function buildPhysicalGraph(project: Project, deployments: Deployment[] = []): G
 			rowsPerSecond: null,
 			failingChecks: counts.failing,
 			warningChecks: counts.warning,
+		passingChecks: counts.passing,
 			totalChecks: counts.total,
 			drift: !model.live.inSyncWithCompiled
 		});

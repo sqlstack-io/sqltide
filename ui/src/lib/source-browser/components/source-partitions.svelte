@@ -86,9 +86,9 @@
 <div>
 	<div class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium">
 		Partitions
-		<span class="normal-case tracking-normal">
-			{formatInteger(source.live.partitions.length)} total{#if behindCount}
-				· <span style:color="var(--sb-warning)">{behindCount} behind</span>{/if}
+		<span class="flex items-baseline gap-1.5 font-normal">
+			<span>{formatInteger(source.live.partitions.length)} total</span>
+			{#if behindCount}<span>·</span><span style:color="var(--sb-warning)">{behindCount} behind</span>{/if}
 		</span>
 	</div>
 
@@ -133,7 +133,7 @@
 		</span>
 	</div>
 
-	<table class="sb-list min-w-[760px] w-full text-left">
+	<table class="sb-list static min-w-[760px] w-full text-left">
 		<thead>
 			<tr class="text-muted-foreground text-[12px] font-medium">
 				<th class="px-3 py-2 font-medium">Partition</th>
@@ -174,7 +174,7 @@
 		<div class="flex items-center gap-2 pt-2">
 			<button class="text-muted-foreground hover:text-foreground rounded-[4px] border border-border px-2.5 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={partitionPage === 0} onclick={() => (partitionPage -= 1)}>← prev</button>
 			<span class="text-muted-foreground font-mono text-[10.5px]">page {partitionPage + 1} of {pageCount}</span>
-			<button class="text-muted-foreground hover:text-foreground rounded-[4px] border border-border px-2.5 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={partitionPage >= pageCount - 1} onclick={() => (partitionPage += 1)}>next →</button>
+			<button class="text-muted-foreground hover:text-foreground rounded-[4px] border border-border px-2.5 py-1 font-mono text-[10.5px] disabled:opacity-40" disabled={partitionPage >= pageCount - 1} onclick={() => (partitionPage += 1)}>Next →</button>
 		</div>
 	{/if}
 </div>

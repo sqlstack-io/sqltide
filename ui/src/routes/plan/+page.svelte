@@ -256,34 +256,48 @@
 			onchange={planSelection.setSelectors}
 		/>
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2">
-			<button type="button" class="rounded border px-2 py-1 text-xs aria-pressed:bg-primary aria-pressed:text-white" aria-pressed={allModels} onclick={() => planSelection.toggleScope('all', !allModels)}>All models</button>
-			<label class="text-xs"><input type="checkbox" checked={mixed} onchange={() => planSelection.toggleScope('mixed', !mixed)} /> Allow mixed (virtual + direct in place)</label>
+			<button
+				type="button"
+				aria-pressed={allModels}
+				class="rounded-[var(--radius)] border px-2.5 py-1 text-[12px] transition-colors {allModels
+					? 'border-[var(--primary)] bg-[var(--sidebar-accent)] text-foreground'
+					: 'border-border text-muted-foreground hover:text-foreground'}"
+				onclick={() => planSelection.toggleScope('all', !allModels)}>All models</button
+			>
+			<label class="text-muted-foreground flex items-center gap-1.5 text-[12px]" title="Virtual and direct pipelines in one plan, built in place">
+				<input
+					type="checkbox"
+					class="sb-check"
+					checked={mixed}
+					onchange={() => planSelection.toggleScope('mixed', !mixed)}
+				/>
+				Allow mixed
+			</label>
 			<button
 				type="button"
 				aria-pressed={changed}
-				class="rounded-[3px] border px-2.5 py-1 font-mono text-[10.5px] transition-colors {changed
+				title="Selecting a pipeline or model exits changed mode"
+				class="rounded-[var(--radius)] border px-2.5 py-1 text-[12px] transition-colors {changed
 					? 'border-[var(--primary)] bg-[var(--sidebar-accent)] text-foreground'
 					: 'border-border text-muted-foreground hover:text-foreground'}"
 				onclick={() => planSelection.setChanged(!changed)}
 			>
 				Changed models only
 			</button>
-			<label class="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px]">
+			<label
+				class="text-muted-foreground flex items-center gap-1.5 text-[12px]"
+				title="Missing upstream dependencies stay out of the plan unless this is on"
+			>
 				<input
 					type="checkbox"
 					checked={includeMissingUpstream}
 					disabled={selectors.length === 0 && !changed}
 					onchange={(event) =>
 						planSelection.setIncludeMissingUpstream(event.currentTarget.checked)}
-					class="accent-primary h-3 w-3 disabled:opacity-50"
+					class="sb-check disabled:opacity-50"
 				/>
 				Include missing upstream
 			</label>
-			<span class="text-[var(--sb-text-faint)] font-mono text-[10px]">
-				{changed
-					? 'Selecting a pipeline or model exits changed mode.'
-					: 'Missing upstream dependencies remain excluded unless enabled.'}
-			</span>
 		</div>
 
 		{#if replacedNote}
@@ -336,6 +350,10 @@
 		</div>
 	{:else if planStatus === 'ready' && plan !== null}
 	<PlanGraph {project} {plan} />
+	{:else if planStatus === 'empty'}
+		<div class="text-muted-foreground px-[18px] py-10 text-center text-[12.5px]" data-testid="plan-empty-state">
+			Nothing selected.
+		</div>
 	{/if}
 
 	{#if planStatus === 'ready' && plan !== null}
@@ -828,7 +846,7 @@
 				disabled={planLoading}
 				onclick={replan}
 			>
-				<RotateIcon size={11} /> {planLoading ? 'planning…' : 'Re-plan'}
+				<RotateIcon size={11} /> {planLoading ? 'Planning…' : 'Re-plan'}
 			</button>
 			<code
 				class="bg-[var(--sb-inset)] order-last min-w-0 basis-full truncate rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11.5px] lg:order-none lg:ml-auto lg:flex-1 lg:basis-auto"
@@ -860,7 +878,7 @@
 					!buildAllowed}
 				onclick={() => void execute()}
 			>
-				<PlayIcon size={12} /> {executing ? 'starting…' : 'Execute'}
+				<PlayIcon size={12} /> {executing ? 'Starting…' : 'Execute'}
 			</button>
 		</div>
 		{#if executeError}

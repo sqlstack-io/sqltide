@@ -1,15 +1,10 @@
 <script lang="ts">
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import { warehouseHealthLabel } from '$lib/status/labels';
 	import type { WarehouseHealthStatus } from '$lib/warehouse-health/types';
 	import { warehouseHealthTone } from '$lib/warehouse-health/main/warehouse-health-tone';
 
-	type Props = {
-		status: WarehouseHealthStatus;
-	};
-
-	let { status }: Props = $props();
+	let { status }: { status: WarehouseHealthStatus } = $props();
 </script>
 
-<span class="inline-flex items-center gap-1.5 text-[12px] font-medium">
-	<span class="h-1.5 w-1.5 rounded-full" style:background={warehouseHealthTone(status)}></span>
-	<span style:color={warehouseHealthTone(status)}>{status}</span>
-</span>
+<StatusLabel tone={warehouseHealthTone(status)} label={warehouseHealthLabel[status]} />

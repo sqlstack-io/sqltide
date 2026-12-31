@@ -19,8 +19,10 @@
 		/** Overrides the default `<project> · <target>` context. */
 		breadcrumb?: string;
 		children?: import('svelte').Snippet;
+		/** Reloads what the page fetches itself when the top bar's Refresh is pressed. */
+		onrefresh?: () => unknown;
 	};
-	let { title, breadcrumb, children }: Props = $props();
+	let { title, breadcrumb, children, onrefresh }: Props = $props();
 
 	const project: Project = getProject();
 	const app = getApp();
@@ -65,7 +67,7 @@
 
 	async function refresh(): Promise<void> {
 		if (reloadAllowed) await reloadProject();
-		await forceRefresh();
+		await Promise.all([forceRefresh(), onrefresh?.()]);
 	}
 </script>
 

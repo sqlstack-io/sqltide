@@ -1,4 +1,6 @@
 <script lang="ts">
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { base } from '$app/paths';
 	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
@@ -16,34 +18,35 @@
 		project.sources.find((source) => source.live.throughputWindowSeconds !== null)?.live
 			.throughputWindowSeconds ?? null
 	);
+	const columns: TableColumn[] = $derived([
+		{ id: 'source', label: 'Source', minWidth: 180 },
+		{ id: 'kind', label: 'Kind', width: '120px' },
+		{ id: 'origin', label: 'Origin', minWidth: 140 },
+		{ id: 'boundary', label: 'Boundary', width: '110px' },
+		{
+			id: 'throughput',
+			label: throughputWindow ? `Throughput (last ${formatDuration(throughputWindow)})` : 'Throughput',
+			width: '190px'
+		},
+		{ id: 'lag', label: 'Kafka lag', width: '100px', align: 'right' },
+		{ id: 'arrival', label: 'Last arrival', width: '110px', align: 'right' },
+		{ id: 'retained', label: 'Retained', width: '100px', align: 'right' },
+		{ id: 'horizon', label: 'Reconstruction horizon', width: '200px' }
+	]);
 </script>
 
 <AppTopbar title="Sources" />
 
-<div class="min-h-0 flex-1 overflow-auto">
-	<table class="sb-list min-w-[980px] w-full text-left">
-		<thead>
-			<tr class="text-muted-foreground text-[12px] font-medium">
-				<th class="px-[18px] py-2 font-medium">Source</th>
-				<th class="px-3 py-2 font-medium">Kind</th>
-				<th class="px-3 py-2 font-medium">Origin</th>
-				<th class="px-3 py-2 font-medium">Boundary</th>
-				<th class="px-3 py-2 font-medium"
-					>Throughput{#if throughputWindow}
-						<span class="text-[var(--sb-text-faint)] normal-case"
-							>(last {formatDuration(throughputWindow)})</span
-						>{/if}</th
-				>
-				<th class="px-3 py-2 font-medium">Kafka lag</th>
-				<th class="px-3 py-2 font-medium">Last arrival</th>
-				<th class="px-3 py-2 font-medium">Retained</th>
-				<th class="px-3 py-2 pr-[18px] font-medium">Reconstruction horizon</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each project.sources as source (source.name)}
+<DataTable
+	{columns}
+	rows={project.sources}
+	key={(source) => source.name}
+	empty="No sources."
+	label="Sources"
+>
+			{#snippet row(source)}
 				<tr>
-					<td class="px-[18px]">
+					<td>
 						<a
 							href="{base}/sources/{source.name}"
 							class="text-primary code text-[12.5px] font-medium hover:underline">{source.name}</a
@@ -52,7 +55,7 @@
 							{source.relationName}
 						</div>
 					</td>
-					<td class="px-3">
+					<td>
 						<span class="sb-tag">{SOURCE_KIND_LABEL[source.kind]}</span>
 						{#if source.refresh !== null}
 							<div class="text-[var(--sb-text-faint)] code pt-0.5 text-[10.5px]">
@@ -60,11 +63,11 @@
 							</div>
 						{/if}
 					</td>
-					<td class="text-muted-foreground code px-3 text-[11px]"
+					<td class="text-muted-foreground code text-[11px]"
 						>{source.topic ?? source.relationName}</td
 					>
-					<td class="px-3"><span class="sb-tag code">{source.boundaryMode}</span></td>
-					<td class="px-3">
+					<td><span class="sb-tag code">{source.boundaryMode}</span></td>
+					<td>
 						<div class="flex items-center gap-2.5">
 							<Sparkline values={source.live.throughput} width={92} height={20} />
 							<span class="code text-[11.5px]" style:color="var(--sb-secondary)"
@@ -72,7 +75,7 @@
 							>
 						</div>
 					</td>
-					<td class="code px-3 text-[11.5px]">
+					<td class="code text-[11.5px]">
 						{#if source.live.kafkaLagMessages === null}
 							<span class="text-[var(--sb-text-faint)]">—</span>
 						{:else}
@@ -83,7 +86,7 @@
 							>
 						{/if}
 					</td>
-					<td class="code px-3 text-[11.5px]">
+					<td class="code text-[11.5px]">
 						{#if source.live.lastArrivalSeconds === null}
 							<span class="text-[var(--sb-text-faint)]">—</span>
 						{:else}
@@ -95,10 +98,10 @@
 							>
 						{/if}
 					</td>
-					<td class="text-muted-foreground code px-3 text-[11.5px]"
+					<td class="text-muted-foreground code text-[11.5px]"
 						>{formatCompact(source.live.rows)}</td
 					>
-					<td class="px-3 pr-[18px]">
+					<td>
 						{#if source.retentionDays === null}
 							<span class="code text-[11.5px]" style:color="var(--sb-success)"
 								>unbounded — lossless rebuilds</span
@@ -111,7 +114,5 @@
 						{/if}
 					</td>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
-</div>
+			{/snippet}
+</DataTable>

@@ -1,4 +1,10 @@
 <script lang="ts">
+	import { plural } from '@sqlstack/ui-kit/counts';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
+	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/labels';
 	import { base } from '$app/paths';
 	import { onMount } from 'svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
@@ -15,10 +21,22 @@
 	// Deployments are grouped by lifecycle state rather than listed flat: the
 	// question is always "what is live, what is waiting, what is dead weight",
 	// and a single sorted table answers none of those.
-	const SECTIONS: { state: DeploymentState; label: string; hint: string }[] = [
-		{ state: 'active', label: 'Active', hint: 'serving the stable views' },
-		{ state: 'staged', label: 'Staged', hint: 'built, awaiting promotion' },
-		{ state: 'superseded', label: 'Superseded', hint: 'replaced, nothing points here' }
+	const SECTIONS: { state: DeploymentState; label: string }[] = [
+		{ state: 'active', label: 'Active' },
+		{ state: 'staged', label: 'Staged' },
+		{ state: 'superseded', label: 'Superseded' }
+	];
+	const columns: TableColumn[] = [
+		{ id: 'deployment', label: 'Deployment', minWidth: 240 },
+		{ id: 'models', label: 'Models', width: '130px' },
+		{ id: 'data', label: 'Data', width: '130px' },
+		{ id: 'when', label: 'When', width: '260px' },
+		{ id: 'state', label: 'State', width: '150px' }
+	];
+	const problemColumns: TableColumn[] = [
+		{ id: 'deployment', label: 'Deployment', minWidth: 240 },
+		{ id: 'state', label: 'State', width: '170px' },
+		{ id: 'missing', label: 'Missing', width: '180px' }
 	];
 
 	const PROBLEM_STATES: DeploymentState[] = [
@@ -57,10 +75,6 @@
 	const supersededBytes: number = $derived(
 		inState('superseded').reduce((total, deployment) => total + deployment.bytes, 0)
 	);
-
-	function shortId(deploymentId: string): string {
-		return deploymentId.split('_').at(-1) ?? deploymentId;
-	}
 
 	let cleaning = $state<boolean>(false);
 	let cleanupError = $state<string | null>(null);
@@ -112,7 +126,7 @@
 	{/if}
 
 	{#if refreshing && deployments.length === 0}
-		<div class="text-muted-foreground p-6 font-mono text-[12px]">loading deployments…</div>
+		<div class="text-muted-foreground p-6 text-[12.5px]">Loading deployments…</div>
 	{:else}
 		{#if inState('active').length === 0}
 			<div class="text-muted-foreground mb-3 rounded-[4px] border border-border px-3 py-2.5 text-[12px]">
@@ -144,7 +158,6 @@
 								? 'var(--sb-secondary)'
 								: 'var(--sb-text-faint)'}>{section.label}</span
 					>
-					<span class="text-[var(--sb-text-faint)] text-[10.5px]">{section.hint}</span>
 					{#if section.state === 'superseded'}
 						<span class="text-[var(--sb-text-faint)] ml-auto code text-[10.5px]"
 							>{rows.length} · {formatBytes(supersededBytes)} reclaimable</span
@@ -157,70 +170,64 @@
 								? `Remove deployments outside the ${CLEANUP_RETENTION_DAYS} day retention window`
 								: 'Requires the target-scoped deployment.cleanup permission'}
 						>
-							{cleaning ? 'cleaning…' : 'Clean up'}
+							{cleaning ? 'Cleaning…' : 'Clean up'}
 						</button>
 					{/if}
 				</div>
 
-				<table class="sb-list w-full table-fixed text-left" data-testid="deployment-table-{section.state}">
-					<colgroup>
-						<col class="w-[32%]" />
-						<col class="w-[14%]" />
-						<col class="w-[14%]" />
-						<col class="w-[27%]" />
-						<col class="w-[13%]" />
-					</colgroup>
-					<tbody>
-						{#each rows as deployment (deployment.deploymentId)}
+				<div class="overflow-hidden rounded-[var(--radius)] border border-border" data-testid="deployment-table-{section.state}">
+					<DataTable
+						{columns}
+						{rows}
+						key={(deployment) => deployment.deploymentId}
+						empty="No deployments."
+						label="{section.label} deployments"
+						class="static"
+						embedded
+					>
+						{#snippet row(deployment)}
 							<tr>
-								<td class="py-2 pr-3">
+								<td>
 									<a
 										href="{base}/deployments/{deployment.deploymentId}"
 										class="text-primary code text-[12.5px] font-medium hover:underline"
 										>{deployment.deploymentId}</a
 									>
 									<div class="text-[var(--sb-text-faint)] code pt-0.5 text-[10.5px]">
-										{deployment.rootNames.join(', ') || 'no recorded roots'}
+										{deployment.rootNames.join(', ') || 'No recorded roots'}
 									</div>
 								</td>
-								<td class="code px-3 text-[12px] whitespace-nowrap">
-									{deployment.modelCount} model{deployment.modelCount === 1 ? '' : 's'}
-									<div class="text-[var(--sb-text-faint)] pt-0.5 text-[10.5px]">
-										{deployment.relationCount} relations
+								<td class="text-[12.5px]">
+									{plural(deployment.modelCount, 'model')}
+									<div class="text-[var(--sb-text-faint)] pt-0.5 text-[11.5px]">
+										{plural(deployment.relationCount, 'relation')}
 									</div>
 								</td>
-								<td class="code px-3 text-[12px] whitespace-nowrap">
+								<td class="text-[12.5px]">
 									{formatCompact(deployment.rows)} rows
-									<div class="text-[var(--sb-text-faint)] pt-0.5 text-[10.5px]">
+									<div class="text-[var(--sb-text-faint)] pt-0.5 text-[11.5px]">
 										{formatBytes(deployment.bytes)}
 									</div>
 								</td>
-								<td class="code px-3 text-[11.5px] whitespace-nowrap text-muted-foreground">
+								<td class="text-muted-foreground text-[12.5px]">
 									{#if deployment.publishedAt}
-										published {deployment.publishedAt.slice(0, 16)}
+										Published {formatTimestamp(deployment.publishedAt)}
 									{:else if deployment.createdAt}
-										built {deployment.createdAt.slice(0, 16)}
+										Built {formatTimestamp(deployment.createdAt)}
 									{:else}
-										<span class="text-[var(--sb-text-faint)]">no timestamp</span>
+										<span class="text-[var(--sb-text-faint)]">—</span>
 									{/if}
 								</td>
-								<td class="px-3 pr-0 text-right whitespace-nowrap">
-									{#if deployment.state === 'staged'}
-										<a
-											href="{base}/deployments/{deployment.deploymentId}"
-											class="sb-tag code hover:text-foreground"
-											style:color="var(--sb-warning)">review · {shortId(deployment.deploymentId)}</a
-										>
-									{:else if deployment.state === 'active'}
-										<span class="sb-tag code" style:color="var(--sb-secondary)">live</span>
-									{:else}
-										<span class="sb-tag code text-[var(--sb-text-faint)]">orphaned</span>
-									{/if}
+								<td>
+									<StatusLabel
+										tone={deploymentStateTone[deployment.state]}
+										label={deploymentStateLabel[deployment.state] ?? deployment.state}
+									/>
 								</td>
 							</tr>
-						{/each}
-					</tbody>
-				</table>
+						{/snippet}
+					</DataTable>
+				</div>
 			{/if}
 		{/each}
 
@@ -230,35 +237,38 @@
 					class="text-[12px] font-medium"
 					style:color="var(--sb-error)">Invalid</span
 				>
-				<span class="text-[var(--sb-text-faint)] text-[10.5px]">
-					incomplete metadata or missing warehouse relations
-				</span>
 			</div>
-			<table class="sb-list w-full text-left">
-				<tbody>
-					{#each problems as deployment (deployment.deploymentId)}
+			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
+				<DataTable
+					columns={problemColumns}
+					rows={problems}
+					key={(deployment) => deployment.deploymentId}
+					empty="No invalid deployments."
+					label="Invalid deployments"
+					class="static"
+					embedded
+				>
+					{#snippet row(deployment)}
 						<tr>
-							<td class="code py-2 pr-3 text-[12.5px]">
+							<td class="code text-[12.5px]">
 								<a
 									href="{base}/deployments/{deployment.deploymentId}"
 									class="text-primary hover:underline">{deployment.deploymentId}</a
 								>
 							</td>
-							<td class="px-3">
-								<span class="sb-tag code" style:color="var(--sb-error)"
-									>{deployment.state.replaceAll('_', ' ')}</span
-								>
+							<td>
+								<StatusLabel
+									tone={deploymentStateTone[deployment.state]}
+									label={deploymentStateLabel[deployment.state] ?? deployment.state}
+								/>
 							</td>
-							<td class="text-muted-foreground px-3 text-[11.5px]">
-								{deployment.missingRelationNames.length} missing relation{deployment
-									.missingRelationNames.length === 1
-									? ''
-									: 's'}
+							<td class="text-muted-foreground text-[12.5px]">
+								{plural(deployment.missingRelationNames.length, 'relation')}
 							</td>
 						</tr>
-					{/each}
-				</tbody>
-			</table>
+					{/snippet}
+				</DataTable>
+			</div>
 		{/if}
 	{/if}
 </div>
