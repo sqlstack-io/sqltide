@@ -8,7 +8,12 @@ import {
 	listProjectRoles,
 	revokeProjectRole as requestProjectRoleRevocation
 } from '../_api/user-project-role';
-import type { AdminUser, UsersAdminController, UsersAdminState } from '../types';
+import type {
+	AdminUser,
+	ProjectRoleAssignment,
+	UsersAdminController,
+	UsersAdminState
+} from '../types';
 
 export function createUsersAdminState(): UsersAdminController {
 	const state: UsersAdminState = $state({
@@ -100,9 +105,11 @@ export function createUsersAdminState(): UsersAdminController {
 		state.assignments = [];
 		state.error = null;
 		try {
-			state.assignments = await listProjectRoles(userId, projectName);
+			const assignments: ProjectRoleAssignment[] = await listProjectRoles(userId, projectName);
+			// A slower reply for a person picked earlier must not replace this person's roles.
+			if (state.selectedUserId === userId) state.assignments = assignments;
 		} catch (error) {
-			state.error = message(error);
+			if (state.selectedUserId === userId) state.error = message(error);
 		}
 	}
 

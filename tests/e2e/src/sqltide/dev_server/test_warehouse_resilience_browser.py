@@ -88,7 +88,7 @@ def test_given_unreachable_warehouse_when_using_ui_then_snapshot_and_definitions
     expect(page).to_have_url(f"{base_url}/warehouse-health")
     expect(page.get_by_test_id("warehouse-health-page")).to_be_visible()
     expect(page.get_by_text("Diagnostics unavailable", exact=True)).to_be_visible()
-    expect(page.get_by_text("HEALTHY", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Healthy", exact=True)).to_have_count(0)
     assert page_errors == []
     assert failed_requests == []
 

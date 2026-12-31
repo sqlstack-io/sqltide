@@ -139,7 +139,7 @@
 			.map(
 				(node) =>
 					`${node.id}:${node.status}:${node.rows}:${node.rowsPerSecond}:${node.failingChecks}:` +
-					`${node.warningChecks}:${node.totalChecks}:${node.drift}:${node.anchor}`
+					`${node.warningChecks}:${node.passingChecks}:${node.totalChecks}:${node.drift}:${node.anchor}`
 			)
 			.join('|')
 	);

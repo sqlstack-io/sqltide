@@ -438,7 +438,7 @@
 					title={buildAllowed ? undefined : 'Requires build.direct.run or deployment.create'}
 					onclick={() => void run()}
 				>
-					<PlayIcon size={13} /> {executing ? 'starting…' : 'Run'}
+					<PlayIcon size={13} /> {executing ? 'Starting…' : 'Run'}
 				</button>
 			</div>
 			{#if executeError}

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import { sensorStatusLabel } from '$lib/status/constants';
+	import { tickLabel } from '$lib/status/main/tick-label';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
@@ -55,16 +58,16 @@
 	</div>
 {/snippet}
 
-<AppTopbar title={sensorName} breadcrumb="Sensors" />
+<AppTopbar title={sensorName} />
 
 <div class="min-h-0 flex-1 overflow-y-auto px-[18px] py-4">
-	<div class="max-w-[880px] space-y-4">
+	<div class="space-y-4">
 		<a
-			class="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1.5 font-mono text-[11px]"
+			class="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1.5 text-[12.5px]"
 			href="{base}/sensors"
 		>
 			<ArrowLeftIcon size={12} />
-			all sensors
+			Sensors
 		</a>
 		{#if sensors.error !== null}
 			<div class="font-mono text-[11px]" style:color="var(--sb-error)">{sensors.error}</div>
@@ -90,7 +93,8 @@
 			</div>
 		{/if}
 		{#if sensor !== null}
-			<div class="rounded-[4px] border border-border p-4">
+			<div class="flex flex-col gap-4 lg:flex-row-reverse lg:items-start">
+			<div class="w-full shrink-0 rounded-[var(--radius)] border border-border p-4 lg:w-[360px]">
 				<div class="flex items-center gap-3 pb-1">
 					<button
 						class="relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors disabled:opacity-50"
@@ -115,9 +119,12 @@
 							style:left={sensor.effectiveStatus === 'running' ? '16px' : '2px'}
 						></span>
 					</button>
-					<span class="font-mono text-[13px]">{sensor.effectiveStatus}</span>
+					<StatusLabel
+						tone={sensor.effectiveStatus === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'}
+						label={sensorStatusLabel[sensor.effectiveStatus] ?? sensor.effectiveStatus}
+					/>
 					{#if sensor.override !== null}
-						<span class="text-[var(--sb-text-faint)] text-[10.5px]">(override)</span>
+						<span class="text-[var(--sb-text-faint)] text-[11.5px]">(override)</span>
 						<button
 							class="text-[var(--sb-text-faint)] hover:text-foreground rounded-[4px] border border-border px-1.5 py-[1px] font-mono text-[10px] disabled:opacity-50"
 							disabled={sensors.busy || !manageAllowed}
@@ -131,29 +138,30 @@
 				{#if sensor.description}
 					<p class="text-muted-foreground pb-1 text-[12px]">{sensor.description}</p>
 				{/if}
-				<FactRow label="reacts to" value={sourceLabel(sensor)} mono />
+				<FactRow label="Reacts to" value={sourceLabel(sensor)} mono />
 				{#if sensor.lastTick !== null}
 					<FactRow
-						label="latest tick"
-						value={`${sensor.lastTick.status} · ${formatTimestamp(sensor.lastTick.startedAt)}`}
+						label="Latest tick"
+						value={`${tickLabel(sensor.lastTick.status)} · ${formatTimestamp(sensor.lastTick.startedAt)}`}
 						tone={FACT_TONES[sensor.lastTick.status] ?? 'default'}
 						mono
 					/>
 				{:else}
-					<FactRow label="latest tick" value="never" tone="faint" mono />
+					<FactRow label="Latest tick" value="Never" tone="faint" />
 				{/if}
 				<FactRow
-					label="retry policy"
+					label="Retry policy"
 					value={`${sensor.retryPolicy.maxAttempts} attempts / ${sensor.retryPolicy.backoffSeconds}s backoff`}
 					mono
 				/>
-				<FactRow label="timeout" value={`${sensor.timeoutSeconds}s`} mono />
-				<FactRow label="declared in" value={sensor.file} mono />
-				<FactRow label="declared status" value={sensor.defaultStatus} mono />
+				<FactRow label="Timeout" value={`${sensor.timeoutSeconds}s`} mono />
+				<FactRow label="Declared in" value={sensor.file} mono />
+				<FactRow label="Declared status" value={sensorStatusLabel[sensor.defaultStatus] ?? sensor.defaultStatus} />
 			</div>
 
+			<div class="min-w-0 flex-1 space-y-4">
 			{#if letters.length > 0}
-				<div class="rounded-[4px] border border-border p-4">
+				<div class="rounded-[var(--radius)] border border-border p-4">
 					<div class="flex items-center gap-2">
 						{@render caption('Dead letters')}
 						<span class="text-[var(--sb-text-faint)] font-mono text-[10px]">{letters.length}</span>
@@ -211,19 +219,19 @@
 				</div>
 			{/if}
 
-			<div class="rounded-[4px] border border-border p-4" data-testid="sensor-ticks">
+			<div class="rounded-[var(--radius)] border border-border p-4" data-testid="sensor-ticks">
 				{@render caption('Tick history')}
 				{#if sensors.ticks.length === 0}
-					<div class="text-[var(--sb-text-faint)] pt-1.5 font-mono text-[11px]">
-						No ticks recorded yet.
+					<div class="text-[var(--sb-text-faint)] pt-1.5 text-[12.5px]">
+						No ticks yet.
 					</div>
 				{:else}
 					<TickTimeline {sensorName} seedTicks={sensors.ticks} />
 					<div class="pt-2.5">
 						{#each sensors.ticks as tick (tick.tickId)}
 							<div class="flex gap-3 border-b border-[var(--border-subtle)] py-[5px] font-mono text-[10.5px] last:border-b-0">
-								<span class="w-24 shrink-0" style:color={tickTone(tick.status)}>{tick.status}</span>
-								<span class="text-[var(--sb-text-faint)] w-16 shrink-0">attempt {tick.attempt}</span>
+								<span class="w-24 shrink-0" style:color={tickTone(tick.status)}>{tickLabel(tick.status)}</span>
+								<span class="text-[var(--sb-text-faint)] w-16 shrink-0">Attempt {tick.attempt}</span>
 								<span class="text-[var(--sb-text-faint)] w-36 shrink-0"
 									>{formatTimestamp(tick.startedAt)}</span
 								>
@@ -235,12 +243,14 @@
 					</div>
 				{/if}
 			</div>
+			</div>
+			</div>
 		{:else if sensors.payload !== null}
 			<div class="text-[var(--sb-text-faint)] font-mono text-[11px]">
 				No sensor named {sensorName} is defined in this project.
 			</div>
 		{:else if sensors.loading}
-			<div class="text-[var(--sb-text-faint)] font-mono text-[11px]">loading…</div>
+			<div class="text-[var(--sb-text-faint)] text-[12.5px]">Loading…</div>
 		{/if}
 	</div>
 </div>

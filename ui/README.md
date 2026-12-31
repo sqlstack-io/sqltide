@@ -38,5 +38,26 @@ npm run build
 required browser and a reachable backend. Run the packaged browser suite from the repository root
 with `make test-browser`.
 
+## UI copy
+
+Copy on the screens states facts; explanations belong in tooltips and the docs.
+
+- Labels, column headers, tabs and buttons have 1–4 words, in sentence case, without a final
+  period.
+- Values and cells are facts: a state, a number, a time or a name. Join several facts with " · ",
+  at most three.
+- Labels, values and notes do not say "will", "so that", "this means", "fails if" or "you".
+- Empty states say what is missing in a few words ("No ticks yet."). A second sentence must state
+  a consequence.
+- Count with `plural` from `@sqlstack/ui-kit/counts`, and take status words from
+  `src/lib/status/constants.ts`.
+
+`scripts/copy-style/copy-style.test.ts` runs with `npm run test` and checks these rules on
+`FactRow`, `InspectorSection`, `StatusLabel` and `Panel` props, `label:` and `value:` literals,
+`<th>`, `<dt>`, `<dd>` and `<li>` text, `empty=` attributes and `class="empty"` elements. Each
+`{…}` counts as one word. Mark a deliberate exception on its line or the line before with
+`copy-allow: <reason>`. Findings not yet fixed are listed in `scripts/copy-style/baseline.txt`,
+which may only shrink.
+
 From the repository root, `make ui-install ui-build` installs dependencies, builds the static
 application, and replaces the packaged assets.

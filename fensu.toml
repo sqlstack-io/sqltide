@@ -290,4 +290,14 @@ reason = "The UI can be served under a base path (the website's UI demo uses /de
 [[targets.web.rule_exceptions]]
 rule = "FWS105"
 path = "src/routes/quality/+page.svelte"
-reason = "The UI can be served under a base path (the website's UI demo uses /demo), so this page imports SvelteKit's base for its catalog links. That one binding takes the page over the budget; splitting the page for it would scatter its single quality-overview responsibility."
+reason = "The UI can be served under a base path (the website's UI demo uses /demo), so this page imports SvelteKit's base for its catalog links, and it shows status words from the shared status map. Those bindings take the page over the budget; splitting the page for them would scatter its single quality-overview responsibility."
+
+[[targets.web.rule_exceptions]]
+rule = "FWS105"
+path = "src/routes/runs/+page.svelte"
+reason = "The runs list draws its rows with the shared table, filter and status label and reads run words from the shared status map. Each shared part is one import; splitting the list for them would scatter its single run-history responsibility."
+
+[[targets.web.rule_exceptions]]
+rule = "FWS105"
+path = "src/routes/pipelines/+page.svelte"
+reason = "The pipelines list draws its rows with the shared table, toolbar, filter, button and checkbox and computes each row from the domain lookups. Each is one import; splitting the list for them would scatter its single pipeline-selection responsibility."

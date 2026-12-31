@@ -88,7 +88,7 @@
 		<span>landed <span class="text-foreground">{formatTimestamp(row.landedAt)}</span></span>
 		<span>broker <span class="text-foreground">{row.kafkaTimestamp === null ? '—' : formatTimestamp(row.kafkaTimestamp)}</span></span>
 		<span class="ml-auto flex items-center gap-1.5">
-			<button class="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-[4px] border border-border px-2 py-0.5 disabled:opacity-50" disabled={recordLoading} onclick={copyValue}><CopyIcon size={11} /> {copied ? 'copied' : 'Copy value'}</button>
+			<button class="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-[4px] border border-border px-2 py-0.5 disabled:opacity-50" disabled={recordLoading} onclick={copyValue}><CopyIcon size={11} /> {copied ? 'Copied' : 'Copy value'}</button>
 			<button class="text-muted-foreground hover:text-foreground flex items-center gap-1 rounded-[4px] border border-border px-2 py-0.5 disabled:opacity-50" disabled={recordLoading} onclick={downloadRecord}><DownloadIcon size={11} /> Download record</button>
 		</span>
 	</div>
@@ -98,7 +98,7 @@
 			<button class="rounded-t-[4px] px-2.5 py-1 font-mono text-[10.5px] capitalize {tab === candidate ? 'bg-[var(--sb-hover)] text-foreground border border-b-0 border-border' : 'text-muted-foreground hover:text-foreground'}" onclick={() => (tab = candidate)}>{candidate}{candidate === 'headers' ? ` (${headers.length})` : ''}</button>
 		{/each}
 		{#if tab === 'value' && prettyValue !== undefined}
-			<button class="text-muted-foreground hover:text-foreground ml-auto px-2 py-1 font-mono text-[10px]" onclick={() => (showRaw = !showRaw)}>{showRaw ? 'pretty' : 'raw'}</button>
+			<button class="text-muted-foreground hover:text-foreground ml-auto px-2 py-1 font-mono text-[10px]" onclick={() => (showRaw = !showRaw)}>{showRaw ? 'Pretty' : 'Raw'}</button>
 		{/if}
 	</div>
 

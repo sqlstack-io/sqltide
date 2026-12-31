@@ -1,6 +1,10 @@
 <script lang="ts">
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { base } from '$app/paths';
-	import SearchIcon from '@lucide/svelte/icons/search';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import StatusPill from '$lib/presentation/components/status-pill.svelte';
 	import AnchorBadge from '$lib/presentation/components/anchor-badge.svelte';
@@ -8,6 +12,7 @@
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { auditCounts } from '$lib/domain/main/quality/audit-counts';
 	import { auditsForModel } from '$lib/domain/main/quality/audits-for-model';
+	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
 	import { formatBytes } from '$lib/formatting/main/format-bytes';
 	import { formatCompact } from '$lib/formatting/main/format-compact';
@@ -77,84 +82,71 @@
 		})
 	);
 
-	const chips: { key: KindFilter; label: string }[] = [
-		{ key: 'all', label: 'All' },
-		{ key: 'table', label: 'Streaming tables' },
-		{ key: 'aggregate', label: 'Aggregates' },
-		{ key: 'view', label: 'Terminal views' },
-		{ key: 'anchor', label: 'Replay anchors' },
-		{ key: 'drift', label: 'Drift' }
+	const columns: TableColumn[] = [
+		{ id: 'model', label: 'Model', minWidth: 180 },
+		{ id: 'pipeline', label: 'Pipeline', minWidth: 140 },
+		{ id: 'relation', label: 'Relation', minWidth: 180 },
+		{ id: 'backing', label: 'Backed by', width: '190px' },
+		{ id: 'engine', label: 'Engine', width: '170px' },
+		{ id: 'replay', label: 'Replay', width: '110px' },
+		{ id: 'audits', label: 'Audits', width: '130px' },
+		{ id: 'rows', label: 'Rows', width: '80px', align: 'right' },
+		{ id: 'disk', label: 'Disk', width: '90px', align: 'right' },
+		{ id: 'status', label: 'Status', width: '100px' },
+		{ id: 'newest', label: 'Newest row', width: '110px', align: 'right' }
+	];
+
+	const chips: { value: KindFilter; label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'table', label: 'Streaming tables' },
+		{ value: 'aggregate', label: 'Aggregates' },
+		{ value: 'view', label: 'Terminal views' },
+		{ value: 'anchor', label: 'Replay anchors' },
+		{ value: 'drift', label: 'Drift' }
 	];
 </script>
 
 <AppTopbar title="Catalog" />
 
-<div class="min-h-0 flex-1 overflow-y-auto">
-	<div class="flex flex-wrap items-center gap-2.5 border-b border-border px-[18px] py-2.5">
-		<div class="relative">
-			<SearchIcon
-				size={13}
-				class="text-[var(--sb-text-faint)] pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
-			/>
-			<input
-				bind:value={query}
-				placeholder="Search models and relations…"
-				class="bg-[var(--sb-inset)] w-[280px] rounded-[4px] border border-border py-1.5 pl-8 pr-2.5 font-mono text-[11.5px] outline-none focus:border-[var(--primary)]"
-			/>
-		</div>
-		{#each chips as chip (chip.key)}
-			<button
-				class="rounded-[4px] border px-2.5 py-1.5 font-mono text-[11px] transition-colors {kind ===
-				chip.key
-					? 'border-primary text-foreground bg-[var(--sidebar-accent)]'
-					: 'text-muted-foreground hover:text-foreground border-border'}"
-				onclick={() => (kind = chip.key)}
-			>
-				{chip.label}
-			</button>
-		{/each}
-		<span class="text-[var(--sb-text-faint)] ml-auto font-mono text-[11px]"
-			>{filtered.length} of {project.models.length}</span
-		>
-	</div>
+<div class="flex min-h-0 flex-1 flex-col">
+	<ListToolbar
+		bind:query
+		placeholder="Search models and relations"
+		total={filtered.length === project.models.length
+			? plural(project.models.length, 'model')
+			: `${filtered.length} of ${project.models.length}`}
+	>
+		{#snippet filters()}
+			<SegmentedFilter bind:value={kind} options={chips} label="Model kind" />
+		{/snippet}
+	</ListToolbar>
 
-	<table class="sb-list w-full text-left">
-		<thead>
-			<tr
-				class="text-muted-foreground sticky top-0 z-10 text-[12px] font-medium"
-			>
-				<th class="px-[18px] py-2 font-medium">Model</th>
-				<th class="px-3 py-2 font-medium">Pipeline</th>
-				<th class="px-3 py-2 font-medium">Relation</th>
-				<th class="px-3 py-2 font-medium">Backed by</th>
-				<th class="px-3 py-2 font-medium">Engine</th>
-				<th class="px-3 py-2 font-medium">Replay</th>
-				<th class="px-3 py-2 font-medium">Audits</th>
-				<th class="px-3 py-2 font-medium">Rows</th>
-				<th class="px-3 py-2 font-medium">Disk</th>
-				<th class="px-3 py-2 font-medium">Status</th>
-				<th class="px-3 py-2 pr-[18px] font-medium">Newest row</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each filtered as model (model.name)}
+	<DataTable
+		columns={columns}
+		rows={filtered}
+		key={(model) => model.name}
+		empty="No models match that filter."
+		label="Models"
+		class="static"
+	>
+		{#snippet row(model)}
 				{@const counts = auditCounts(auditsForModel(project, model.name))}
 				<tr>
-					<td class="px-[18px]">
+					<td>
 						<a
 							href="{base}/catalog/{model.name}"
 							class="text-primary code text-[12.5px] font-medium hover:underline">{model.name}</a
 						>
 					</td>
-					<td class="px-3">
+					<td>
 						<a
 							href="{base}/pipelines/{model.pipeline}"
 							class="text-muted-foreground hover:text-foreground text-[12px] hover:underline"
 							>{model.pipeline}</a
 						>
 					</td>
-					<td class="text-muted-foreground code px-3 text-[11.5px]">{model.relationName}</td>
-					<td class="code px-3 text-[11px]">
+					<td class="text-muted-foreground code text-[11.5px]">{model.relationName}</td>
+					<td class="code text-[11px]">
 						{#if backingByRelation.get(model.relationName)}
 							{@const backing = backingByRelation.get(model.relationName)}
 							<a
@@ -170,42 +162,37 @@
 							<span class="text-[var(--sb-text-faint)]">—</span>
 						{/if}
 					</td>
-					<td class="px-3">
+					<td>
 						<span class="sb-tag code">{model.storage.engine ?? 'VIEW'}</span>
 					</td>
-					<td class="px-3"><AnchorBadge anchor={model.anchor} /></td>
-					<td class="px-3">
+					<td><AnchorBadge anchor={model.anchor} /></td>
+					<td>
 						{#if counts.total === 0}
 							<span class="text-[var(--sb-text-faint)] code text-[11px]">—</span>
 						{:else}
 							<span
-								class="code text-[11.5px]"
+								class="text-[12px]"
 								style:color={counts.failing
 									? 'var(--sb-error)'
 									: counts.warning
 										? 'var(--sb-warning)'
-										: 'var(--sb-success)'}>{counts.passing}/{counts.total}</span
+										: counts.passing === counts.total
+											? 'var(--sb-success)'
+											: 'var(--muted-foreground)'}>{auditsPassing(counts)}</span
 							>
 						{/if}
 					</td>
-					<td class="text-muted-foreground code px-3 text-[11.5px]"
+					<td class="text-muted-foreground code text-[11.5px]"
 						>{model.kind === 'view' ? '—' : formatCompact(model.live.rows)}</td
 					>
-					<td class="text-muted-foreground code px-3 text-[11.5px]"
+					<td class="text-muted-foreground code text-[11.5px]"
 						>{model.kind === 'view' ? '—' : formatBytes(model.live.diskBytes)}</td
 					>
-					<td class="px-3"><StatusPill status={model.status} /></td>
-					<td class="text-muted-foreground code px-3 pr-[18px] text-[11.5px]"
+					<td><StatusPill status={model.status} /></td>
+					<td class="text-muted-foreground code text-[11.5px]"
 						>{formatAgo(model.live.newestRowAt, project.capturedAt)}</td
 					>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
-
-	{#if filtered.length === 0}
-		<div class="text-muted-foreground px-[18px] py-8 text-center text-[12.5px]">
-			No models match that filter.
-		</div>
-	{/if}
+		{/snippet}
+	</DataTable>
 </div>

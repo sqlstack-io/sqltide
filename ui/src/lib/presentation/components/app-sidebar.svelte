@@ -15,10 +15,10 @@
 	const app = getApp();
 	const auth = getAuth();
 
-	// Users lives at /admin/users but belongs with Settings, as People does in SQLBuild. The
-	// sidebar shows Settings' own nav on /settings paths, so Users is listed and matched there.
+	// People lives at /admin/users but belongs with Settings, as it does in SQLBuild. The
+	// sidebar shows Settings' own nav on /settings paths, so People is listed and matched there.
 	const USERS_PATH = '/admin/users';
-	const USERS_NAV_PATH = '/settings/users';
+	const USERS_NAV_PATH = '/settings/people';
 
 	const groups = $derived([
 		...SIDEBAR_NAV_GROUPS.map((group) => ({
@@ -31,7 +31,7 @@
 			)
 		})),
 		...(auth.roles.includes('admin')
-			? [{ section: null, settings: true, items: [{ label: 'Users', href: USERS_NAV_PATH, icon: UsersIcon }] }]
+			? [{ section: null, settings: true, items: [{ label: 'People', href: USERS_NAV_PATH, icon: UsersIcon }] }]
 			: [])
 	]);
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -45,7 +46,7 @@
 		<div class="flex items-center gap-2.5 border-b border-border px-[18px] py-2.5">
 			<a
 				href="{base}/catalog"
-				class="text-muted-foreground hover:text-foreground flex items-center gap-1 font-mono text-[11px]"
+				class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
 				><ArrowLeftIcon size={12} /> Catalog</a
 			>
 			<span class="text-[var(--sb-text-faint)]">/</span>
@@ -58,7 +59,7 @@
 			</div>
 		</div>
 
-		<div class="grid gap-5 p-[18px]" style:grid-template-columns="minmax(0,1fr) 340px">
+		<div class="grid grid-cols-1 gap-5 p-[18px] lg:grid-cols-[minmax(0,1fr)_340px]">
 			<!-- main column -->
 			<div class="flex min-w-0 flex-col gap-5">
 				{#if model.description}
@@ -85,7 +86,7 @@
 					>
 						Columns · exact ClickHouse types
 					</div>
-					<table class="sb-list w-full text-left">
+					<table class="sb-list static w-full text-left">
 						<thead>
 							<tr
 								class="text-muted-foreground text-[12px] font-medium"
@@ -251,7 +252,7 @@
 					>
 						Replay
 					</div>
-					<div class="pb-2"><AnchorBadge anchor={model.anchor} showReason /></div>
+					<div class="pb-2"><AnchorBadge anchor={model.anchor} /></div>
 					<FactRow label="Driving input" value={model.drivingInput ?? 'none'} mono />
 					{#if source}
 						<FactRow label="Root source" value={source.name} href="{base}/sources/{source.name}" />
@@ -324,7 +325,9 @@
 									rebuild
 								</p>
 							{:else}
-								<p class="text-[11.5px]" style:color="var(--sb-success)">Fully rebuildable.</p>
+								<span title="{source.name} can rebuild every day this model holds">
+									<StatusLabel tone="var(--sb-success)" label="Fully rebuildable" />
+								</span>
 							{/if}
 						{/if}
 					</div>

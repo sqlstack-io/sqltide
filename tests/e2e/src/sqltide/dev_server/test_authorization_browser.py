@@ -76,6 +76,11 @@ def test_given_project_roles_when_operating_in_browser_then_effective_access_is_
     compile_payload: dict[str, object] = reload_payload["compile"]  # type: ignore[assignment]
     assert compile_payload["state"] == test_case.expected_allowed_state
 
+    # Without the admin role, People shows no-access instead of an empty account list.
+    assert page.goto(f"{base_url}/admin/users", wait_until="networkidle") is not None
+    expect(page.get_by_text("You don't have access to people", exact=True)).to_be_visible()
+    expect(page.get_by_test_id("add-person")).to_have_count(0)
+
     # System administrator assigns the compiled role to Bob through the UI.
     page.set_extra_http_headers({"X-SQLTide-User": "kevin"})
     assert page.goto(f"{base_url}/admin/users", wait_until="networkidle") is not None
@@ -92,12 +97,12 @@ def test_given_project_roles_when_operating_in_browser_then_effective_access_is_
             and response.request.method == "POST"
         )
     ) as grant_info:
-        page.get_by_role("button", name="assign role", exact=True).click()
+        page.get_by_role("button", name="Assign role", exact=True).click()
     assert grant_info.value.status == 200
     assert grant_info.value.json()["role"] == test_case.expected_assigned_role
-    assignment_row: Locator = page.get_by_role("row").filter(has_text="all targets")
+    assignment_row: Locator = page.get_by_role("row").filter(has_text="All targets")
     expect(assignment_row).to_contain_text(test_case.expected_assigned_role)
-    expect(assignment_row).to_contain_text("active")
+    expect(assignment_row).to_contain_text("Active")
 
     # The assignment takes effect on Bob's next request without a server restart.
     page.set_extra_http_headers({"X-SQLTide-User": "bob"})
@@ -123,7 +128,7 @@ def test_given_project_roles_when_operating_in_browser_then_effective_access_is_
     ) as build_info:
         execute.click()
     assert build_info.value.status == 200
-    expect(page.get_by_text("succeeded", exact=True).first).to_be_visible(timeout=120_000)
+    expect(page.get_by_text("Succeeded", exact=True).first).to_be_visible(timeout=120_000)
     built_rows: list[Sequence[object]] = list(
         clickhouse_client.query(
             f"SELECT order_id FROM {database}.tbl__moving_orders ORDER BY order_id"

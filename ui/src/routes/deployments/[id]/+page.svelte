@@ -1,24 +1,22 @@
 <script lang="ts">
-	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import { base } from '$app/paths';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import ErrorPreview from '$lib/presentation/components/error-preview.svelte';
 	import LineageCanvas from '$lib/presentation/components/lineage/lineage-canvas.svelte';
 	import EdgeLegend from '$lib/presentation/components/lineage/edge-legend.svelte';
-	import FactRow from '$lib/presentation/components/fact-row.svelte';
 	import { fetchDeploymentDiff } from '$lib/api/main/deployments/fetch-deployment-diff';
-	import { publishDeployment } from '$lib/api/main/deployments/publish-deployment';
 	import { getProject } from '$lib/api/main/project/get-project';
-	import { goto } from '$app/navigation';
-	import { refreshDeployments } from '$lib/api/main/project/refresh-deployments';
 	import { scopeDeploymentGraph } from '$lib/domain/main/graphs/scope-deployment-graph';
 	import { formatBytes } from '$lib/formatting/main/format-bytes';
-	import { formatCompact } from '$lib/formatting/main/format-compact';
 	import { formatInteger } from '$lib/formatting/main/format-integer';
 	import type { DeploymentDetail, Project } from '$lib/domain/types';
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
 	type DeploymentModel = DeploymentDetail['models'][number];
 	import { createDeploymentDetailState } from './state.svelte';
+	import DeploymentFacts from './deployment-facts.svelte';
+	import DeploymentTitle from './deployment-title.svelte';
+	import { publishAndOpenRun } from './publish';
 
 	const project: Project = getProject();
 	let { params }: { params: { id: string } } = $props();
@@ -68,11 +66,11 @@
 		promoting = true;
 		promoteError = null;
 		try {
-			const result: Awaited<ReturnType<typeof publishDeployment>> = await publishDeployment(requestedId, 'promote');
-			if (deploymentId !== requestedId || promotionRequestGeneration !== requestGeneration) return;
-			await refreshDeployments();
-			if (deploymentId !== requestedId || promotionRequestGeneration !== requestGeneration) return;
-			await goto(`${base}/runs/${result.invocationId}`);
+			await publishAndOpenRun(
+				requestedId,
+				'promote',
+				() => deploymentId === requestedId && promotionRequestGeneration === requestGeneration
+			);
 		} catch (error) {
 			if (deploymentId === requestedId && promotionRequestGeneration === requestGeneration) {
 				promoteError = String(error);
@@ -87,11 +85,11 @@
 		rollingBack = true;
 		rollbackError = null;
 		try {
-			const result: Awaited<ReturnType<typeof publishDeployment>> = await publishDeployment(requestedId, 'rollback');
-			if (deploymentId !== requestedId || rollbackRequestGeneration !== requestGeneration) return;
-			await refreshDeployments();
-			if (deploymentId !== requestedId || rollbackRequestGeneration !== requestGeneration) return;
-			await goto(`${base}/runs/${result.invocationId}`);
+			await publishAndOpenRun(
+				requestedId,
+				'rollback',
+				() => deploymentId === requestedId && rollbackRequestGeneration === requestGeneration
+			);
 		} catch (error) {
 			if (deploymentId === requestedId && rollbackRequestGeneration === requestGeneration) {
 				rollbackError = String(error);
@@ -183,11 +181,7 @@
 	{#if loadError !== null}
 		<ErrorPreview text={loadError} title="Deployment failed to load" clamp="line-clamp-4" class="max-w-full" />
 	{:else if detail === null}
-		<div class="flex items-center gap-2 pb-3">
-			<a href="{base}/deployments" class="text-muted-foreground hover:text-foreground text-[12px]"
-				>← deployments</a
-			>
-		</div>
+		<DeploymentTitle detail={null} />
 		<div
 			role="status"
 			data-testid="deployment-loading-state"
@@ -209,31 +203,7 @@
 			</div>
 		</div>
 	{:else}
-		<div class="flex items-center gap-2 pb-3">
-			<a href="{base}/deployments" class="text-muted-foreground hover:text-foreground text-[12px]"
-				>← deployments</a
-			>
-			<span
-				class="sb-tag code"
-				style:color={detail.state === 'active'
-					? 'var(--sb-secondary)'
-					: detail.state === 'staged'
-						? 'var(--sb-warning)'
-						: 'var(--sb-text-faint)'}>{detail.state}</span
-			>
-			{#if detail.state === 'staged'}
-				<span class="text-[var(--sb-text-faint)] text-[11.5px]">
-					nothing changes until this is {isInitialPublish ? 'published' : 'promoted'}
-				</span>
-			{:else if detail.state === 'physical_missing'}
-				<span class="text-[11.5px]" style:color="var(--sb-error)">
-					invalid · {detail.missingRelationNames.length} mapped relation{detail.missingRelationNames
-						.length === 1
-						? ''
-						: 's'} missing · promotion and rollback disabled
-				</span>
-			{/if}
-		</div>
+		<DeploymentTitle {detail} />
 
 		<div class="flex flex-col gap-4 lg:flex-row">
 			<div class="min-w-0 flex-1 overflow-hidden rounded-[4px] border border-border">
@@ -278,7 +248,7 @@
 						{:else if diff === null}
 							<div class="text-muted-foreground p-4 text-[12px]">comparing…</div>
 						{:else}
-							<table class="sb-list w-full text-left">
+							<table class="sb-list static w-full text-left">
 								<thead>
 									<tr
 										class="text-muted-foreground text-[12px] font-medium"
@@ -325,61 +295,7 @@
 			</div>
 
 			<div class="flex w-full shrink-0 flex-col gap-4 lg:w-[320px]">
-				<div class="rounded-[4px] border border-border">
-					<div
-						class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
-					>
-						Deployment
-					</div>
-					<div class="px-3 py-1.5">
-						<FactRow label="Models" value={formatInteger(detail.modelCount)} mono />
-						<FactRow label="Relations" value={formatInteger(detail.relationCount)} mono />
-						<FactRow label="New models" value={formatInteger(newModelCount)} mono />
-						<FactRow label="Storage" value={formatBytes(detail.bytes)} mono />
-						<FactRow label="Created" value={formatTimestamp(detail.createdAt)} mono />
-						<FactRow
-							label="Published"
-							value={detail.publishedAt
-								? formatTimestamp(detail.publishedAt)
-								: isInitialPublish
-									? 'not published'
-									: 'not promoted'}
-							mono
-						/>
-					</div>
-				</div>
-
-				{#if isInitialPublish}
-					<div class="rounded-[4px] border border-border">
-						<div
-							class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
-						>
-							Initial publish
-						</div>
-						<div class="px-3 py-1.5">
-							<FactRow label="Models to publish" value={formatInteger(detail.modelCount)} mono />
-							<FactRow label="Staged rows" value={formatCompact(totalStagedRows)} mono />
-							<FactRow label="Bindings added" value={formatInteger(additionCount)} mono />
-						</div>
-					</div>
-				{:else}
-					<div class="rounded-[4px] border border-border">
-						<div
-							class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
-						>
-							Rows versus live
-						</div>
-						<div class="px-3 py-1.5">
-							<FactRow label="Staged rows" value={formatCompact(totalStagedRows)} mono />
-							<FactRow label="Matching live rows" value={formatCompact(totalLiveRows)} mono />
-							<FactRow
-								label="Delta"
-								value={`${rowDelta >= 0 ? '+' : ''}${formatInteger(rowDelta)}`}
-								mono
-							/>
-						</div>
-					</div>
-				{/if}
+				<DeploymentFacts {detail} {newModelCount} {isInitialPublish} {totalStagedRows} {totalLiveRows} {rowDelta} {additionCount} />
 
 				{#if canRollBack}
 					<div class="rounded-[4px] border border-border">
@@ -423,17 +339,16 @@
 						</div>
 						<div class="px-3 py-2.5">
 							{#if detail.state !== 'incomplete'}
-								<div class="text-muted-foreground pb-2 text-[11.5px]">
+								<div
+									class="text-muted-foreground pb-2 text-[12px]"
+									title={isInitialPublish ? undefined : 'Bindings change one at a time, not all together'}
+								>
 									{#if isInitialPublish}
-										This operation adds {additionCount} live binding{additionCount === 1 ? '' : 's'}.
-										It replaces 0 and removes 0 live bindings.
+										Adds {plural(additionCount, 'live binding')}.
 									{:else}
-										Bindings change one at a time, not all together. This operation adds
-										{additionCount}, replaces {replacementCount}, and removes {removalCount}. After
-										promotion, {detail.wouldOrphan.relationCount} physical relation{detail.wouldOrphan
-											.relationCount === 1
-											? ''
-											: 's'} ({formatBytes(detail.wouldOrphan.bytes)}) will no longer be live.
+										Replaces {plural(replacementCount, 'relation')}{#if additionCount > 0}, adds {additionCount}{/if}{#if removalCount > 0}, removes {removalCount}{/if}.
+										{plural(detail.wouldOrphan.relationCount, 'relation')} ({formatBytes(detail.wouldOrphan.bytes)})
+										{detail.wouldOrphan.relationCount === 1 ? 'stops' : 'stop'} being live.
 									{/if}
 								</div>
 							{/if}
@@ -451,8 +366,8 @@
 							>
 								{promoting
 									? isInitialPublish
-										? 'publishing…'
-										: 'promoting…'
+										? 'Publishing…'
+										: 'Promoting…'
 									: isInitialPublish
 										? 'Publish'
 										: isPartialPromotion
@@ -473,7 +388,7 @@
 			</div>
 		</div>
 
-		<table class="sb-list mt-4 w-full text-left">
+		<table class="sb-list static mt-4 w-full text-left">
 			<thead>
 				<tr class="text-muted-foreground text-[12px] font-medium">
 					<th class="px-3 py-2 font-medium">Model</th>

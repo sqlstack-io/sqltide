@@ -6,6 +6,7 @@
 	import { CAN_EXECUTE_BUILD } from '$lib/api/constants';
 	import { getApp } from '$lib/api/main/project/get-app';
 	import { getProject } from '$lib/api/main/project/get-project';
+	import { RUN_MODE_LABEL } from '$lib/domain/constants';
 	import type { Project } from '$lib/domain/types';
 	import { projectPipelineMode } from '$lib/pipeline-view/main/project-pipeline-mode';
 
@@ -23,12 +24,12 @@
 	<div class="flex items-start gap-2.5 border-b border-border px-[18px] py-2.5">
 		<LockIcon size={13} class="text-muted-foreground mt-[2px] shrink-0" />
 		<p class="text-muted-foreground text-[12.5px]">
-			Read-only — from <code class="font-mono text-[11.5px]">sqltide_project.toml</code> and
-			<code class="font-mono text-[11.5px]">sqltide_local.toml</code>.
+			Read-only · <code class="font-mono text-[11.5px]">sqltide_project.toml</code> and, if present,
+			<code class="font-mono text-[11.5px]">sqltide_local.toml</code>
 		</p>
 	</div>
 
-	<div class="grid gap-6 p-[18px]" style:grid-template-columns="repeat(2, minmax(0, 1fr))">
+	<div class="grid grid-cols-1 gap-6 p-[18px] md:grid-cols-2">
 		<div>
 			<div
 				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
@@ -50,10 +51,10 @@
 			>
 				Mode
 			</div>
-			<FactRow label="Effective mode" value={effectiveMode} mono />
+			<FactRow label="Effective mode" value={effectiveMode === 'mixed' ? 'Mixed' : (RUN_MODE_LABEL[effectiveMode] ?? effectiveMode)} />
 			{#if effectiveMode === 'mixed'}
 				{#each project.pipelines as pipeline (pipeline.name)}
-					<FactRow label={pipeline.name} value={pipeline.mode} mono />
+					<FactRow label={pipeline.name} value={RUN_MODE_LABEL[pipeline.mode] ?? pipeline.mode} />
 				{/each}
 			{/if}
 		</div>
@@ -109,6 +110,8 @@
 			</div>
 			{#each Object.entries(project.vars) as [key, value] (key)}
 				<FactRow label={key} value={String(value)} mono />
+			{:else}
+				<p class="text-[var(--sb-text-faint)] py-1 text-[12.5px]">None</p>
 			{/each}
 		</div>
 
@@ -118,7 +121,7 @@
 			>
 				Macros
 			</div>
-			<table class="sb-list w-full text-left">
+			<table class="sb-list static w-full text-left">
 				<thead>
 					<tr class="text-muted-foreground text-[12px] font-medium">
 						<th class="px-3 py-2 font-medium">Macro</th>

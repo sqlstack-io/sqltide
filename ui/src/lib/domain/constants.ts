@@ -25,9 +25,9 @@ export const REF_TYPE_LABEL: Record<RefType, string> = {
 
 /** Name how a source is fed, so a scheduled pull is not mistaken for a stream. */
 export const SOURCE_KIND_LABEL: Record<string, string> = {
-	kafka: 'managed Kafka',
-	stream_table: 'adopted',
-	postgres: 'scheduled Postgres'
+	kafka: 'Managed Kafka',
+	stream_table: 'Adopted table',
+	postgres: 'Scheduled Postgres'
 };
 
 export const OWNERSHIP_LABEL: Record<string, string> = {
@@ -36,4 +36,11 @@ export const OWNERSHIP_LABEL: Record<string, string> = {
 	conflicted: 'owned by another mode',
 	absent: 'does not exist yet',
 	virtual_environment: 'owned by a virtual environment'
+};
+
+/** How a run wrote its tables, as the runs list and a run page name it. */
+export const RUN_MODE_LABEL: Record<string, string> = {
+	direct: 'Direct',
+	virtual: 'Virtual',
+	virtual_environment: 'Virtual'
 };

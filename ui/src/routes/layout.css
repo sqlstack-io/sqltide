@@ -48,57 +48,182 @@
 	--syn-punct: #8b8f9b;
 }
 
-/* Shared list-table treatment (Jobs/Runs/Triggers/Checks/Providers/Catalog).
-   Legibility model borrowed from Dagster: proportional sans body text (mono only
-   for genuinely code-y values via .code), taller rows, brighter primary text,
-   clear row dividers, lifted sticky header. No zebra needed. */
+/* Shared list-table treatment, the same as SQLBuild's: row dividers only, a muted sentence-case
+   header, one text scale, mono only for code-like values (.code / <code>). */
 .sb-list {
+	width: 100%;
 	font-family: var(--font-sans);
-	/* separate borders so per-cell column separators render reliably
-	   (border-collapse suppresses border-right in favour of row borders) */
+	font-size: 12.5px;
 	border-collapse: separate !important;
 	border-spacing: 0;
 }
 .sb-list thead th {
-	background: var(--sb-surface-low) !important;
-	border-bottom: 1px solid var(--border) !important;
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	height: 36px;
+	padding: 0 16px;
+	border-bottom: 1px solid var(--border);
+	background: var(--background);
+	color: var(--muted-foreground);
+	font-size: 12px;
+	font-weight: 500;
+	text-align: left;
+	white-space: nowrap;
+}
+/* While the loading rows show, the header keeps its height but not its text: its columns are sized from
+   the header alone until the rows arrive, so it would visibly reflow. Header and rows then appear together. */
+.sb-list:has(tr.load-row[role='status']) thead th {
+	color: transparent;
+}
+.sb-list tbody td {
+	padding: 10px 16px;
+	border-bottom: 1px solid var(--border);
+	vertical-align: middle;
+}
+.sb-list th:first-child,
+.sb-list td:first-child {
+	padding-left: 20px;
+}
+.sb-list th:last-child,
+.sb-list td:last-child {
+	padding-right: 20px;
 }
 .sb-list tbody tr {
-	border-bottom: 1px solid var(--border) !important;
-}
-.sb-list tbody td {
-	border-bottom: 1px solid var(--border);
+	cursor: pointer;
 }
 .sb-list tbody tr:hover {
-	background: var(--sb-hover) !important;
+	background: var(--sb-hover);
 }
-/* body cells: sans + a bit more height + readable contrast */
-.sb-list tbody td {
-	padding-top: 0.7rem !important;
-	padding-bottom: 0.7rem !important;
-	font-family: var(--font-sans);
+/* A list whose rows open nothing. */
+.sb-list.static tbody tr {
+	cursor: default;
 }
-/* keep monospace only where explicitly code-y */
+/* A row that opens in place: a click anywhere on it toggles it, its chevron brightens on hover,
+   and a name that drills in underlines. */
+.sb-list tbody tr.expandable {
+	cursor: pointer;
+}
+.sb-list tbody tr.expandable:hover {
+	background: var(--sb-hover);
+}
+.sb-list tbody tr.expandable:hover .chevron,
+.sb-list tbody tr.expandable:hover .chev {
+	color: var(--foreground);
+}
+.sb-list tbody tr.expandable:hover .row-name:not(.plain) {
+	text-decoration: underline;
+}
+/* A short list inside a page section, such as a plan's nodes: tighter rows. */
+.sb-list.compact tbody td {
+	padding-top: 5px;
+	padding-bottom: 5px;
+}
+/* A list inside a panel, under the panel's own heading. */
+.sb-list.framed {
+	border-top: 1px solid var(--border);
+}
 .sb-list .code,
 .sb-list code {
 	font-family: var(--font-mono);
+	font-size: 12px;
 }
-/* table pill (Dagster-style): wrap discrete values so cells read as objects */
+.sb-list .num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+.sb-list .muted {
+	color: var(--muted-foreground);
+}
+.sb-list .cell-name {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.sb-list .cell-name > svg {
+	flex: 0 0 auto;
+	color: var(--muted-foreground);
+}
+.sb-list .cell-name a,
+.sb-list .cell-name strong {
+	color: var(--foreground);
+	font-size: 13px;
+	font-weight: 500;
+}
+.sb-list .cell-name a:hover {
+	color: var(--primary);
+}
+/* A name too long for its column ends in an ellipsis, with its full text on hover, instead of being cut. */
+.sb-list .cell-name > .min-w-0 > a,
+.sb-list .cell-name > .min-w-0 > button {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* Descriptions don't wrap; the width limit stops one long description widening its column and
+   pushing the rest of the table off-screen. */
+.sb-list .cell-desc {
+	max-width: 480px;
+	margin-top: 1px;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* A warning under a cell's value, with an icon: it wraps instead of clipping, since the whole warning matters. */
+.sb-list .cell-desc.cell-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: 4px;
+	color: var(--sb-warning);
+	white-space: normal;
+}
+.sb-list .cell-desc.cell-warning > svg {
+	flex-shrink: 0;
+	margin-top: 0.3em;
+}
+.sb-list .link {
+	color: var(--primary);
+}
+.sb-list .link:hover {
+	text-decoration: underline;
+}
+.sb-list .empty {
+	padding: 48px 20px;
+	color: var(--muted-foreground);
+	text-align: center;
+	cursor: default;
+}
+.sb-list-wrap {
+	min-height: 0;
+	flex: 1;
+	overflow: auto;
+}
+/* table pill: wraps discrete values so cells read as objects */
 .sb-tag {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
-	background: var(--secondary);
-	border: 1px solid var(--border);
-	border-radius: 5px;
+	background: var(--sb-hover);
+	border: 0;
+	border-radius: var(--radius);
 	padding: 2px 7px;
-	font-size: 11px;
-	line-height: 1.4;
-	color: var(--foreground);
+	font-size: 11.5px;
+	line-height: 1.45;
+	color: var(--muted-foreground);
 	white-space: nowrap;
 }
 .sb-tag .sb-tag-ico {
 	color: var(--sb-text-faint);
+}
+/* A tag that flags something to look at, e.g. "warnings". */
+.sb-tag.warn {
+	background: color-mix(in srgb, var(--sb-warning) 14%, transparent);
+	color: var(--sb-warning);
 }
 /* styled checkbox (replaces the chunky native accent-color box) */
 .sb-check {
@@ -138,16 +263,6 @@
 .sb-row-off td {
 	opacity: 0.6;
 }
-/* vertical column separators to guide the eye across wide rows; last column none */
-.sb-list th,
-.sb-list td {
-	border-right: 1px solid var(--border-subtle);
-}
-.sb-list th:last-child,
-.sb-list td:last-child {
-	border-right: none;
-}
-
 /* Prism token theme — mapped to SQLBuild syntax tokens (works light + dark) */
 .token.comment,
 .token.prolog,

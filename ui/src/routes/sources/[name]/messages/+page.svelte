@@ -55,7 +55,7 @@
 		</div>
 	{:else}
 		<div class="flex items-center gap-2.5 border-b border-border px-[18px] py-2.5">
-			<a href="{base}/sources/{sourceName}" class="text-muted-foreground hover:text-foreground flex items-center gap-1 font-mono text-[11px]"><ArrowLeftIcon size={12} /> {sourceName}</a>
+			<a href="{base}/sources/{sourceName}" class="text-muted-foreground hover:text-foreground code flex items-center gap-1 text-[11.5px]"><ArrowLeftIcon size={12} /> {sourceName}</a>
 			{#if source.topic}<span class="sb-tag code">{source.topic}</span>{/if}
 			{#if source.live.kafkaLagMessages !== null && source.live.kafkaLagMessages > 0}
 				<span class="font-mono text-[10.5px]" style:color="var(--sb-warning)">{formatCompact(source.live.kafkaLagMessages)} messages not yet landed</span>

@@ -16,7 +16,7 @@ from tests.e2e.src.sqltide.dev_server._test_types import SensorsBrowserE2ETestCa
             expected_running_sensor="flaky_alerts",
             expected_paused_sensor="paused_watch",
             expected_dead_letter_fragment="simulated alert delivery failure",
-            expected_tick_statuses=("dead_lettered", "failed"),
+            expected_tick_statuses=("Dead-lettered", "Failed"),
         )
     ],
     ids=lambda case: case.description,
@@ -32,14 +32,14 @@ def test_given_authored_sensors_when_browsing_then_lifecycle_is_visible_and_oper
 
     running_row: Locator = page.get_by_test_id(f"sensor-row-{test_case.expected_running_sensor}")
     expect(running_row).to_be_visible()
-    expect(running_row).to_contain_text("running")
+    expect(running_row).to_contain_text("Running")
 
     paused_row: Locator = page.get_by_test_id(f"sensor-row-{test_case.expected_paused_sensor}")
-    expect(paused_row).to_contain_text("stopped")
+    expect(paused_row).to_contain_text("Stopped")
     paused_row.get_by_role(
         "button", name=f"Toggle {test_case.expected_paused_sensor}", exact=True
     ).click()
-    expect(paused_row).to_contain_text("running")
+    expect(paused_row).to_contain_text("Running")
     expect(paused_row).to_contain_text("(override)")
 
     running_row.get_by_role("link", name=test_case.expected_running_sensor, exact=True).click()

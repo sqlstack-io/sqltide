@@ -53,7 +53,7 @@ sqt admin --control-store-url sqlite:////var/lib/sqltide/control.db create-user 
 ```
 
 The CLI reads passwords securely. Administrators can then create, disable, promote, and reset
-accounts in **Users**; the CLI remains the recovery path.
+accounts in **People**; the CLI remains the recovery path.
 
 Password mode issues an HTTP-only, same-site session cookie. The cookie is secure by default, and
 insecure cookies are accepted only on a loopback bind. Disabling an account or resetting its
@@ -62,7 +62,7 @@ so they do not require a new login.
 
 ## Manage accounts
 
-System administrators use **Users** to create accounts, enable or disable access, reset password
+System administrators use **People** to create accounts, enable or disable access, reset password
 credentials, and grant the built-in `admin` role. SQLTide prevents removal or disabling of the
 last active administrator.
 

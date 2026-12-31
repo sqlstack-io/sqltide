@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { plural } from '@sqlstack/ui-kit/counts';
+	import { checkResultLabel, checkResultTone } from '$lib/status/constants';
+	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -37,10 +40,6 @@
 	let filter = $state<Filter>('all');
 	type QualityView = 'audits' | 'tests' | 'history';
 	let qualityView = $state<QualityView>('audits');
-
-	function showView(view: QualityView): void {
-		qualityView = view;
-	}
 
 	// Collapsed by default — the list is far easier to scan, and the row already
 	// carries the outcome. Expand is opt-in.
@@ -233,15 +232,16 @@
 		<SchedulerStatus payload={scheduler.payload} loading={scheduler.loading} error={scheduler.error} />
 	</div>
 	<div class="mt-3 flex items-center gap-2.5 overflow-x-auto border-b border-border px-[18px]">
-		{#each [['audits', `Audits ${audits.passing}/${audits.total}`], ['tests', `Tests ${tests.passing}/${tests.total}`], ['history', 'Cycle history']] as [key, label] (key)}
+		{#each [{ key: 'audits', label: 'Audits', count: audits.total }, { key: 'tests', label: 'Tests', count: tests.total }, { key: 'history', label: 'Cycle history', count: null }] as { key, label, count } (key)}
 			<button
 				aria-pressed={qualityView === key}
-				class="relative shrink-0 px-3 py-2.5 font-mono text-[11px] transition-colors {qualityView === key
+				class="relative shrink-0 px-3 py-2.5 text-[12.5px] transition-colors {qualityView === key
 					? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-t after:bg-primary after:content-[\'\']'
 					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => showView(key as QualityView)}
+				onclick={() => (qualityView = key as QualityView)}
 			>
 				{label}
+				{#if count !== null}<span class="pl-1 font-mono text-[10.5px] text-[var(--sb-text-faint)]">{count}</span>{/if}
 			</button>
 		{/each}
 		{#if qualityView === 'audits' || qualityView === 'tests'}
@@ -249,7 +249,7 @@
 				{#each [['all', 'All'], ['failing', 'Failing'], ['passing', 'Passing']] as [key, label] (key)}
 					<button
 						aria-pressed={filter === key}
-						class="rounded-[4px] px-2 py-1 font-mono text-[10.5px] transition-colors {filter === key
+						class="rounded-[var(--radius)] px-2 py-1 text-[12px] transition-colors {filter === key
 							? 'bg-[var(--sidebar-accent)] text-foreground'
 							: 'text-muted-foreground hover:text-foreground'}"
 						onclick={() => (filter = key as Filter)}
@@ -259,14 +259,14 @@
 				{/each}
 			</div>
 			{#if qualityView === 'audits'}
-				<span class="text-muted-foreground ml-auto shrink-0 font-mono text-[11px]">
-					{audits.passing} passing
+				<span class="text-muted-foreground ml-auto shrink-0 text-[12.5px]" data-testid="quality-summary">
+					{auditsPassing(audits)}
 					{#if audits.warning}· <span style:color="var(--sb-warning)">{audits.warning} warning</span>{/if}
 					{#if audits.failing}· <span style:color="var(--sb-error)">{audits.failing} failed</span>{/if}
 				</span>
 			{:else}
-				<span class="text-muted-foreground ml-auto shrink-0 font-mono text-[11px]">
-					{tests.passing} passing · {tests.total - tests.passing - tests.failing} not run
+				<span class="text-muted-foreground ml-auto shrink-0 text-[12.5px]" data-testid="quality-summary">
+					{auditsPassing(tests)} · {tests.total - tests.passing - tests.failing} not run
 					{#if tests.failing}· <span style:color="var(--sb-error)">{tests.failing} failed</span>{/if}
 				</span>
 			{/if}
@@ -285,7 +285,18 @@
 				Audits
 			</div>
 
-			<div class="overflow-hidden rounded-[4px] border border-border">
+			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
+				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
+					<span class="w-[12px] shrink-0"></span>
+					<span class="w-1.5 shrink-0"></span>
+					<span class="min-w-0 flex-1">Audit</span>
+					<span class="hidden w-[70px] shrink-0 lg:block">Kind</span>
+					<span class="hidden w-[64px] shrink-0 md:block">Severity</span>
+					<span class="hidden w-[170px] shrink-0 xl:block">Model</span>
+					<span class="w-[108px] shrink-0 text-right sm:w-[138px]">Schedule</span>
+					<span class="hidden w-[100px] shrink-0 text-right sm:block">Result</span>
+					<span class="hidden w-[96px] shrink-0 text-right lg:block">Last run</span>
+				</div>
 				{#each visibleAudits as audit, auditIndex (audit.name)}
 					{@const failing = audit.result && !audit.result.passed}
 					{@const schedule = auditScheduleByName.get(audit.name)}
@@ -318,17 +329,13 @@
 											: 'var(--sb-error)'}
 							></span>
 							<span class="code min-w-0 flex-1 truncate text-[12px]">{audit.name}</span>
-							<span class="hidden w-[70px] shrink-0 font-mono text-[10.5px] lg:block">
-								{#if audit.generic}
-									<span class="text-[var(--sb-text-faint)]">generic</span>
-								{:else}
-									<span class="text-[var(--sb-text-faint)]">singular</span>
-								{/if}
+							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block">
+								{audit.generic ? 'Generic' : 'Singular'}
 							</span>
-							<span class="hidden w-[64px] shrink-0 font-mono text-[10.5px] md:block">
+							<span class="hidden w-[64px] shrink-0 text-[12px] md:block">
 								{#if failing}
 									<span style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
-										{audit.severity}
+										{audit.severity === 'warning' ? 'Warning' : 'Error'}
 									</span>
 								{/if}
 							</span>
@@ -345,17 +352,17 @@
 								payload={scheduler.payload}
 								error={scheduler.error}
 							/>
-							<span class="hidden w-[92px] shrink-0 text-right font-mono text-[11px] sm:block">
+							<span class="hidden w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] sm:block">
 								{#if !audit.result}
-									<span class="text-[var(--sb-text-faint)]">not run</span>
+									<span class="text-[var(--sb-text-faint)]">{checkResultLabel.not_run}</span>
 								{:else if audit.result.deferredUntil}
-									<span style:color="var(--sb-warning)">warming up</span>
+									<span style:color={checkResultTone.warming_up}>{checkResultLabel.warming_up}</span>
 								{:else if failing}
 									<span style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}
-										>{audit.result.failingRowCount.toLocaleString()} rows</span
+										>{plural(audit.result.failingRowCount, 'row')}</span
 									>
 								{:else}
-									<span style:color="var(--sb-success)">pass</span>
+									<span style:color={checkResultTone.passed}>{checkResultLabel.passed}</span>
 								{/if}
 								{#if audit.result?.driftReasons.length}
 									<span class="text-[var(--sb-text-faint)]" title={driftSummary(audit.result.driftReasons)}
@@ -363,7 +370,7 @@
 									>
 								{/if}
 							</span>
-							<span class="text-[var(--sb-text-faint)] hidden w-[74px] shrink-0 text-right font-mono text-[10.5px] lg:block"
+							<span class="text-[var(--sb-text-faint)] hidden w-[96px] shrink-0 whitespace-nowrap text-right text-[12px] lg:block"
 								>{formatAgo(audit.result?.checkedAt ?? null, project.capturedAt)}</span
 							>
 						</div>
@@ -386,7 +393,7 @@
 										title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}
 										onclick={() => void executeAudit(audit.name)}
 									>
-										{runningCheck === audit.name ? 'running…' : 'run audit'}
+										{runningCheck === audit.name ? 'Running…' : 'Run audit'}
 									</button>
 									{#if runError && runningCheck === null}
 										<span class="font-mono text-[11px]" style:color="var(--sb-error)">{runError}</span>
@@ -458,7 +465,14 @@
 				Tests
 			</div>
 
-			<div class="overflow-hidden rounded-[4px] border border-border">
+			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
+				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
+					<span class="w-[12px] shrink-0"></span>
+					<span class="w-1.5 shrink-0"></span>
+					<span class="min-w-0 flex-1">Test</span>
+					<span class="w-[200px] shrink-0">Models</span>
+					<span class="w-[90px] shrink-0 text-right">Result</span>
+				</div>
 				{#each visibleTests as test, testIndex (test.name)}
 					<div
 						data-quality-name={test.name}
@@ -492,13 +506,13 @@
 									>{#if index < test.targets.length - 1}, {/if}
 								{/each}
 							</span>
-							<span class="w-[90px] shrink-0 text-right font-mono text-[11px]">
+							<span class="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px]">
 								{#if !test.result}
-									<span class="text-[var(--sb-text-faint)]">not run</span>
+									<span class="text-[var(--sb-text-faint)]">{checkResultLabel.not_run}</span>
 								{:else if test.result.passed}
-									<span style:color="var(--sb-success)">pass</span>
+									<span style:color={checkResultTone.passed}>{checkResultLabel.passed}</span>
 								{:else}
-									<span style:color="var(--sb-error)">fail</span>
+									<span style:color={checkResultTone.failed}>{checkResultLabel.failed}</span>
 								{/if}
 								{#if test.result?.driftReasons.length}
 									<span class="text-[var(--sb-text-faint)]" title={driftSummary(test.result.driftReasons)}
@@ -523,7 +537,7 @@
 										title={testsAllowed ? undefined : 'Requires the quality.test.run permission'}
 										onclick={() => void executeTest(test.name)}
 									>
-										{runningCheck === test.name ? 'running…' : 'run test'}
+										{runningCheck === test.name ? 'Running…' : 'Run test'}
 									</button>
 								</div>
 								{#if test.result && !test.result.passed}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
@@ -57,17 +58,17 @@
 		<div class="flex items-center gap-2.5 border-b border-border px-[18px] py-2.5">
 			<a
 				href="{base}/pipelines"
-				class="text-muted-foreground hover:text-foreground flex items-center gap-1 font-mono text-[11px]"
+				class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
 				><ArrowLeftIcon size={12} /> Pipelines</a
 			>
 			<span class="text-[var(--sb-text-faint)]">/</span>
-			<code class="font-mono text-[11px]">pipeline:{pipeline.name}</code>
+			<span class="code text-[11.5px]">{pipeline.name}</span>
 			<span class="text-[var(--sb-text-faint)] ml-auto font-mono text-[11px]"
 				>{pipeline.directory}</span
 			>
 		</div>
 
-		<div class="grid gap-5 p-[18px]" style:grid-template-columns="minmax(0,1fr) 320px">
+		<div class="grid grid-cols-1 gap-5 p-[18px] lg:grid-cols-[minmax(0,1fr)_320px]">
 			<div class="flex min-w-0 flex-col gap-5">
 				<!-- source header -->
 				{#if source}
@@ -85,7 +86,7 @@
 									>{source.name}</a
 								>
 								<div class="text-muted-foreground pt-1 font-mono text-[11px]">
-									{source.kind === 'kafka' ? 'managed Kafka' : 'adopted table'} ·
+									{SOURCE_KIND_LABEL[source.kind]} ·
 									{source.topic ?? source.relationName} · {source.boundaryMode}
 								</div>
 							</div>
@@ -110,7 +111,7 @@
 								/>
 								<FactRow
 									label="Retention"
-									value={source.retentionDays === null ? 'none' : `${source.retentionDays}d`}
+									value={source.retentionDays === null ? 'None' : `${source.retentionDays}d`}
 									tone={source.retentionDays === null ? 'success' : 'default'}
 								/>
 							</div>
@@ -129,11 +130,6 @@
 						class="text-muted-foreground flex items-center gap-2 pb-2 text-[12px] font-medium"
 					>
 						{view === 'tree' ? 'Stream tree' : 'Pipeline graph'}
-						<span class="normal-case tracking-normal"
-							>{view === 'tree'
-								? '— follows the driving input'
-								: '— includes side references'}</span
-						>
 						<div class="ml-auto flex overflow-hidden rounded-[4px] border border-border">
 							<button
 								aria-pressed={view === 'tree'}
@@ -141,6 +137,7 @@
 								'tree'
 									? 'bg-[var(--sb-hover)] text-foreground'
 									: 'text-muted-foreground hover:text-foreground'}"
+								title="Follows the driving input"
 								onclick={() => setView('tree')}>Tree</button
 							>
 							<button
@@ -149,6 +146,7 @@
 								'graph'
 									? 'bg-[var(--sb-hover)] text-foreground'
 									: 'text-muted-foreground hover:text-foreground'}"
+								title="Includes side references"
 								onclick={() => setView('graph')}>Graph</button
 							>
 						</div>

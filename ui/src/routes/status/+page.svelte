@@ -1,4 +1,6 @@
 <script lang="ts">
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import { fallbackLabel } from '$lib/status/main/fallback-label';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
@@ -12,27 +14,30 @@
 	const project = getProject();
 	const status = $derived(app.status);
 	const timingEntries = $derived(Object.entries(status?.timings ?? {}));
+	/** A timing's API name in words: `compileInputsMs` reads "Compile inputs". */
+	const timingLabel = (name: string) =>
+		fallbackLabel(name.replace(/Ms$/, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`));
 </script>
 
 <AppTopbar title="Status" />
 
 <div class="min-h-0 flex-1 overflow-y-auto px-[18px] py-4">
-	<div class="grid max-w-[880px] gap-4" style:grid-template-columns="minmax(0,1fr) minmax(0,1fr)">
+	<div class="grid max-w-[880px] grid-cols-1 gap-4 md:grid-cols-2">
 		<div class="rounded-[4px] border border-border p-4">
 			<div class="text-muted-foreground pb-2 text-[12px] font-medium">
 				Project compile
 			</div>
-			<div class="flex items-center gap-2 pb-3">
-				<span
-					class="h-[8px] w-[8px] rounded-full"
-					style:background={status?.state === 'ok' ? 'var(--sb-success)' : 'var(--sb-error)'}
-				></span>
-				<span class="font-mono text-[13px]">{status?.state ?? 'unknown'}</span>
+			<div class="pb-3">
+				<StatusLabel
+					tone={status?.state === 'ok' ? 'var(--sb-success)' : 'var(--sb-error)'}
+					label={status?.state === 'ok' ? 'Compiled' : fallbackLabel(status?.state ?? 'unknown')}
+				/>
 			</div>
-			<FactRow label="compiled at" value={formatTimestamp(status?.compiledAt ?? null)} />
-			<FactRow label="version" value={status?.versionKey ?? '—'} />
+			<FactRow label="Version" value={status?.toolVersion ?? '—'} />
+			<FactRow label="Compiled at" value={formatTimestamp(status?.compiledAt ?? null)} />
+			<FactRow label="Compile key" value={status?.versionKey ?? '—'} mono />
 			{#each timingEntries as [name, ms] (name)}
-				<FactRow label={name.replace('Ms', '')} value={`${ms} ms`} />
+				<FactRow label={timingLabel(name)} value={`${ms} ms`} />
 			{/each}
 		</div>
 
@@ -40,22 +45,19 @@
 			<div class="text-muted-foreground pb-2 text-[12px] font-medium">
 				Warehouse
 			</div>
-			<div class="flex items-center gap-2 pb-3">
-				<span
-					class="h-[8px] w-[8px] rounded-full"
-					style:background={status?.warehouseConnected ? 'var(--sb-success)' : 'var(--sb-error)'}
-				></span>
-				<span class="font-mono text-[13px]"
-					>{status?.warehouseConnected ? 'connected' : 'unreachable'}</span
-				>
+			<div class="pb-3">
+				<StatusLabel
+					tone={status?.warehouseConnected ? 'var(--sb-success)' : 'var(--sb-error)'}
+					label={status?.warehouseConnected ? 'Connected' : 'Unreachable'}
+				/>
 			</div>
-			<FactRow label="adapter" value={project.adapter} />
-			<FactRow label="database" value={project.database} />
-			<FactRow label="target" value={project.target} />
-			<FactRow label="snapshot" value={project.capturedAt} />
+			<FactRow label="Adapter" value={project.adapter} />
+			<FactRow label="Database" value={project.database} />
+			<FactRow label="Target" value={project.target} />
+			<FactRow label="Snapshot" value={formatTimestamp(project.capturedAt)} />
 			{#if status && !status.warehouseConnected}
-				<FactRow label="last attempt" value={formatClock(status.warehouseLastAttemptAt)} />
-				<FactRow label="next attempt" value={formatClock(status.warehouseNextAttemptAt)} />
+				<FactRow label="Last attempt" value={formatClock(status.warehouseLastAttemptAt)} />
+				<FactRow label="Next attempt" value={formatClock(status.warehouseNextAttemptAt)} />
 				<details class="pt-2 font-mono text-[11px]">
 					<summary class="cursor-pointer text-muted-foreground hover:text-foreground">
 						Full connection error
