@@ -2,8 +2,8 @@
 	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import XIcon from '@lucide/svelte/icons/x';
 	import * as Dialog from '$ui-kit/dialog/main';
-	import Button from '$ui-kit/button/button.svelte';
-	import Checkbox from '$ui-kit/checkbox/checkbox.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Checkbox from '@sqlstack/ui-kit/checkbox/checkbox.svelte';
 
 	type Props = {
 		open: boolean;
@@ -63,7 +63,7 @@
 			</p>
 
 			<section class="mt-5" aria-labelledby="selected-pipelines-actions">
-				<div class="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sb-text-faint)]">
+				<div class="text-[12px] text-muted-foreground font-medium">
 					Selected pipelines
 				</div>
 				<h3 id="selected-pipelines-actions" class="mt-1 font-display text-[15px] font-semibold">
@@ -93,7 +93,7 @@
 			<div class="my-6 border-t border-[var(--border-subtle)]"></div>
 
 			<section aria-labelledby="entire-target-actions">
-				<div class="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sb-text-faint)]">
+				<div class="text-[12px] text-muted-foreground font-medium">
 					Entire target
 				</div>
 				<h3 id="entire-target-actions" class="mt-1 font-display text-[15px] font-semibold">

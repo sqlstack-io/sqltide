@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
@@ -280,12 +281,12 @@
 							<table class="sb-list w-full text-left">
 								<thead>
 									<tr
-										class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]"
+										class="text-muted-foreground text-[12px] font-medium"
 									>
-										<th class="px-3 py-2 font-normal">Relation</th>
-										<th class="px-3 py-2 font-normal">Status</th>
-										<th class="px-3 py-2 font-normal">Rows</th>
-										<th class="px-3 py-2 font-normal">Columns</th>
+										<th class="px-3 py-2 font-medium">Relation</th>
+										<th class="px-3 py-2 font-medium">Status</th>
+										<th class="px-3 py-2 font-medium">Rows</th>
+										<th class="px-3 py-2 font-medium">Columns</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -326,7 +327,7 @@
 			<div class="flex w-full shrink-0 flex-col gap-4 lg:w-[320px]">
 				<div class="rounded-[4px] border border-border">
 					<div
-						class="text-[var(--sb-text-faint)] border-b border-border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em]"
+						class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
 					>
 						Deployment
 					</div>
@@ -335,10 +336,14 @@
 						<FactRow label="Relations" value={formatInteger(detail.relationCount)} mono />
 						<FactRow label="New models" value={formatInteger(newModelCount)} mono />
 						<FactRow label="Storage" value={formatBytes(detail.bytes)} mono />
-						<FactRow label="Created" value={detail.createdAt ?? '—'} mono />
+						<FactRow label="Created" value={formatTimestamp(detail.createdAt)} mono />
 						<FactRow
 							label="Published"
-							value={detail.publishedAt ?? (isInitialPublish ? 'not published' : 'not promoted')}
+							value={detail.publishedAt
+								? formatTimestamp(detail.publishedAt)
+								: isInitialPublish
+									? 'not published'
+									: 'not promoted'}
 							mono
 						/>
 					</div>
@@ -347,7 +352,7 @@
 				{#if isInitialPublish}
 					<div class="rounded-[4px] border border-border">
 						<div
-							class="text-[var(--sb-text-faint)] border-b border-border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em]"
+							class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
 						>
 							Initial publish
 						</div>
@@ -360,7 +365,7 @@
 				{:else}
 					<div class="rounded-[4px] border border-border">
 						<div
-							class="text-[var(--sb-text-faint)] border-b border-border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em]"
+							class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
 						>
 							Rows versus live
 						</div>
@@ -379,7 +384,7 @@
 				{#if canRollBack}
 					<div class="rounded-[4px] border border-border">
 						<div
-							class="text-[var(--sb-text-faint)] border-b border-border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em]"
+							class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
 						>
 							Roll back
 						</div>
@@ -412,7 +417,7 @@
 				{#if detail.promotionPreview !== null}
 					<div class="rounded-[4px] border border-border">
 						<div
-							class="text-[var(--sb-text-faint)] border-b border-border px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em]"
+							class="text-muted-foreground border-b border-border px-3 py-2 text-[12px] font-medium"
 						>
 							{isInitialPublish ? 'Publish' : isPartialPromotion ? 'Resume promotion' : 'Promote'}
 						</div>
@@ -470,14 +475,14 @@
 
 		<table class="sb-list mt-4 w-full text-left">
 			<thead>
-				<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
-					<th class="px-3 py-2 font-normal">Model</th>
-					<th class="px-3 py-2 font-normal">Action</th>
-					<th class="px-3 py-2 font-normal">Live</th>
-					<th class="px-3 py-2 font-normal">Staged</th>
-					<th class="px-3 py-2 font-normal">Live rows</th>
-					<th class="px-3 py-2 font-normal">Staged rows</th>
-					<th class="px-3 py-2 font-normal">Delta</th>
+				<tr class="text-muted-foreground text-[12px] font-medium">
+					<th class="px-3 py-2 font-medium">Model</th>
+					<th class="px-3 py-2 font-medium">Action</th>
+					<th class="px-3 py-2 font-medium">Live</th>
+					<th class="px-3 py-2 font-medium">Staged</th>
+					<th class="px-3 py-2 font-medium">Live rows</th>
+					<th class="px-3 py-2 font-medium">Staged rows</th>
+					<th class="px-3 py-2 font-medium">Delta</th>
 				</tr>
 			</thead>
 			<tbody>

@@ -2,8 +2,8 @@
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
-	import Button from '$ui-kit/button/button.svelte';
-	import Checkbox from '$ui-kit/checkbox/checkbox.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import Checkbox from '@sqlstack/ui-kit/checkbox/checkbox.svelte';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { can } from '$lib/auth/main/can';
 	import { modelsInPipeline } from '$lib/domain/main/lookups/models-in-pipeline';
@@ -162,8 +162,7 @@
 
 <AppTopbar title="Pipelines">
 	<Button
-		size="sm"
-		class="font-mono text-[10.5px]"
+		variant="default"
 		disabled={selectedBuildableNames.length === 0}
 		title={selectedBuildableNames.length === 0
 			? 'Select pipelines you have permission to build'
@@ -173,12 +172,10 @@
 		Build{selectedBuildableNames.length > 0 ? ` (${selectedBuildableNames.length})` : ''}
 	</Button>
 	<Button
-		variant="outline"
-		size="sm"
-		class="text-muted-foreground font-mono text-[10.5px]"
+		aria-label="Destructive actions…"
 		onclick={() => (destructiveActionsOpen = true)}
 	>
-		Destructive actions…
+		<span class="max-md:hidden">Destructive actions…</span><span class="md:hidden">…</span>
 	</Button>
 </AppTopbar>
 
@@ -193,7 +190,7 @@
 				bind:value={searchQuery}
 			/>
 		</label>
-		<span class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
+		<span class="text-muted-foreground text-[12px] font-medium">
 			Mode
 		</span>
 		<div
@@ -239,8 +236,8 @@
 	</div>
 	<table class="sb-list w-full text-left">
 		<thead>
-			<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
-				<th class="w-10 py-2 pl-[18px] pr-1 font-normal">
+			<tr class="text-muted-foreground text-[12px] font-medium">
+				<th class="w-10 py-2 pl-[18px] pr-1 font-medium">
 					<Checkbox
 						checked={allCurrentSelected}
 						indeterminate={someCurrentSelected}
@@ -250,15 +247,15 @@
 							setCurrentPipelines(selectablePipelineNames, checked === true)}
 					/>
 				</th>
-				<th class="px-3 py-2 font-normal">Pipeline</th>
-				<th class="px-3 py-2 font-normal">Mode</th>
-				<th class="px-3 py-2 font-normal">Source</th>
-				<th class="px-3 py-2 font-normal">Boundary</th>
-				<th class="px-3 py-2 font-normal">Models</th>
-				<th class="px-3 py-2 font-normal">Anchors</th>
-				<th class="px-3 py-2 font-normal">Audits</th>
-				<th class="px-3 py-2 font-normal">Ingest</th>
-				<th class="px-3 py-2 pr-[18px] font-normal">Expected freshness</th>
+				<th class="px-3 py-2 font-medium">Pipeline</th>
+				<th class="px-3 py-2 font-medium">Mode</th>
+				<th class="px-3 py-2 font-medium">Source</th>
+				<th class="px-3 py-2 font-medium">Boundary</th>
+				<th class="px-3 py-2 font-medium">Models</th>
+				<th class="px-3 py-2 font-medium">Anchors</th>
+				<th class="px-3 py-2 font-medium">Audits</th>
+				<th class="px-3 py-2 font-medium">Ingest</th>
+				<th class="px-3 py-2 pr-[18px] font-medium">Expected freshness</th>
 			</tr>
 		</thead>
 		<tbody>

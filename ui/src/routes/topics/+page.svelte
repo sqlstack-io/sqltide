@@ -46,8 +46,8 @@
 </script>
 
 <AppTopbar title="Topics">
-	<div class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
-		{#if loading}<RefreshCwIcon size={10} class="animate-spin" /> refreshing{/if}
+	<div class="text-muted-foreground flex items-center gap-1.5 whitespace-nowrap text-[12px] max-md:hidden">
+		{#if loading}<RefreshCwIcon size={12} class="animate-spin" /> Refreshing{/if}
 		{#if topicsStore.updatedAt !== null}updated {formatClock(new Date(topicsStore.updatedAt).toISOString())}{/if}
 	</div>
 </AppTopbar>
@@ -65,24 +65,24 @@
 					<div class="font-display text-[20px] font-semibold leading-none">
 						{formatInteger(visibleTopics.length)}
 					</div>
-					<div class="text-[var(--sb-text-faint)] pt-1 font-mono text-[10px] uppercase tracking-[0.14em]">
-						topics
+					<div class="text-muted-foreground pt-1 text-[12px] font-medium">
+						Topics
 					</div>
 				</div>
 				<div>
 					<div class="font-display text-[20px] font-semibold leading-none">
 						{formatInteger(totalPartitions)}
 					</div>
-					<div class="text-[var(--sb-text-faint)] pt-1 font-mono text-[10px] uppercase tracking-[0.14em]">
-						partitions
+					<div class="text-muted-foreground pt-1 text-[12px] font-medium">
+						Partitions
 					</div>
 				</div>
 				<div>
 					<div class="font-display text-[20px] font-semibold leading-none">
 						{formatInteger(managedCount)}
 					</div>
-					<div class="text-[var(--sb-text-faint)] pt-1 font-mono text-[10px] uppercase tracking-[0.14em]">
-						managed by SQLTide
+					<div class="text-muted-foreground pt-1 text-[12px] font-medium">
+						Managed by SQLTide
 					</div>
 				</div>
 				{#if payload && payload.pendingBrokers.length > 0}
@@ -128,15 +128,15 @@
 				<table class="w-full min-w-[860px] text-left">
 					<thead>
 						<tr
-							class="text-[var(--sb-text-faint)] border-b border-border font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground border-b border-border text-[12px] font-medium"
 						>
-							<th class="px-3 py-2 font-normal">Topic</th>
-							<th class="px-3 py-2 font-normal">Partitions</th>
-							<th class="px-3 py-2 font-normal">Replication</th>
-							<th class="px-3 py-2 font-normal">Source</th>
-							<th class="px-3 py-2 font-normal">Landing lag</th>
-							<th class="px-3 py-2 font-normal">Retained rows</th>
-							<th class="px-3 py-2 font-normal">Retained size</th>
+							<th class="px-3 py-2 font-medium">Topic</th>
+							<th class="px-3 py-2 font-medium">Partitions</th>
+							<th class="px-3 py-2 font-medium">Replication</th>
+							<th class="px-3 py-2 font-medium">Source</th>
+							<th class="px-3 py-2 font-medium">Landing lag</th>
+							<th class="px-3 py-2 font-medium">Retained rows</th>
+							<th class="px-3 py-2 font-medium">Retained size</th>
 						</tr>
 					</thead>
 					<tbody>

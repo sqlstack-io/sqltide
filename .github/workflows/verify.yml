@@ -103,7 +103,7 @@ jobs:
           cache-dependency-glob: uv.lock
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "24.24.0"
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - uses: dtolnay/rust-toolchain@master
@@ -162,7 +162,7 @@ jobs:
           cache-dependency-glob: uv.lock
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "24.24.0"
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - uses: dtolnay/rust-toolchain@master
@@ -194,7 +194,7 @@ jobs:
           cache-dependency-glob: uv.lock
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "24.24.0"
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - uses: dtolnay/rust-toolchain@master

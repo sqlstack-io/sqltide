@@ -84,7 +84,7 @@
 </script>
 
 <div>
-	<div class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+	<div class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium">
 		Partitions
 		<span class="normal-case tracking-normal">
 			{formatInteger(source.live.partitions.length)} total{#if behindCount}
@@ -135,13 +135,13 @@
 
 	<table class="sb-list min-w-[760px] w-full text-left">
 		<thead>
-			<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
-				<th class="px-3 py-2 font-normal">Partition</th>
-				<th class="px-3 py-2 font-normal">Landed offset</th>
-				<th class="px-3 py-2 font-normal">Committed</th>
-				<th class="px-3 py-2 font-normal">Broker end</th>
-				<th class="px-3 py-2 font-normal">Kafka lag</th>
-				<th class="px-3 py-2 font-normal">Last arrival</th>
+			<tr class="text-muted-foreground text-[12px] font-medium">
+				<th class="px-3 py-2 font-medium">Partition</th>
+				<th class="px-3 py-2 font-medium">Landed offset</th>
+				<th class="px-3 py-2 font-medium">Committed</th>
+				<th class="px-3 py-2 font-medium">Broker end</th>
+				<th class="px-3 py-2 font-medium">Kafka lag</th>
+				<th class="px-3 py-2 font-medium">Last arrival</th>
 			</tr>
 		</thead>
 		<tbody>

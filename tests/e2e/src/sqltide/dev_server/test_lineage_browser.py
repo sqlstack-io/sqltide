@@ -289,7 +289,7 @@ def test_given_logged_activity_when_using_lineage_then_live_semantics_remain_tru
     with page.expect_response(
         lambda response: urlparse(response.url).path == "/api/state"
     ) as polled_state_info:
-        page.get_by_role("button", name="Refresh snapshot").click()
+        page.get_by_role("button", name="Refresh", exact=True).click()
     polled_state: dict[str, object] = polled_state_info.value.json()
     polled_models: dict[str, dict[str, object]] = cast(
         dict[str, dict[str, object]], polled_state["models"]

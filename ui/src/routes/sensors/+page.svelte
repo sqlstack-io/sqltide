@@ -91,7 +91,7 @@
 				<tr>
 					{#each ['Sensor', 'Reacts to', 'Status', 'Last tick', 'Retry'] as heading (heading)}
 						<th
-							class="text-[var(--sb-text-faint)] border-b border-border px-4 py-2.5 text-left font-mono text-[10px] font-medium uppercase tracking-[0.1em]"
+							class="text-muted-foreground border-b border-border px-4 py-2.5 text-left text-[12px] font-medium"
 							>{heading}</th
 						>
 					{/each}

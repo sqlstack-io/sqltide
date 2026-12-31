@@ -7,7 +7,7 @@
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import ShieldAlertIcon from '@lucide/svelte/icons/shield-alert';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
-	import Button from '$ui-kit/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { formatBytes } from '$lib/formatting/main/format-bytes';
 	import { destructionOperationLabel } from '$lib/pipeline-view/main/destruction-operation-label';
 	import { formatPlanTimestamp } from '$lib/pipeline-view/main/format-plan-timestamp';
@@ -71,19 +71,19 @@
 
 			<section class="grid gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4" aria-label="Plan identity">
 				<div class="bg-popover p-3">
-					<div class="text-[var(--sb-text-faint)] font-mono text-[9px] uppercase tracking-[0.14em]">Operation</div>
+					<div class="text-muted-foreground text-[12px] font-medium">Operation</div>
 					<div class="mt-1 text-[12.5px] font-medium text-destructive">{destructionOperationLabel(plan.operation)}</div>
 				</div>
 				<div class="bg-popover p-3">
-					<div class="text-[var(--sb-text-faint)] font-mono text-[9px] uppercase tracking-[0.14em]">Target</div>
+					<div class="text-muted-foreground text-[12px] font-medium">Target</div>
 					<div class="mt-1 font-mono text-[12px]">{plan.target}</div>
 				</div>
 				<div class="bg-popover p-3">
-					<div class="text-[var(--sb-text-faint)] font-mono text-[9px] uppercase tracking-[0.14em]">Database</div>
+					<div class="text-muted-foreground text-[12px] font-medium">Database</div>
 					<div class="mt-1 truncate font-mono text-[12px]" title={plan.database}>{plan.database}</div>
 				</div>
 				<div class="bg-popover p-3">
-					<div class="text-[var(--sb-text-faint)] font-mono text-[9px] uppercase tracking-[0.14em]">Drop safety</div>
+					<div class="text-muted-foreground text-[12px] font-medium">Drop safety</div>
 					<div class="mt-1 font-mono text-[12px]">
 						{!plan.dropSizePolicyObserved ? 'unknown · create a fresh plan' : plan.dropSizeLimitBytes === null ? 'unlimited' : `${displayBytes(plan.dropSizeLimitBytes)} effective`}
 					</div>
@@ -103,7 +103,7 @@
 				</div>
 				<div class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-2">
 					<div>
-						<div class="text-[var(--sb-text-faint)] font-mono text-[9px] uppercase tracking-[0.13em]">Selected</div>
+						<div class="text-muted-foreground text-[12px] font-medium">Selected</div>
 						<div class="mt-1.5 flex flex-wrap gap-1">
 							{#each plan.selectedPipelines as pipeline (pipeline)}
 								<code class="rounded bg-muted px-1.5 py-0.5 text-[10.5px]">{pipeline}</code>
@@ -113,7 +113,7 @@
 						</div>
 					</div>
 					<div>
-						<div class="text-[var(--sb-text-faint)] font-mono text-[9px] uppercase tracking-[0.13em]">Affected</div>
+						<div class="text-muted-foreground text-[12px] font-medium">Affected</div>
 						<div class="mt-1.5 flex flex-wrap gap-1">
 							{#each plan.affectedPipelines as pipeline (pipeline)}
 								<code class="rounded bg-destructive/10 px-1.5 py-0.5 text-[10.5px] text-destructive">{pipeline}</code>
@@ -161,8 +161,8 @@
 				<div class="overflow-hidden rounded-md border border-border">
 					<table class="sb-list w-full table-fixed text-left text-[11px]">
 						<caption class="sr-only">Frozen physical resources affected by this destruction plan</caption>
-						<thead class="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--sb-text-faint)]">
-							<tr><th class="w-[34%] px-3 py-2 font-normal">Resource</th><th class="w-[14%] px-3 py-2 font-normal">Kind</th><th class="px-3 py-2 font-normal">Logical / pipeline</th><th class="hidden w-[11%] px-3 py-2 text-right font-normal md:table-cell">Bytes</th><th class="hidden w-[8%] px-3 py-2 text-right font-normal lg:table-cell">Parts</th><th class="w-[9%] px-3 py-2 font-normal">State</th></tr>
+						<thead class="text-[12px] text-muted-foreground font-medium">
+							<tr><th class="w-[34%] px-3 py-2 font-medium">Resource</th><th class="w-[14%] px-3 py-2 font-medium">Kind</th><th class="px-3 py-2 font-medium">Logical / pipeline</th><th class="hidden w-[11%] px-3 py-2 text-right font-medium md:table-cell">Bytes</th><th class="hidden w-[8%] px-3 py-2 text-right font-medium lg:table-cell">Parts</th><th class="w-[9%] px-3 py-2 font-medium">State</th></tr>
 						</thead>
 						<tbody>
 							{#each destruction.resourceList.visible as resource (`${resource.kind}:${resource.name}`)}

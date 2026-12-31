@@ -6,7 +6,7 @@
 	},
 	"aliases": {
 		"components": "$ui-kit",
-		"utils": "$ui-kit/utils",
+		"utils": "@sqlstack/ui-kit/utils",
 		"ui": "$ui-kit",
 		"hooks": "$lib/hooks",
 		"lib": "$lib"

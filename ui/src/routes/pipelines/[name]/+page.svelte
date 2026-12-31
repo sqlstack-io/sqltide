@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -40,18 +41,8 @@
 </script>
 
 <AppTopbar title={pipelineName}>
-	<a
-		href="{base}/lineage?pipeline={pipelineName}"
-		class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11px]"
-	>
-		<NetworkIcon size={12} /> Lineage
-	</a>
-	<a
-		href="{base}/plan?select=pipeline:{pipelineName}"
-		class="bg-primary flex items-center gap-1.5 rounded-[4px] px-2.5 py-1.5 font-mono text-[11px] text-white"
-	>
-		<ReplaceIcon size={12} /> Plan rebuild
-	</a>
+	<Button href="{base}/lineage?pipeline={pipelineName}" aria-label="Lineage"><NetworkIcon /><span class="max-md:hidden">Lineage</span></Button>
+	<Button variant="default" href="{base}/plan?select=pipeline:{pipelineName}" aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
 </AppTopbar>
 
 <div class="min-h-0 flex-1 overflow-y-auto">
@@ -84,7 +75,7 @@
 						<div class="flex items-start gap-4">
 							<div class="min-w-0 flex-1">
 								<div
-									class="text-[var(--sb-text-faint)] pb-1 font-mono text-[10px] uppercase tracking-[0.14em]"
+									class="text-muted-foreground pb-1 text-[12px] font-medium"
 								>
 									Source
 								</div>
@@ -135,7 +126,7 @@
 				     one driving input, making the driving graph a tree rooted at the source. -->
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] flex items-center gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground flex items-center gap-2 pb-2 text-[12px] font-medium"
 					>
 						{view === 'tree' ? 'Stream tree' : 'Pipeline graph'}
 						<span class="normal-case tracking-normal"
@@ -172,7 +163,7 @@
 						class="overflow-hidden rounded-[4px] border border-border"
 					>
 						<div
-							class="text-[var(--sb-text-faint)] bg-[var(--sb-surface-low)] flex items-center gap-3 border-b border-border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground bg-[var(--sb-surface-low)] flex items-center gap-3 border-b border-border px-3 py-1.5 text-[12px] font-medium"
 						>
 							<span class="w-[300px] shrink-0">Node</span>
 							<span class="w-[112px] shrink-0">Engine</span>
@@ -257,7 +248,7 @@
 				{#if sideRefs.length}
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 						>
 							Side references
 						</div>
@@ -290,7 +281,7 @@
 			<div class="flex flex-col gap-5">
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Definition
 					</div>
@@ -311,7 +302,7 @@
 				{#if source}
 					<div>
 						<div
-							class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 						>
 							Source window
 						</div>
@@ -323,7 +314,7 @@
 
 				<div>
 					<div
-						class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+						class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 					>
 						Models
 					</div>

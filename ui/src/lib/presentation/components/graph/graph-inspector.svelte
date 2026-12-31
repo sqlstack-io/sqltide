@@ -44,7 +44,7 @@
 				<div class="truncate font-mono text-[14px] font-medium">{node.label}</div>
 				<div class="mt-1 flex flex-wrap items-center gap-2.5">
 					<span
-						class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.1em]"
+						class="text-muted-foreground text-[12px] font-medium"
 						>{node.kindLabel}</span
 					>
 					<StatusPill status={node.status} />

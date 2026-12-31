@@ -36,28 +36,29 @@ def test_given_password_mode_when_session_changes_then_browser_follows_full_life
 
     page.goto(f"{base_url}/status", wait_until="domcontentloaded")
     expect(page).to_have_url(re.compile(r"/login$"))
-    page.get_by_label("Username").fill(test_case.username)
+    page.get_by_label("Name", exact=True).fill(test_case.username)
     page.get_by_label("Password").fill(test_case.password)
     with page.expect_response(
         lambda response: urlparse(response.url).path == "/api/auth/login"
     ) as login_info:
-        page.get_by_role("button", name="sign in", exact=True).click()
+        page.get_by_role("button", name="Sign in", exact=True).click()
     assert login_info.value.status == 200
     expect(page).to_have_url(re.compile(r"/$"), timeout=30_000)
-    expect(page.get_by_text(test_case.username, exact=True)).to_be_visible()
+    expect(page.get_by_test_id("account")).to_contain_text(test_case.username)
 
     page.wait_for_timeout((session_ttl_seconds + 1) * 1000)
     page.goto(f"{base_url}/status", wait_until="domcontentloaded")
     expect(page).to_have_url(re.compile(r"/login$"))
 
-    page.get_by_label("Username").fill(test_case.username)
+    page.get_by_label("Name", exact=True).fill(test_case.username)
     page.get_by_label("Password").fill(test_case.password)
-    page.get_by_role("button", name="sign in", exact=True).click()
+    page.get_by_role("button", name="Sign in", exact=True).click()
     expect(page).to_have_url(re.compile(r"/$"), timeout=30_000)
     with page.expect_response(
         lambda response: urlparse(response.url).path == "/api/auth/logout"
     ) as logout_info:
-        page.get_by_role("button", name="Sign out", exact=True).click()
+        page.get_by_test_id("account").click()
+        page.get_by_role("menuitem", name="Sign out", exact=True).click()
     assert logout_info.value.status == 200
     expect(page).to_have_url(re.compile(r"/login$"))
     assert page_errors == []

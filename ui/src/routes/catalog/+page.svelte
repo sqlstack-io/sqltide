@@ -121,19 +121,19 @@
 	<table class="sb-list w-full text-left">
 		<thead>
 			<tr
-				class="text-[var(--sb-text-faint)] sticky top-0 z-10 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground sticky top-0 z-10 text-[12px] font-medium"
 			>
-				<th class="px-[18px] py-2 font-normal">Model</th>
-				<th class="px-3 py-2 font-normal">Pipeline</th>
-				<th class="px-3 py-2 font-normal">Relation</th>
-				<th class="px-3 py-2 font-normal">Backed by</th>
-				<th class="px-3 py-2 font-normal">Engine</th>
-				<th class="px-3 py-2 font-normal">Replay</th>
-				<th class="px-3 py-2 font-normal">Audits</th>
-				<th class="px-3 py-2 font-normal">Rows</th>
-				<th class="px-3 py-2 font-normal">Disk</th>
-				<th class="px-3 py-2 font-normal">Status</th>
-				<th class="px-3 py-2 pr-[18px] font-normal">Newest row</th>
+				<th class="px-[18px] py-2 font-medium">Model</th>
+				<th class="px-3 py-2 font-medium">Pipeline</th>
+				<th class="px-3 py-2 font-medium">Relation</th>
+				<th class="px-3 py-2 font-medium">Backed by</th>
+				<th class="px-3 py-2 font-medium">Engine</th>
+				<th class="px-3 py-2 font-medium">Replay</th>
+				<th class="px-3 py-2 font-medium">Audits</th>
+				<th class="px-3 py-2 font-medium">Rows</th>
+				<th class="px-3 py-2 font-medium">Disk</th>
+				<th class="px-3 py-2 font-medium">Status</th>
+				<th class="px-3 py-2 pr-[18px] font-medium">Newest row</th>
 			</tr>
 		</thead>
 		<tbody>

@@ -64,26 +64,24 @@ def test_given_unreachable_warehouse_when_using_ui_then_snapshot_and_definitions
     expect(page.get_by_text("Next attempt:", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Copy full error", exact=True)).to_be_visible()
     expect(page.get_by_text("Project compile", exact=True)).to_be_visible()
-    refresh: Locator = page.get_by_role("button", name="Refresh snapshot", exact=True)
-    reload_definitions: Locator = page.get_by_role("button", name="Reload definitions", exact=True)
+    refresh: Locator = page.get_by_role("button", name="Refresh", exact=True)
     expect(refresh).to_be_enabled()
-    expect(reload_definitions).to_be_enabled()
-
-    with page.expect_response(
-        lambda response: urlparse(response.url).path == "/api/warehouse/refresh"
-    ) as refresh_info:
-        refresh.click()
-    assert refresh_info.value.status == 200
-    assert refresh_info.value.json()["warehouse"]["connected"] is test_case.expected_connected
 
     model_path: Path = project_dir / "pipelines" / "pl__moving_events" / "moving_orders.sql"
     model_path.write_text(model_path.read_text(encoding="utf-8") + "\n-- browser reload\n")
-    with page.expect_response(
-        lambda response: urlparse(response.url).path == "/api/reload"
-    ) as reload_info:
-        reload_definitions.click()
+    with (
+        page.expect_response(
+            lambda response: urlparse(response.url).path == "/api/reload"
+        ) as reload_info,
+        page.expect_response(
+            lambda response: urlparse(response.url).path == "/api/warehouse/refresh"
+        ) as refresh_info,
+    ):
+        refresh.click()
     assert reload_info.value.status == 200
     assert reload_info.value.json()["compile"]["state"] == test_case.expected_compile_state
+    assert refresh_info.value.status == 200
+    assert refresh_info.value.json()["warehouse"]["connected"] is test_case.expected_connected
     expect(page.get_by_text("Warehouse unavailable.", exact=True)).to_be_visible()
 
     page.get_by_role("link", name="Warehouse", exact=True).click()

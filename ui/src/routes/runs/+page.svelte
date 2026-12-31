@@ -181,8 +181,8 @@
 </script>
 
 <AppTopbar title="Runs">
-	<div class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
-		{#if history.refreshing}<RefreshCwIcon size={10} class="animate-spin" /> refreshing{/if}
+	<div class="text-muted-foreground flex items-center gap-1.5 whitespace-nowrap text-[12px] max-md:hidden">
+		{#if history.refreshing}<RefreshCwIcon size={12} class="animate-spin" /> Refreshing{/if}
 		{#if history.updatedAt !== null}updated {formatClock(new Date(history.updatedAt).toISOString())}{/if}
 	</div>
 </AppTopbar>
@@ -245,7 +245,7 @@
 			     "target" already means the dev/prod profile in SQLTide. -->
 			<table class="sb-list w-full text-left md:table-fixed">
 				<thead class="sticky top-0 z-10">
-					<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.12em]">
+					<tr class="text-muted-foreground text-[12px] font-medium">
 						<th class="w-[180px] px-3 py-2.5 font-medium sm:px-[18px]">ID</th>
 						<th class="hidden px-3 py-2.5 font-medium md:table-cell">Command</th>
 						<th class="w-[136px] px-2 py-2.5 font-medium whitespace-nowrap sm:px-3">Status</th>

@@ -3,7 +3,7 @@
 	import type { ComponentProps } from "svelte";
 	import DialogOverlay from "./dialog-overlay.svelte";
 	import DialogPortal from "./dialog-portal.svelte";
-	import { cn, type WithoutChildrenOrChild } from "$ui-kit/utils.js";
+	import { cn, type WithoutChildrenOrChild } from "@sqlstack/ui-kit/utils";
 
 	let {
 		ref = $bindable(null),

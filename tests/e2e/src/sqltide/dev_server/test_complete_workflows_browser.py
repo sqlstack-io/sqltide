@@ -129,7 +129,7 @@ def test_given_real_kafka_message_when_models_land_then_lineage_renders_exact_ac
     assert final_activity["rowsWritten"] == 1
 
     with page.expect_response(lambda response: urlparse(response.url).path == "/api/state"):
-        page.get_by_role("button", name="Refresh snapshot", exact=True).click()
+        page.get_by_role("button", name="Refresh", exact=True).click()
     expect(final_edge).to_have_attribute("data-flow-state", "flowing")
     assert "sb-edge-driving-flowing" in str(final_edge.get_attribute("class"))
     assert (
