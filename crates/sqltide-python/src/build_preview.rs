@@ -596,6 +596,34 @@ fn build_virtual_build_preview<'py>(
         "build_backfill_deployment_identity",
         &[("deployment_id", options.getattr("deployment_id")?)],
     )?;
+    // Models the selection pulls in only as dependencies keep their published version. Source
+    // landing objects also carry a logical model name, the source's, and are left to the plan.
+    let execution_names: Bound<'py, PySet> = PySet::empty(py)?;
+    for key in items(&selection.getattr("execution_logical_model_keys")?)? {
+        execution_names.add(key.getattr("name")?)?;
+    }
+    let model_names: Bound<'py, PySet> = PySet::empty(py)?;
+    for model in items(
+        &analysis
+            .getattr("realized_project")?
+            .getattr("project")?
+            .getattr("models")?,
+    )? {
+        model_names.add(model.getattr("key")?.getattr("name")?)?;
+    }
+    let mut published_keys: Vec<Value<'py>> = Vec::new();
+    for object in items(&desired_state.getattr("objects")?)? {
+        if !(is_a(&object, COMPILE_MODELS, "DesiredTable")?
+            || is_a(&object, COMPILE_MODELS, "DesiredMaterializedView")?
+            || is_a(&object, COMPILE_MODELS, "DesiredView")?)
+        {
+            continue;
+        }
+        let model: Value<'py> = object.getattr("logical_model_name")?;
+        if model_names.contains(&model)? && !execution_names.contains(&model)? {
+            published_keys.push(object.getattr("key")?);
+        }
+    }
     let selected_model_keys: Value<'py> = selection.getattr("selected_model_keys")?;
     let full_refresh_keys: Value<'py> = if options.getattr("full_refresh")?.is_truthy()? {
         selected_model_keys.clone()
@@ -619,6 +647,10 @@ fn build_virtual_build_preview<'py>(
             ("full_refresh_keys", full_refresh_keys.clone()),
             ("start_time_keys", start_time_keys.clone()),
             ("start_time", start_time.clone()),
+            (
+                "published_keys",
+                PyFrozenSet::new(py, published_keys)?.into_any(),
+            ),
         ],
     )?;
     let plan: Value<'py> = native(

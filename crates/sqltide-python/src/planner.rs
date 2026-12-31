@@ -8,7 +8,7 @@ use pyo3::prelude::*;
 use pyo3::types::{IntoPyDict, PyDict, PyFrozenSet, PyTuple};
 use sqltide_planner::deployment::{
     MUTABLE_REF_WARNING_CODE, MUTABLE_REF_WARNING_MESSAGE, PlanKey, PlanSubtree,
-    stage_deployment as stage,
+    UNBUILT_UPSTREAM_WARNING_CODE, UNBUILT_UPSTREAM_WARNING_MESSAGE, stage_deployment as stage,
 };
 use sqltide_planner::desired::{
     CycleError, DesiredGraph, DesiredObject, KeyInfo, ObjectKind, ObjectType, ReplayMode,
@@ -802,6 +802,7 @@ fn display_object_type(
     full_refresh_keys = None,
     start_time_keys = None,
     start_time = None,
+    published_keys = None,
 ))]
 #[allow(clippy::too_many_arguments)]
 fn plan_deployment<'py>(
@@ -814,6 +815,7 @@ fn plan_deployment<'py>(
     full_refresh_keys: Option<Bound<'py, PyAny>>,
     start_time_keys: Option<Bound<'py, PyAny>>,
     start_time: Option<String>,
+    published_keys: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let full_refresh_keys: Bound<'py, PyAny> = match full_refresh_keys {
         Some(keys) => keys,
@@ -906,6 +908,99 @@ fn plan_deployment<'py>(
                 change_type: ChangeType::NoOp,
                 column_difference: None,
             };
+        }
+    }
+    // A published object stays as it is: the selected models are planned on it, and its own
+    // changes wait for a build that selects its model. `(model, key, is a materialized view)`.
+    let mut unbuilt_upstream: Vec<(String, Bound<'py, PyAny>, bool)> = Vec::new();
+    if let Some(published_keys) = &published_keys {
+        // `(model, key)` of each pinned table whose published columns differ from its definition.
+        let mut changed_columns: Vec<(String, Bound<'py, PyAny>)> = Vec::new();
+        for (((object, classification), (key, _, _)), comparison) in desired_objects
+            .iter()
+            .zip(classifications.iter_mut())
+            .zip(&forcing)
+            .zip(&comparisons)
+        {
+            if classification.change_type == ChangeType::NoOp
+                || !published_keys.contains(key)?
+                || actual_by_key.get_item(key)?.is_none()
+            {
+                continue;
+            }
+            *classification = Classification {
+                change_type: ChangeType::NoOp,
+                column_difference: None,
+            };
+            let model: String = object.getattr("logical_model_name")?.extract()?;
+            if let (
+                Spec::Table {
+                    columns: desired, ..
+                },
+                Some(Spec::Table {
+                    columns: actual, ..
+                }),
+            ) = (&comparison.desired, &comparison.actual)
+                && !Differ::new()
+                    .columns_match(desired, actual)
+                    .map_err(|error| {
+                        raised_from_none(
+                            py,
+                            PLANNER_EXCEPTIONS,
+                            "DeploymentPlanError",
+                            error.message,
+                        )
+                    })?
+            {
+                changed_columns.push((model.clone(), key.clone()));
+            }
+            let view: bool = object.is_instance(&materialized_view_class)?;
+            match unbuilt_upstream
+                .iter_mut()
+                .find(|(name, _, _)| *name == model)
+            {
+                // Name the model by its table or view rather than the view that feeds it.
+                Some(entry) if entry.2 && !view => *entry = (model, key.clone(), view),
+                Some(_) => {}
+                None => unbuilt_upstream.push((model, key.clone(), view)),
+            }
+        }
+        // A changed model is compiled against its upstream's new columns, so it cannot read a
+        // published version whose columns differ.
+        for (object, classification) in desired_objects.iter().zip(&classifications) {
+            if classification.change_type == ChangeType::NoOp
+                || published_keys.contains(object.getattr("key")?)?
+            {
+                continue;
+            }
+            for dependency in object.getattr("deps")?.try_iter()? {
+                let dependency: Bound<'py, PyAny> = dependency?;
+                let mut upstream: Option<&String> = None;
+                for (model, key) in &changed_columns {
+                    if key.eq(&dependency)? {
+                        upstream = Some(model);
+                        break;
+                    }
+                }
+                let Some(upstream) = upstream else {
+                    continue;
+                };
+                let name: Bound<'py, PyAny> = object.getattr("logical_model_name")?;
+                let downstream: String = if name.is_none() {
+                    object.getattr("name")?.extract()?
+                } else {
+                    name.extract()?
+                };
+                return Err(raised_from_none(
+                    py,
+                    PLANNER_EXCEPTIONS,
+                    "DeploymentPlanError",
+                    format!(
+                        "{downstream} reads {upstream}, whose columns change in a version that \
+                         isn't built yet. Put + in front of {downstream} to build them together."
+                    ),
+                ));
+            }
         }
     }
 
@@ -1064,7 +1159,7 @@ fn plan_deployment<'py>(
     let warning_code = MUTABLE_REF_WARNING_CODE.into_bound_py_any(py)?;
     let warning_message = MUTABLE_REF_WARNING_MESSAGE.into_bound_py_any(py)?;
     let warning_class = planner_models.getattr("PlannerWarning")?;
-    let warnings: Vec<Bound<'py, PyAny>> = staged
+    let mut warnings: Vec<Bound<'py, PyAny>> = staged
         .mutable_ref_warnings
         .into_iter()
         .map(|(root, target)| {
@@ -1079,6 +1174,22 @@ fn plan_deployment<'py>(
             )
         })
         .collect::<PyResult<_>>()?;
+    for (_, key, _) in unbuilt_upstream {
+        warnings.push(keyword_call(
+            &warning_class,
+            &[
+                (
+                    "warning_code",
+                    UNBUILT_UPSTREAM_WARNING_CODE.into_bound_py_any(py)?,
+                ),
+                (
+                    "message",
+                    UNBUILT_UPSTREAM_WARNING_MESSAGE.into_bound_py_any(py)?,
+                ),
+                ("root_key", key),
+            ],
+        )?);
+    }
 
     let desired_by_key: Bound<'py, PyDict> = PyDict::new(py);
     for object in &desired_objects {

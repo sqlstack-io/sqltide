@@ -13,6 +13,7 @@ from tests.integration.src.sqltide.cli._test_types import (
     VirtualDownstreamOnlyChangeIntegrationTestCase,
     VirtualFailedReplayPromotionIntegrationTestCase,
     VirtualStaleUpstreamPromotionIntegrationTestCase,
+    VirtualUnbuiltUpstreamIntegrationTestCase,
 )
 from tests.integration.src.sqltide.cli.helpers import (
     write_arrival_free_report,
@@ -91,6 +92,95 @@ def test_given_downstream_only_change_when_promoted_then_live_rows_keep_arriving
     insert(5, "order-newest-small", 60)
     insert(6, "order-newest-large", 700)
     assert report() == test_case.expected_after_upstream_promotion
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        VirtualUnbuiltUpstreamIntegrationTestCase(
+            description="selecting only the downstream model builds it on the published upstream",
+            expected_refusal=(
+                "order_report reads order_totals, whose columns change in a version that isn't "
+                "built yet. Put + in front of order_report to build them together."
+            ),
+            expected_warning=(
+                "tbl__order_totals  has changes that aren't built yet, so the plan uses its "
+                "published version."
+            ),
+            expected_after_promotion=("order-large",),
+            expected_after_new_rows=("order-large", "order-new-large"),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unbuilt_upstream_change_when_building_downstream_then_columns_decide(
+    test_case: VirtualUnbuiltUpstreamIntegrationTestCase,
+    tmp_path: Path,
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    project: Path = tmp_path / "project"
+    options: tuple[str, ...] = ("--project-dir", str(project))
+    write_upstream_source_project(project, clickhouse_connection_settings, clickhouse_database)
+    clickhouse_client.command(
+        f"CREATE TABLE {clickhouse_database}.orders_input (event_partition Int32, "
+        "event_offset Int64, event_time DateTime64(3), order_id String, amount_cents UInt64) "
+        "ENGINE = MergeTree ORDER BY (event_partition, event_offset)"
+    )
+
+    def insert(offset: int, order_id: str, amount_cents: int) -> None:
+        clickhouse_client.command(
+            f"INSERT INTO {clickhouse_database}.orders_input VALUES "
+            f"(0, {offset}, now64(3), '{order_id}', {amount_cents})"
+        )
+
+    def report() -> tuple[str, ...]:
+        return tuple(
+            row[0]
+            for row in clickhouse_client.query(
+                f"SELECT order_id FROM {clickhouse_database}.tbl__order_report ORDER BY order_id"
+            ).result_rows
+        )
+
+    insert(1, "order-small", 75)
+    insert(2, "order-large", 300)
+    assert run_cli(("sqt", "build", "--all", "--auto-approve", *options)) == 0
+    assert run_cli(("sqt", "deployment", "promote", "--latest", *options)) == 0
+
+    # The upstream model gains a column that is never built: the downstream model, compiled
+    # against it, cannot read the published version.
+    write_upstream_source_models(project, totals_minimum=0, report_minimum=100)
+    totals: Path = project / "pipelines" / "pl__orders" / "order_totals.sql"
+    totals.write_text(
+        totals.read_text(encoding="utf-8").replace(
+            "AS amount_cents,",
+            "AS amount_cents,\n  CAST(amount_cents * 2 AS UInt64) AS doubled_cents,",
+        ),
+        encoding="utf-8",
+    )
+    _ = capsys.readouterr()
+    assert run_cli(("sqt", "build", "--select", "order_report", "--auto-approve", *options)) == 1
+    assert test_case.expected_refusal in capsys.readouterr().err
+
+    # Only the upstream table's sort order changes, so the downstream model builds on the
+    # published version.
+    write_upstream_source_models(project, totals_minimum=0, report_minimum=100)
+    totals.write_text(
+        totals.read_text(encoding="utf-8").replace(
+            "order_by [order_id]", "order_by [order_id, amount_cents]"
+        ),
+        encoding="utf-8",
+    )
+    assert run_cli(("sqt", "build", "--select", "order_report", "--auto-approve", *options)) == 0
+    assert test_case.expected_warning in capsys.readouterr().out
+    assert run_cli(("sqt", "deployment", "promote", "--latest", *options)) == 0
+    assert report() == test_case.expected_after_promotion
+
+    insert(3, "order-new-large", 500)
+    assert report() == test_case.expected_after_new_rows
 
 
 @pytest.mark.integration

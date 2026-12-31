@@ -51,5 +51,10 @@ sqt audit --select pipeline:orders kind:view
 nothing there. A leading `+` also rebuilds the upstream models and, in turn, everything downstream of
 them. `reconcile`, `test` and `audit` use only the models you name.
 
+When an upstream model you didn't select has changes that aren't built yet, `plan` and `build` use
+its published version and print a warning. When those changes alter its columns, a changed model
+that reads it can't use the published version, so the plan stops. Select `+<model>` to build the
+upstream changes too.
+
 Combining selectors with `,`, paths with `~`, tags and globs are refused. `sqt destroy` takes only
 `pipeline:<name>`.
