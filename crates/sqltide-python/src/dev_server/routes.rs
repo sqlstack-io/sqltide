@@ -1346,6 +1346,18 @@ const PLAN_QUERY: &[QueryParam] = &[
     QueryParam::optional("all", Scalar::Boolean),
     QueryParam::optional("mixed", Scalar::Boolean),
 ];
+const SELECTION_QUERY: &[QueryParam] = &[
+    QueryParam::optional("select", TEXT),
+    QueryParam::optional("exclude", TEXT),
+    QueryParam::optional("offset", NON_NEGATIVE),
+    QueryParam::optional(
+        "limit",
+        Scalar::Integer {
+            ge: Some(1),
+            le: Some(1000),
+        },
+    ),
+];
 const DIFF_QUERY: &[QueryParam] = &[QueryParam::optional("against", TEXT)];
 const TICKS_QUERY: &[QueryParam] = &[
     QueryParam::optional(
@@ -1448,6 +1460,16 @@ pub(crate) fn routes() -> Vec<Route<Endpoint>> {
         ),
         Route::new(GET, "/api/state", Endpoint::new(read_state)),
         Route::new(GET, "/api/plan", Endpoint::new(read_plan).query(PLAN_QUERY)),
+        Route::new(
+            GET,
+            "/api/selection",
+            Endpoint::new(super::selection::evaluate_selection).query(SELECTION_QUERY),
+        ),
+        Route::new(
+            GET,
+            "/api/selection/vocabulary",
+            Endpoint::new(super::selection::read_selection_vocabulary),
+        ),
         Route::new(POST, "/api/reload", Endpoint::new(reload_project)),
         Route::new(
             GET,
