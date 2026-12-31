@@ -48,7 +48,7 @@
 
 {#if view === 'history'}
 	<div>
-		<div class="pb-2 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--sb-text-faint)]">
+		<div class="pb-2 text-[12px] text-muted-foreground font-medium">
 			Scheduled audit cycles
 		</div>
 		{#if cycleLoadError}
@@ -65,7 +65,7 @@
 			<div class="overflow-hidden rounded-[4px] border border-border">
 				<table class="sb-list w-full text-left md:table-fixed">
 					<thead class="sticky top-0 z-10">
-						<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.12em]">
+						<tr class="text-muted-foreground text-[12px] font-medium">
 							<th class="w-[120px] px-3 py-2.5 font-medium">Cycle</th>
 							<th class="w-[120px] px-3 py-2.5 font-medium">Outcome</th>
 							<th class="hidden px-3 py-2.5 font-medium md:table-cell">Audit results</th>

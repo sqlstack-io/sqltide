@@ -214,7 +214,7 @@
 						<div
 							id={`${id}-group-${group.toLowerCase()}`}
 							role="presentation"
-							class="text-[var(--sb-text-faint)] bg-[var(--sb-surface-low)] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em]"
+							class="text-muted-foreground bg-[var(--sb-surface-low)] px-2.5 py-1 text-[12px] font-medium"
 						>
 							{group}
 						</div>

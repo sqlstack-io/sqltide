@@ -269,7 +269,7 @@
 		<div class="grid grid-cols-1 gap-4 px-3 py-4 sm:px-[18px] lg:grid-cols-[1fr_340px]">
 			<div>
 				<div
-					class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+					class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 				>
 					Selection
 				</div>
@@ -306,7 +306,7 @@
 
 			<div>
 				<div
-					class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+					class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 				>
 					Flags
 				</div>
@@ -393,7 +393,7 @@
 								{#if groupedSuggestions.length > 0}
 									<div role="group" aria-label={group}>
 										<div
-											class="text-[var(--sb-text-faint)] bg-[var(--sb-surface-low)] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.14em]"
+											class="text-muted-foreground bg-[var(--sb-surface-low)] px-2.5 py-1 text-[12px] font-medium"
 										>
 											{group}
 										</div>

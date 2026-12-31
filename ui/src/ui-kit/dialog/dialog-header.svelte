@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { HTMLAttributes } from "svelte/elements";
-	import { cn, type WithElementRef } from "$ui-kit/utils.js";
+	import { cn, type WithElementRef } from "$ui-kit/utils";
 
 	let {
 		ref = $bindable(null),

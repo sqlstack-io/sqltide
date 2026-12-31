@@ -27,7 +27,7 @@ test('every UI demo page renders from recordings, and writes stay read-only', as
     await page.waitForLoadState('networkidle');
   }
   // Links whose target pages need the query or role the recorder followed.
-  for (const [from, link] of [['/', 'Users'], ['/catalog/order_report', 'Plan rebuild']]) {
+  for (const [from, link] of [['/settings', 'Users'], ['/catalog/order_report', 'Plan rebuild']]) {
     await page.goto(`/demo${from}`, { waitUntil: 'networkidle' });
     await page.getByRole('link', { name: link }).first().click();
     await page.waitForLoadState('networkidle');

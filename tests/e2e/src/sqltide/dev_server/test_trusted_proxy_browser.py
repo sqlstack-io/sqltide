@@ -1,7 +1,8 @@
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
-from playwright.sync_api import Locator, Page, Response, expect
+from playwright.sync_api import Page, Response, expect
 
 from tests.e2e.src.sqltide.dev_server._test_types import TrustedProxyBrowserE2ETestCase
 from tests.e2e.src.sqltide.dev_server.helpers import browser_post_reload
@@ -33,9 +34,14 @@ def test_given_spoofed_identity_when_proxying_then_proxy_replaces_header_before_
 
     assert response is not None
     assert response.status == 200
-    expect(page.get_by_text(test_case.expected_username, exact=True)).to_be_visible()
-    reload_button: Locator = page.get_by_role("button", name="Reload definitions", exact=True)
-    expect(reload_button).to_be_disabled()
+    expect(page.get_by_test_id("account")).to_contain_text(test_case.expected_username)
+    request_paths: list[str] = []
+    page.on("request", lambda request: request_paths.append(urlparse(request.url).path))
+    with page.expect_response(
+        lambda response: urlparse(response.url).path == "/api/warehouse/refresh"
+    ):
+        page.get_by_role("button", name="Refresh", exact=True).click()
+    assert "/api/reload" not in request_paths
     denied: dict[str, object] = browser_post_reload(page=page)
     assert denied["status"] == 403
     assert denied["reason"] == test_case.expected_denied_reason

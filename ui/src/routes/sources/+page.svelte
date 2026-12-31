@@ -23,21 +23,21 @@
 <div class="min-h-0 flex-1 overflow-auto">
 	<table class="sb-list min-w-[980px] w-full text-left">
 		<thead>
-			<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
-				<th class="px-[18px] py-2 font-normal">Source</th>
-				<th class="px-3 py-2 font-normal">Kind</th>
-				<th class="px-3 py-2 font-normal">Origin</th>
-				<th class="px-3 py-2 font-normal">Boundary</th>
-				<th class="px-3 py-2 font-normal"
+			<tr class="text-muted-foreground text-[12px] font-medium">
+				<th class="px-[18px] py-2 font-medium">Source</th>
+				<th class="px-3 py-2 font-medium">Kind</th>
+				<th class="px-3 py-2 font-medium">Origin</th>
+				<th class="px-3 py-2 font-medium">Boundary</th>
+				<th class="px-3 py-2 font-medium"
 					>Throughput{#if throughputWindow}
 						<span class="text-[var(--sb-text-faint)] normal-case"
 							>(last {formatDuration(throughputWindow)})</span
 						>{/if}</th
 				>
-				<th class="px-3 py-2 font-normal">Kafka lag</th>
-				<th class="px-3 py-2 font-normal">Last arrival</th>
-				<th class="px-3 py-2 font-normal">Retained</th>
-				<th class="px-3 py-2 pr-[18px] font-normal">Reconstruction horizon</th>
+				<th class="px-3 py-2 font-medium">Kafka lag</th>
+				<th class="px-3 py-2 font-medium">Last arrival</th>
+				<th class="px-3 py-2 font-medium">Retained</th>
+				<th class="px-3 py-2 pr-[18px] font-medium">Reconstruction horizon</th>
 			</tr>
 		</thead>
 		<tbody>

@@ -278,6 +278,11 @@ rule_packs = []
 select = ["FW"]
 
 [[targets.web.rule_exceptions]]
+rule = "FWV104"
+path = "src/routes/+layout.svelte"
+reason = "The phone drawer's state belongs to the shared dagnet-ui package, which exposes it as a plain open flag with no close action. The layout closes it after each navigation, as SQLBuild does."
+
+[[targets.web.rule_exceptions]]
 rule = "FWS105"
 path = "src/routes/plan/+page.svelte"
 reason = "The UI can be served under a base path (the website's UI demo uses /demo), so this page imports SvelteKit's base for its link to the run it starts. That one binding takes the page over the budget; splitting the page for it would scatter its single plan-and-run responsibility."

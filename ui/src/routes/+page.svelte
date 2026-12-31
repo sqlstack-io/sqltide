@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import { base } from '$app/paths';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
@@ -122,11 +123,11 @@
 		<!-- ── ingest ──────────────────────────────────────────────────────── -->
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 			>
 				Ingest
 				<span class="ml-auto flex flex-wrap items-center justify-end gap-x-2 normal-case tracking-normal">
-					<strong class="font-medium uppercase" style:color={ingestTone}>{ingestLabel}</strong>
+					<strong class="font-medium" style:color={ingestTone}>{ingestLabel}</strong>
 					<span>{formatRate(totalThroughput)}</span>
 					{#if ingest.polling !== null}<span>{ingest.polling}/{ingest.materialized} live polling</span>{/if}
 					{#if ingest.notBuilt}<span>{ingest.notBuilt} not built</span>{/if}
@@ -292,9 +293,9 @@
 		<div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
 			<div>
 				<div
-					class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+					class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 				>
-					Expected freshness <span class="normal-case tracking-normal">— {freshness.total} models</span>
+					Expected freshness <span class="normal-case tracking-normal">— {plural(freshness.total, 'model')}</span>
 				</div>
 				<div class="rounded-[4px] border border-border p-3.5">
 					{#if freshness.monitored === 0}
@@ -371,7 +372,7 @@
 
 			<div>
 				<div
-					class="text-[var(--sb-text-faint)] flex items-baseline gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]"
+					class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 				>
 					Quality
 					<span class="normal-case tracking-normal"
@@ -456,8 +457,10 @@
 			<span>adapter {project.adapter}</span>
 			<span>direct mode</span>
 			<span class="ml-auto"
-				>{project.pipelines.length} pipelines · {project.models.length} models · {project.sources
-					.length} sources</span
+				>{plural(project.pipelines.length, 'pipeline')} · {plural(project.models.length, 'model')} · {plural(
+					project.sources.length,
+					'source'
+				)}</span
 			>
 		</div>
 	</div>

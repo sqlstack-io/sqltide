@@ -63,7 +63,7 @@
 			</section>
 
 			<section>
-				<div class="text-[var(--sb-text-faint)] flex items-center gap-2 pb-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+				<div class="text-muted-foreground flex items-center gap-2 pb-2 text-[12px] font-medium">
 					<HardDriveIcon size={12} /> Capacity
 				</div>
 				{#if health.disks.length === 0}
@@ -102,14 +102,14 @@
 
 			<section class="grid gap-3" style:grid-template-columns="repeat(auto-fit, minmax(220px, 1fr))">
 				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-[var(--sb-text-faint)] flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]"><HardDriveIcon size={12} /> Main-path inodes</div>
+					<div class="text-muted-foreground flex items-center gap-2 text-[12px] font-medium"><HardDriveIcon size={12} /> Main-path inodes</div>
 					<div class="mt-3 flex items-end gap-2"><span class="font-mono text-[20px]">{health.inodes.free === null ? '—' : formatInteger(health.inodes.free)}</span><span class="text-muted-foreground pb-1 text-[10px]">free</span></div>
 					<div class="text-muted-foreground font-mono text-[10px]">{health.inodes.total === null ? 'total unavailable' : `${formatInteger(health.inodes.total)} total`}</div>
 					<div class="mt-2"><WarehouseHealthStatus status={health.inodes.status} /></div>
 				</div>
 
 				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-[var(--sb-text-faint)] flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]"><MemoryStickIcon size={12} /> Memory context</div>
+					<div class="text-muted-foreground flex items-center gap-2 text-[12px] font-medium"><MemoryStickIcon size={12} /> Memory context</div>
 					<div class="mt-3 font-mono text-[20px]">{formatWarehouseBytes(health.memory?.residentBytes ?? null)}</div>
 					<div class="text-muted-foreground font-mono text-[10px]">ClickHouse server RSS</div>
 					{#if health.memory?.basis === 'cgroup'}
@@ -122,7 +122,7 @@
 				</div>
 
 				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-[var(--sb-text-faint)] flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em]"><MergeIcon size={12} /> Current activity</div>
+					<div class="text-muted-foreground flex items-center gap-2 text-[12px] font-medium"><MergeIcon size={12} /> Current activity</div>
 					<div class="mt-3 grid grid-cols-3 gap-2 text-center font-mono">
 						<div><div class="text-[20px]">{health.activity?.activeQueries ?? '—'}</div><div class="text-muted-foreground text-[12px]">active queries</div></div>
 						<div><div class="text-[20px]">{health.activity?.activeMerges ?? '—'}</div><div class="text-muted-foreground text-[12px]">active merges</div></div>
@@ -131,7 +131,7 @@
 				</div>
 
 				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.12em]">Server</div>
+					<div class="text-muted-foreground text-[12px] font-medium">Server</div>
 					<div class="mt-3 font-mono text-[20px]">{health.uptimeSeconds === null ? '—' : formatDuration(health.uptimeSeconds)}</div>
 					<div class="text-muted-foreground font-mono text-[10px]">uptime</div>
 					<div class="mt-2 font-mono text-[10.5px]">{health.availability} evidence</div>
@@ -139,17 +139,17 @@
 			</section>
 
 			<section>
-				<div class="text-[var(--sb-text-faint)] flex items-baseline pb-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+				<div class="text-muted-foreground flex items-baseline pb-2 text-[12px] font-medium">
 					Largest project tables <span class="ml-auto normal-case tracking-normal">active parts in {health.database}</span>
 				</div>
 				<div class="overflow-x-auto rounded-[4px] border border-border">
 					<table class="sb-list w-full text-left">
 						<thead>
-							<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.12em]">
-								<th class="px-3 py-2 font-normal">Table</th>
-								<th class="px-3 py-2 text-right font-normal">Rows</th>
-								<th class="px-3 py-2 text-right font-normal">Disk</th>
-								<th class="px-3 py-2 text-right font-normal">Active parts</th>
+							<tr class="text-muted-foreground text-[12px] font-medium">
+								<th class="px-3 py-2 font-medium">Table</th>
+								<th class="px-3 py-2 text-right font-medium">Rows</th>
+								<th class="px-3 py-2 text-right font-medium">Disk</th>
+								<th class="px-3 py-2 text-right font-medium">Active parts</th>
 							</tr>
 						</thead>
 						<tbody>

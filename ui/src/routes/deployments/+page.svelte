@@ -2,7 +2,7 @@
 	import { base } from '$app/paths';
 	import { onMount } from 'svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
-	import Button from '$ui-kit/button/button.svelte';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import ErrorPreview from '$lib/presentation/components/error-preview.svelte';
 	import { cleanupDeployments } from '$lib/api/main/deployments/cleanup-deployments';
 	import { getApp } from '$lib/api/main/project/get-app';
@@ -94,9 +94,6 @@
 <AppTopbar title="Deployments">
 	{#if problems.length > 0}
 		<Button
-			variant="outline"
-			size="sm"
-			class="font-mono text-[10.5px]"
 			aria-pressed={showInvalid}
 			onclick={() => (showInvalid = !showInvalid)}
 		>
@@ -140,7 +137,7 @@
 			{#if rows.length > 0}
 				<div class="flex items-baseline gap-2 pb-1.5 pt-4 first:pt-0">
 					<span
-						class="font-mono text-[10px] uppercase tracking-[0.16em]"
+						class="text-[12px] font-medium"
 						style:color={section.state === 'staged'
 							? 'var(--sb-warning)'
 							: section.state === 'active'
@@ -230,7 +227,7 @@
 		{#if showInvalid && problems.length > 0}
 			<div class="flex items-baseline gap-2 pb-1.5 pt-5">
 				<span
-					class="font-mono text-[10px] uppercase tracking-[0.16em]"
+					class="text-[12px] font-medium"
 					style:color="var(--sb-error)">Invalid</span
 				>
 				<span class="text-[var(--sb-text-faint)] text-[10.5px]">

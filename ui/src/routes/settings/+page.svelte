@@ -31,7 +31,7 @@
 	<div class="grid gap-6 p-[18px]" style:grid-template-columns="repeat(2, minmax(0, 1fr))">
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Project
 			</div>
@@ -46,7 +46,7 @@
 
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Mode
 			</div>
@@ -60,7 +60,7 @@
 
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Connection
 			</div>
@@ -77,7 +77,7 @@
 
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Naming
 			</div>
@@ -87,7 +87,7 @@
 
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Defaults
 			</div>
@@ -103,7 +103,7 @@
 
 		<div>
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Variables
 			</div>
@@ -114,17 +114,17 @@
 
 		<div style:grid-column="1 / -1">
 			<div
-				class="text-[var(--sb-text-faint)] pb-1.5 font-mono text-[10px] uppercase tracking-[0.14em]"
+				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
 			>
 				Macros
 			</div>
 			<table class="sb-list w-full text-left">
 				<thead>
-					<tr class="text-[var(--sb-text-faint)] font-mono text-[10px] uppercase tracking-[0.14em]">
-						<th class="px-3 py-2 font-normal">Macro</th>
-						<th class="px-3 py-2 font-normal">Signature</th>
-						<th class="px-3 py-2 font-normal">File</th>
-						<th class="px-3 py-2 font-normal">Description</th>
+					<tr class="text-muted-foreground text-[12px] font-medium">
+						<th class="px-3 py-2 font-medium">Macro</th>
+						<th class="px-3 py-2 font-medium">Signature</th>
+						<th class="px-3 py-2 font-medium">File</th>
+						<th class="px-3 py-2 font-medium">Description</th>
 					</tr>
 				</thead>
 				<tbody>

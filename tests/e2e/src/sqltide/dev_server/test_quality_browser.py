@@ -131,7 +131,7 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
 
     page.get_by_role("button", name="All", exact=True).click()
     with page.expect_response(lambda response: urlparse(response.url).path == "/api/checks/status"):
-        page.get_by_role("button", name="Refresh snapshot", exact=True).click()
+        page.get_by_role("button", name="Refresh", exact=True).click()
     for audit_name in audit_names:
         expect(page.locator(f'[data-quality-name="{audit_name}"]')).to_have_count(1)
     page.reload(wait_until="domcontentloaded")

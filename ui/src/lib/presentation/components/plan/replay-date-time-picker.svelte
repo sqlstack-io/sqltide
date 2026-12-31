@@ -98,7 +98,7 @@
 </script>
 
 <div>
-	<div class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[10px] uppercase tracking-[0.14em]">
+	<div class="text-muted-foreground mb-1 block text-[12px] font-medium">
 		Exact start time
 	</div>
 	<DatePicker.Root
@@ -157,7 +157,7 @@
 									<DatePicker.GridRow class="grid grid-cols-7">
 										{#each weekdays as weekday}
 											<DatePicker.HeadCell
-												class="text-[var(--sb-text-faint)] py-1 text-center font-mono text-[9px] uppercase"
+												class="text-muted-foreground py-1 text-center text-[12px] font-medium"
 											>
 												{weekday.slice(0, 2)}
 											</DatePicker.HeadCell>
@@ -184,7 +184,7 @@
 
 				<div class="mt-3 border-t border-[var(--border-subtle)] pt-3">
 					<label class="block">
-						<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[9.5px] uppercase tracking-[0.14em]">
+						<span class="text-muted-foreground mb-1 block text-[12px] font-medium">
 							Time
 						</span>
 						<input
@@ -199,7 +199,7 @@
 					</label>
 					{#if draftOccurrences.length > 1}
 						<label class="block pt-2">
-							<span class="text-[var(--sb-text-faint)] mb-1 block font-mono text-[9.5px] uppercase tracking-[0.14em]">
+							<span class="text-muted-foreground mb-1 block text-[12px] font-medium">
 								Repeated time
 							</span>
 							<select

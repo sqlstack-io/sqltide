@@ -23,13 +23,13 @@
 <section data-testid="model-semantic-drift" class="overflow-hidden rounded-[4px] border border-border">
 	<header class="bg-[var(--sb-surface-low)] flex flex-wrap items-start gap-3 border-b border-border px-3.5 py-3">
 		<div>
-			<div class="font-mono text-[11px] font-medium uppercase tracking-[0.12em]">Drift</div>
+			<div class="text-[12px] font-medium">Drift</div>
 			<div class="text-muted-foreground mt-0.5 text-[11.5px]">
 				Live warehouse vs current compiled definition
 			</div>
 		</div>
 		<span
-			class="ml-auto rounded-[3px] border border-current px-2 py-1 font-mono text-[10px] uppercase"
+			class="ml-auto rounded-[3px] border border-current px-2 py-1 text-[12px] font-medium"
 			style:color={colourByStatus[drift.status]}
 		>
 			{labelByStatus[drift.status]}
@@ -48,7 +48,7 @@
 		<div class="divide-y divide-[var(--border-subtle)]">
 			<section class="p-3.5">
 				<div class="mb-2 flex items-center gap-2">
-					<h3 class="font-mono text-[10.5px] uppercase tracking-[0.12em]">Schema drift</h3>
+					<h3 class="text-[12px] font-medium">Schema drift</h3>
 					<span class="ml-auto font-mono text-[10px]" style:color={colourByStatus[drift.schema.status]}>
 						{labelByStatus[drift.schema.status]}
 					</span>
@@ -59,7 +59,7 @@
 					<div class="overflow-x-auto">
 						<table class="w-full text-left font-mono text-[10.5px]">
 							<thead class="text-[var(--sb-text-faint)]">
-								<tr><th class="pb-1.5 font-normal">Column</th><th class="pb-1.5 font-normal">Live</th><th class="pb-1.5 font-normal">Current compiled</th></tr>
+								<tr><th class="pb-1.5 font-medium">Column</th><th class="pb-1.5 font-medium">Live</th><th class="pb-1.5 font-medium">Current compiled</th></tr>
 							</thead>
 							<tbody>
 								{#each drift.schema.changes as change (change.column)}
@@ -77,7 +77,7 @@
 
 			<section class="p-3.5">
 				<div class="mb-2 flex items-center gap-2">
-					<h3 class="font-mono text-[10.5px] uppercase tracking-[0.12em]">Query drift</h3>
+					<h3 class="text-[12px] font-medium">Query drift</h3>
 					<span class="text-[var(--sb-text-faint)] font-mono text-[10px]">{drift.query.relationName}</span>
 					<span class="ml-auto font-mono text-[10px]" style:color={colourByStatus[drift.query.status]}>
 						{labelByStatus[drift.query.status]}
@@ -94,7 +94,7 @@
 
 			<section class="p-3.5">
 				<div class="mb-2 flex items-center gap-2">
-					<h3 class="font-mono text-[10.5px] uppercase tracking-[0.12em]">Physical configuration drift</h3>
+					<h3 class="text-[12px] font-medium">Physical configuration drift</h3>
 					<span class="ml-auto font-mono text-[10px]" style:color={colourByStatus[drift.physicalConfiguration.status]}>
 						{labelByStatus[drift.physicalConfiguration.status]}
 					</span>
