@@ -472,7 +472,7 @@ def test_given_prerequisite_only_source_drift_when_planning_then_build_is_blocke
 
     message: str = str(raised.value)
     assert all(fragment in message for fragment in test_case.expected_error_fragments)
-    assert "Recreate the source explicitly" not in message
+    assert "sqt reset-target" not in message
 
 
 @pytest.mark.parametrize(

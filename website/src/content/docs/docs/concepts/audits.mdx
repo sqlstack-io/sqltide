@@ -80,8 +80,8 @@ sqt audit --select pipeline:order_events
 Live audits resolve refs to current direct tables or published virtual-environment views. A failing
 error-severity audit exits 1; warnings do not.
 
-Audit selectors support bare model names, `pipeline:<name>`, and an optional leading `+` to include
-upstream models. A trailing `+` is not supported for audits.
+An audit runs when it reads a selected model. Selectors are described in
+[Selecting models](/cli#selecting-models).
 
 ## Staged audits
 

@@ -14,4 +14,5 @@ pub mod inspection;
 pub mod naming;
 pub mod plan_render;
 pub mod rebuild;
+pub mod selection;
 pub mod unified_diff;

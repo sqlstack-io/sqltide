@@ -3,7 +3,7 @@
 //! results and record the invocation and per-test node results. The executor, observability
 //! records, CLI styling and filesystem operations stay in Python and are looked up when called.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use pyo3::exceptions::{PyException, PyIndexError, PyOSError, PyValueError};
 use pyo3::prelude::*;
@@ -14,7 +14,9 @@ use crate::build_command::{int, invocation_record, print};
 use crate::compile_command::{make_directories, remove_tree};
 use crate::direct_build::{Value, boolean, build, call, class, items, method, none, text, tuple};
 use crate::handling::while_handling;
+use crate::selection_names::selected_model_names;
 use sqltide_planner::cli_text::{self, ResultRow};
+use sqltide_planner::selection::Grammar;
 
 const NATIVE: &str = "sqltide._native";
 const CLI_STYLE: &str = "sqltide._native";
@@ -25,10 +27,6 @@ const START_INVOCATION: &str = "sqltide._native";
 const NODE_RESULT_RECORD: &str = "sqltide._native";
 const TERMINAL_OBSERVATIONS: &str = "sqltide._native";
 const EXECUTE_SQL_TESTS: &str = "sqltide._native";
-const UPSTREAM_SELECTOR_PREFIX: &str = "+";
-const DOWNSTREAM_SELECTOR_SUFFIX: &str = "+";
-const SELECTOR_NAMESPACE_SEPARATOR: &str = ":";
-const PIPELINE_SELECTOR_NAMESPACE: &str = "pipeline";
 const MAX_RENDERED_ROWS: usize = 10;
 const MAX_PAYLOAD_ROWS: isize = 5;
 const RUNTIME_TARGET_OWNER: &str = "run";
@@ -131,148 +129,18 @@ fn selected_paths<'py>(
     Ok(resolved_paths)
 }
 
-/// Model names grouped by name: `(upstream, downstream)` neighbours of every compiled model.
-pub(crate) type ModelGraph = (HashMap<String, Vec<String>>, HashMap<String, Vec<String>>);
-
-pub(crate) fn model_names(pipeline: &Value<'_>) -> PyResult<Vec<String>> {
-    items(&pipeline.getattr("models")?)?
-        .iter()
-        .map(|model| model.getattr("key")?.getattr("name")?.extract())
-        .collect()
-}
-
-pub(crate) fn model_graph(compiled_pipelines: &[Value<'_>]) -> PyResult<ModelGraph> {
-    let mut known: HashSet<String> = HashSet::new();
-    for pipeline in compiled_pipelines {
-        known.extend(model_names(pipeline)?);
-    }
-    let mut upstream: HashMap<String, Vec<String>> = HashMap::new();
-    let mut downstream: HashMap<String, Vec<String>> = HashMap::new();
-    for pipeline in compiled_pipelines {
-        for model in items(&pipeline.getattr("models")?)? {
-            let name: String = model.getattr("key")?.getattr("name")?.extract()?;
-            upstream.entry(name.clone()).or_default();
-            downstream.entry(name.clone()).or_default();
-            for parsed_ref in items(&model.getattr("parsed_refs")?)? {
-                let reference: String = parsed_ref.getattr("name")?.extract()?;
-                if !known.contains(&reference) {
-                    continue;
-                }
-                upstream
-                    .entry(name.clone())
-                    .or_default()
-                    .push(reference.clone());
-                downstream.entry(reference).or_default().push(name.clone());
-            }
-        }
-    }
-    Ok((upstream, downstream))
-}
-
 fn selected_target_names(
     py: Python<'_>,
     compiled_pipelines: &Value<'_>,
     selectors: &Value<'_>,
 ) -> PyResult<HashSet<String>> {
-    let mut selected: HashSet<String> = HashSet::new();
     if !selectors.is_truthy()? {
-        return Ok(selected);
+        return Ok(HashSet::new());
     }
-    let pipelines: Vec<Value<'_>> = items(compiled_pipelines)?;
-    let mut pipeline_model_names: HashMap<String, Vec<String>> = HashMap::new();
-    for pipeline in &pipelines {
-        let name: String = pipeline.getattr("pipeline")?.getattr("name")?.extract()?;
-        pipeline_model_names.insert(name, model_names(pipeline)?);
+    match selected_model_names(compiled_pipelines, selectors, Grammar::Command)? {
+        Ok(names) => Ok(names.into_iter().collect()),
+        Err(message) => Err(user_error(py, message)?),
     }
-    let (upstream, downstream): ModelGraph = model_graph(&pipelines)?;
-    for raw_selector in items(selectors)? {
-        let raw_selector: String = raw_selector.extract()?;
-        let include_upstream: bool = raw_selector.starts_with(UPSTREAM_SELECTOR_PREFIX);
-        let include_downstream: bool = raw_selector.ends_with(DOWNSTREAM_SELECTOR_SUFFIX);
-        let unprefixed: &str = raw_selector
-            .strip_prefix(UPSTREAM_SELECTOR_PREFIX)
-            .unwrap_or(&raw_selector);
-        let selector: &str = unprefixed
-            .strip_suffix(DOWNSTREAM_SELECTOR_SUFFIX)
-            .unwrap_or(unprefixed);
-        if selector.is_empty() || selector.contains(UPSTREAM_SELECTOR_PREFIX) {
-            return Err(user_error(
-                py,
-                format!(
-                    "Unsupported test selector syntax '{raw_selector}'. Use bare model names, \
-                     pipeline:<name>, or optional leading/trailing '+'."
-                ),
-            )?);
-        }
-        let base_names: Vec<String> =
-            selector_target_names(py, "test", selector, &pipeline_model_names, &downstream)?;
-        selected.extend(base_names.iter().cloned());
-        if include_upstream {
-            for name in &base_names {
-                selected.extend(neighbours(name, &upstream));
-            }
-        }
-        if include_downstream {
-            for name in &base_names {
-                selected.extend(neighbours(name, &downstream));
-            }
-        }
-    }
-    Ok(selected)
-}
-
-/// The models one `pipeline:<name>` or bare model selector names, with errors naming the
-/// selector's `noun` ("test" or "audit").
-pub(crate) fn selector_target_names(
-    py: Python<'_>,
-    noun: &str,
-    selector: &str,
-    pipeline_model_names: &HashMap<String, Vec<String>>,
-    known_models: &HashMap<String, Vec<String>>,
-) -> PyResult<Vec<String>> {
-    let Some((kind, value)) = selector.split_once(SELECTOR_NAMESPACE_SEPARATOR) else {
-        if !known_models.contains_key(selector) {
-            return Err(user_error(
-                py,
-                format!("Unknown SQL {noun} selector model '{selector}'"),
-            )?);
-        }
-        return Ok(vec![selector.to_owned()]);
-    };
-    if kind != PIPELINE_SELECTOR_NAMESPACE {
-        return Err(user_error(
-            py,
-            format!("Unsupported {noun} selector namespace '{kind}' in '{selector}'"),
-        )?);
-    }
-    let Some(targets) = pipeline_model_names.get(value) else {
-        return Err(user_error(
-            py,
-            format!("Unknown SQL {noun} selector pipeline '{value}'"),
-        )?);
-    };
-    if targets.is_empty() {
-        return Err(user_error(
-            py,
-            format!("SQL {noun} selector pipeline '{value}' does not define any models"),
-        )?);
-    }
-    Ok(targets.clone())
-}
-
-/// Every model reachable from `start` along `neighbours`, excluding `start` unless a cycle
-/// returns to it.
-pub(crate) fn neighbours(start: &str, by_name: &HashMap<String, Vec<String>>) -> HashSet<String> {
-    let mut visited: HashSet<String> = HashSet::new();
-    let mut stack: Vec<&str> = vec![start];
-    while let Some(current) = stack.pop() {
-        for neighbour in by_name.get(current).into_iter().flatten() {
-            if visited.insert(neighbour.clone()) {
-                stack.push(neighbour);
-            }
-        }
-    }
-    visited
 }
 
 fn targets_selected(

@@ -354,7 +354,8 @@ def test_given_undrifted_managed_source_when_planning_changed_then_nothing_is_se
                 "'sqltide_orders_previous'"
             ),
             expected_text_fragment=(
-                "has drifted: kafka__orders consumes as consumer group 'sqltide_orders_previous'"
+                "matches the project: kafka__orders consumes as consumer group "
+                "'sqltide_orders_previous'"
             ),
             unexpected_error_fragment="was selected because",
         ),

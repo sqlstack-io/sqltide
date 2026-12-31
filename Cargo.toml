@@ -28,6 +28,8 @@ flate2 = "1"
 getrandom = "0.3"
 md-5 = "0.10"
 fensu-policy = "=0.22.0"
+# The selector parser SQLBuild and Dagnet share; SQLTide reads selections with its own kinds.
+dagnet-selector-syntax = { git = "https://github.com/sqlstack-io/dagnet.git", rev = "e729f9d17dfa996c208805ac6f266a1a7a04191e" }
 # Published SQLClean 0.4.2; its Polyglot revision matches the compiler below.
 sqlclean = { git = "https://github.com/sqlstack-io/sqlclean.git", rev = "571e40a746b3d8d20d6118620f05428eca45243c" }
 # The SQL engine, pinned to the revision SQLBuild uses so both products parse ClickHouse alike.

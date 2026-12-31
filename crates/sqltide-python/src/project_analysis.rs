@@ -11,7 +11,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyFrozenSet, PyList, PySet, PySlice, PyTuple};
 
 use crate::analysis::sql_canonicalize;
-use crate::graph::resolve_named_model_keys;
+use crate::graph::model_keys;
+use sqltide_planner::selection::Grammar;
 
 const NATIVE: &str = "sqltide._native";
 const COMPILE_MODELS: &str = "sqltide.compiler.compile.models";
@@ -710,10 +711,11 @@ fn resolve_rule_ignores<'py>(
             resolved.append(PyList::empty(py))?;
             continue;
         }
-        let keys: Bound<'py, PyFrozenSet> = resolve_named_model_keys(
+        let keys: Bound<'py, PyFrozenSet> = model_keys(
             py,
             &compiled_project.getattr("pipelines")?,
             &py.get_type::<PyTuple>().call1((selectors,))?,
+            Grammar::NamesOnly,
         )?;
         let paths: Bound<'py, PyList> = PyList::empty(py);
         for key in keys.iter() {

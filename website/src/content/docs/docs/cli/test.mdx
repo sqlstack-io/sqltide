@@ -17,12 +17,8 @@ sqt test --verbose
 Positional paths and repeated selectors are combined. Paths must resolve inside the project's
 `tests/` directory.
 
-Selectors support:
-
-- a bare model name
-- `pipeline:<name>`
-- leading `+` for upstream graph expansion
-- trailing `+` for downstream graph expansion
+A test runs when it targets a selected model. Selectors are described in
+[Selecting models](/cli#selecting-models).
 
 `--verbose` (`-v`) also shows each passing test's file and every diff row instead of a bounded
 failure preview. `--json` prints `ok`, the counts and each test's status, targets and differing

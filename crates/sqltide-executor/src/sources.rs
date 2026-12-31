@@ -14,8 +14,7 @@ const TOPIC_LIST_SETTING: &str = "kafka_topic_list";
 const FORMAT_SETTING: &str = "kafka_format";
 const GROUP_NAME_SETTING: &str = "kafka_group_name";
 const MASKED_SETTING_VALUE: &str = "[HIDDEN]";
-const DRIFT_PREFIX: &str =
-    "Direct build preserves managed source infrastructure and cannot continue while it has drifted";
+const DRIFT_PREFIX: &str = "This build leaves sources as they are and can't continue, because a source no longer matches the project";
 
 /// One adapter resource realized for a logical key.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -494,7 +493,9 @@ fn plan_recreations(
     if !blocking.is_empty() {
         blocking.extend(prerequisite);
         return Err(format!(
-            "{DRIFT_PREFIX}: {}. Recreate the source explicitly before rebuilding.",
+            "{DRIFT_PREFIX}: {}. Change the project back to the settings the source was built \
+             with, or run sqt reset-target and build again, which recreates every pipeline and \
+             source in this target.",
             blocking.join("; ")
         ));
     }
@@ -779,16 +780,18 @@ mod tests {
         selected.drift_selections = vec![("ingest".to_owned(), 0)];
         assert_eq!(
             plan_preserved(&selected, &project, &relations, "main").unwrap_err(),
-            "Direct build preserves managed source infrastructure and cannot continue while it \
-             has drifted: pipeline 'ingest' was selected because source 'orders' settings drifted \
-             from the project, and orders_kafka consumes as consumer group 'other_group' but the \
-             project declares 'orders_main', so recreating it for its changed settings would not \
-             resume from the committed offsets. Recreate the source explicitly before rebuilding."
+            "This build leaves sources as they are and can't continue, because a source no \
+             longer matches the project: pipeline 'ingest' was selected because source 'orders' \
+             settings drifted from the project, and orders_kafka consumes as consumer group \
+             'other_group' but the project declares 'orders_main', so recreating it for its \
+             changed settings would not resume from the committed offsets. Change the project \
+             back to the settings the source was built with, or run sqt reset-target and build \
+             again, which recreates every pipeline and source in this target."
         );
         assert_eq!(
             plan_preserved(&plan(vec![2]), &project, &relations, "main").unwrap_err(),
-            "Direct build preserves managed source infrastructure and cannot continue while it \
-             has drifted: orders_kafka settings (kafka_topic_list) differ from the project \
+            "This build leaves sources as they are and can't continue, because a source no \
+             longer matches the project: orders_kafka settings (kafka_topic_list) differ from the project \
              declaration, but source 'orders' is read directly only by pipeline 'ingest', which \
              this build does not rebuild; include pipeline:ingest in the selection to recreate it \
              with the declared settings."
