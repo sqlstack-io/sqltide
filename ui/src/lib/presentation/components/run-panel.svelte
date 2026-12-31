@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { selectionHost } from '@sqlstack/dagnet-ui/selection/host';
+	import { selectionHost, type SelectionHost } from '@sqlstack/dagnet-ui/selection/host';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { startBuild } from '$lib/api/main/build/start-build';
@@ -76,7 +76,7 @@
 		const select: string = parsed.selectors.join(' ');
 		selectedModels = null;
 		if (!select) return;
-		const host = selectionHost();
+		const host: SelectionHost = selectionHost();
 		let current = true;
 		void host
 			.evaluateSelection({ locationId: 'project' }, { select, exclude: '', limit: 1000 })

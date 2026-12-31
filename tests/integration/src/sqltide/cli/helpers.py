@@ -1434,8 +1434,10 @@ def write_virtual_environment_view_model(
     )
 
 
-def write_virtual_environment_table_model(*, project_root: Path, relation_name: str) -> None:
-    """Write one effective relation-name revision for the replayable table model."""
+def write_virtual_environment_table_model(
+    *, project_root: Path, relation_name: str, where_clause: str = ""
+) -> None:
+    """Write one effective revision for the replayable table model."""
 
     (project_root / "pipelines" / "pl__consumer" / "orders_enriched.sql").write_text(
         f'MODEL (relation_name {relation_name}, engine "MergeTree()", '
@@ -1443,7 +1445,20 @@ def write_virtual_environment_table_model(*, project_root: Path, relation_name: 
         "SELECT order_id::String AS order_id, customer_id::UInt64 AS customer_id, "
         "_replay_partition::Int32 AS _replay_partition, "
         "_replay_offset::Int64 AS _replay_offset "
-        'FROM __source("orders")\n',
+        f'FROM __source("orders"){where_clause}\n',
+        encoding="utf-8",
+    )
+
+
+def write_virtual_environment_downstream_table_model(*, project_root: Path) -> None:
+    """Write a table model that reads the replayable table model through its own feeding view."""
+
+    (project_root / "pipelines" / "pl__consumer" / "order_customers.sql").write_text(
+        'MODEL (engine "MergeTree()", order_by ["order_id"]);\n'
+        "SELECT order_id::String AS order_id, customer_id::UInt64 AS customer_id, "
+        "_replay_partition::Int32 AS _replay_partition, "
+        "_replay_offset::Int64 AS _replay_offset "
+        'FROM __ref("orders_enriched")\n',
         encoding="utf-8",
     )
 
@@ -1905,6 +1920,7 @@ def run_virtual_environment_build(
     connection: AdapterConnection,
     deployment_id: str | None = None,
     selectors: tuple[str, ...] = (),
+    exclude: tuple[str, ...] = (),
 ) -> int:
     """Run `sqt build` in virtual mode against a live warehouse connection."""
 
@@ -1914,6 +1930,7 @@ def run_virtual_environment_build(
             database=database,
             metadata_database=database,
             selectors=selectors,
+            exclude=exclude,
             all_models=not selectors,
             deployment_id=deployment_id,
             full_refresh=False,
@@ -1935,6 +1952,8 @@ def run_new_virtual_environment_deployment(
     database: str,
     connection: AdapterConnection,
     clickhouse_client: Client,
+    selectors: tuple[str, ...] = (),
+    exclude: tuple[str, ...] = (),
 ) -> AdapterDeploymentRecord:
     """Run backfill and return the deployment newly persisted by that invocation."""
 
@@ -1951,6 +1970,8 @@ def run_new_virtual_environment_deployment(
         project_root=project_root,
         database=database,
         connection=connection,
+        selectors=selectors,
+        exclude=exclude,
     )
     assert exit_code == 0
     inventory: AdapterDeploymentInventory = connection.load_deployment_inventory(database)

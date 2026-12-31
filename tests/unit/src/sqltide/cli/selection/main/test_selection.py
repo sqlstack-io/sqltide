@@ -13,6 +13,8 @@ from sqltide.compiler.pipeline.models import RealizedProject
 from tests.unit.src.sqltide.cli.selection.main._test_types import (
     CliExecutionClosureLineageMismatchTestCase,
     CliSelectionDesiredStateIdentityTestCase,
+    CliSelectionExcludeErrorTestCase,
+    CliSelectionExcludeTestCase,
     CliSelectionLineageMismatchTestCase,
     CliSelectionResolutionErrorTestCase,
     CliSelectionResolutionTestCase,
@@ -21,6 +23,7 @@ from tests.unit.src.sqltide.cli.selection.main.helpers import (
     compile_selector_project,
     realize_cross_pipeline_reference_project,
     realize_selector_project,
+    realize_selector_project_in_mode,
     realize_view_selector_project,
 )
 
@@ -330,34 +333,64 @@ def test_given_side_ref_expands_to_conflicting_mode_when_resolving_then_rejects_
         )
 
 
-@pytest.mark.parametrize("mode", [PipelineMode.VIRTUAL, PipelineMode.DIRECT])
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CliSelectionExcludeTestCase(
+            description="virtual mode builds the selection and leaves the excluded reader unbuilt",
+            mode=PipelineMode.VIRTUAL,
+            selectors=("orders_clean",),
+            exclude=("orders_enriched",),
+            expected_execution_logical_model_names=("orders_clean",),
+            expected_excluded_readers=(("tbl__orders_enriched", ("orders_clean",)),),
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_an_excluded_downstream_model_when_resolving_then_it_stays_unbuilt(
-    mode: PipelineMode,
+    test_case: CliSelectionExcludeTestCase,
 ) -> None:
-    pipelines: tuple[CompiledPipeline, ...] = tuple(
-        replace(pipeline, pipeline=replace(pipeline.pipeline, mode=mode))
-        for pipeline in compile_selector_project().project.pipelines
-    )
-    realized_project: RealizedProject = realize_selector_project(pipelines)
-    graph = build_project_graph_from_compiled_project(project=realized_project.project)
+    realized_project: RealizedProject = realize_selector_project_in_mode(test_case.mode)
 
-    if mode is PipelineMode.DIRECT:
-        with pytest.raises(CliUserError, match="orders_enriched can't be excluded"):
-            resolve_selection(
-                realized_project=realized_project,
-                graph=graph,
-                selectors=("orders_clean",),
-                exclude=("orders_enriched",),
-            )
-        return
     resolution: SelectionResolution = resolve_selection(
         realized_project=realized_project,
-        graph=graph,
-        selectors=("orders_clean",),
-        exclude=("orders_enriched",),
+        graph=build_project_graph_from_compiled_project(project=realized_project.project),
+        selectors=test_case.selectors,
+        exclude=test_case.exclude,
     )
 
-    assert sorted(key.name for key in resolution.execution_logical_model_keys) == ["orders_clean"]
-    assert [(key.name, upstream) for key, upstream in resolution.excluded_readers] == [
-        ("tbl__orders_enriched", ("orders_clean",))
-    ]
+    assert (
+        tuple(sorted(key.name for key in resolution.execution_logical_model_keys))
+        == test_case.expected_execution_logical_model_names
+    )
+    assert (
+        tuple((key.name, upstream) for key, upstream in resolution.excluded_readers)
+        == test_case.expected_excluded_readers
+    )
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CliSelectionExcludeErrorTestCase(
+            description="direct mode refuses to exclude a model that reads a rebuilt model",
+            mode=PipelineMode.DIRECT,
+            selectors=("orders_clean",),
+            exclude=("orders_enriched",),
+            expected_error_fragment="orders_enriched can't be excluded",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_excluded_reader_in_direct_mode_when_resolving_then_rejects_it(
+    test_case: CliSelectionExcludeErrorTestCase,
+) -> None:
+    realized_project: RealizedProject = realize_selector_project_in_mode(test_case.mode)
+
+    with pytest.raises(CliUserError, match=test_case.expected_error_fragment):
+        resolve_selection(
+            realized_project=realized_project,
+            graph=build_project_graph_from_compiled_project(project=realized_project.project),
+            selectors=test_case.selectors,
+            exclude=test_case.exclude,
+        )

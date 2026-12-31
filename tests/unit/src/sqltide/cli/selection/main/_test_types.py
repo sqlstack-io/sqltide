@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from sqltide.compiler.discovery.types import PipelineMode
+
 
 @dataclass(frozen=True)
 class CliSelectionResolutionTestCase:
@@ -64,4 +66,23 @@ class CliReplaySourceWarningTestCase:
 class CliExternalSourceValidationErrorTestCase:
     description: str
     existing_column_names: tuple[str, ...]
+    expected_error_fragment: str
+
+
+@dataclass(frozen=True)
+class CliSelectionExcludeTestCase:
+    description: str
+    mode: PipelineMode
+    selectors: tuple[str, ...]
+    exclude: tuple[str, ...]
+    expected_execution_logical_model_names: tuple[str, ...]
+    expected_excluded_readers: tuple[tuple[str, tuple[str, ...]], ...]
+
+
+@dataclass(frozen=True)
+class CliSelectionExcludeErrorTestCase:
+    description: str
+    mode: PipelineMode
+    selectors: tuple[str, ...]
+    exclude: tuple[str, ...]
     expected_error_fragment: str

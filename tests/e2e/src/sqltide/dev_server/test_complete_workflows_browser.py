@@ -235,7 +235,7 @@ def test_given_incompatible_replay_input_when_planning_then_rejects_and_safe_reb
     assert child_rows_before == source_rows_before
 
     page.goto(f"{base_url}/plan", wait_until="domcontentloaded", timeout=30_000)
-    selector_input: Locator = page.get_by_role("combobox", name="What to rebuild")
+    selector_input: Locator = page.get_by_role("textbox", name="Selection", exact=True)
     selector_input.fill(test_case.unsafe_selector)
     with page.expect_response(
         lambda response: (

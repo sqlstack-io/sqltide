@@ -23,6 +23,7 @@ from tests.unit.src.sqltide.dev_server._test_types import (
     ReadConnectionRouteTestCase,
     ReloadAuthorizationTestCase,
     SelectionEndpointTestCase,
+    SelectionVocabularyTestCase,
     SnapshotRefreshPerformanceTestCase,
     StateRouteErrorTestCase,
     StatusEndpointTestCase,
@@ -51,7 +52,8 @@ _PROXY_PROOF_HEADERS: dict[str, str] = {"X-SQLTide-CSRF": "trusted-proxy"}
             exclude="",
             expected_count=1,
             expected_keys=("orders_clean",),
-            expected_error_fragment=None,
+            expected_error=False,
+            expected_error_fragment="",
         ),
         SelectionEndpointTestCase(
             description="a model kind selects every model of that kind",
@@ -59,7 +61,8 @@ _PROXY_PROOF_HEADERS: dict[str, str] = {"X-SQLTide-CSRF": "trusted-proxy"}
             exclude="",
             expected_count=1,
             expected_keys=("orders_clean",),
-            expected_error_fragment=None,
+            expected_error=False,
+            expected_error_fragment="",
         ),
         SelectionEndpointTestCase(
             description="an unknown name is refused in the command's words",
@@ -67,6 +70,7 @@ _PROXY_PROOF_HEADERS: dict[str, str] = {"X-SQLTide-CSRF": "trusted-proxy"}
             exclude="",
             expected_count=0,
             expected_keys=(),
+            expected_error=True,
             expected_error_fragment="Unknown selected model 'orders_cleaned'",
         ),
         SelectionEndpointTestCase(
@@ -75,6 +79,7 @@ _PROXY_PROOF_HEADERS: dict[str, str] = {"X-SQLTide-CSRF": "trusted-proxy"}
             exclude="orders_clean",
             expected_count=0,
             expected_keys=(),
+            expected_error=True,
             expected_error_fragment="--exclude leaves out every selected model",
         ),
         SelectionEndpointTestCase(
@@ -83,6 +88,7 @@ _PROXY_PROOF_HEADERS: dict[str, str] = {"X-SQLTide-CSRF": "trusted-proxy"}
             exclude="orders_clean",
             expected_count=0,
             expected_keys=(),
+            expected_error=True,
             expected_error_fragment="--exclude needs --select",
         ),
     ],
@@ -106,14 +112,23 @@ def test_given_selection_when_evaluating_then_it_resolves_like_the_commands(
     assert payload["count"] == test_case.expected_count
     assert tuple(cast(list[str], payload["keys"])) == test_case.expected_keys
     assert payload["snapshot_id"]
-    if test_case.expected_error_fragment is None:
-        assert error is None
-    else:
-        assert error is not None
-        assert test_case.expected_error_fragment in cast(str, error["message"])
+    assert (error is not None) == test_case.expected_error
+    assert test_case.expected_error_fragment in cast(str, (error or {}).get("message", ""))
 
 
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectionVocabularyTestCase(
+            description="counts the models of each pipeline and each kind",
+            expected_pipelines=({"value": "order_events", "count": 1},),
+            expected_kinds=({"value": "table", "count": 1},),
+        )
+    ],
+    ids=lambda case: case.description,
+)
 def test_given_project_when_reading_selection_vocabulary_then_it_counts_pipelines_and_kinds(
+    test_case: SelectionVocabularyTestCase,
     tmp_path: Path,
 ) -> None:
     write_dev_server_project(project_dir=tmp_path)
@@ -121,8 +136,10 @@ def test_given_project_when_reading_selection_vocabulary_then_it_counts_pipeline
 
     payload: dict[str, object] = client.get("/api/selection/vocabulary").json()
 
-    assert payload["pipelines"] == [{"value": "order_events", "count": 1}]
-    assert payload["kinds"] == [{"value": "table", "count": 1}]
+    assert (
+        tuple(cast(list[dict[str, object]], payload["pipelines"])) == test_case.expected_pipelines
+    )
+    assert tuple(cast(list[dict[str, object]], payload["kinds"])) == test_case.expected_kinds
     assert payload["tags"] == []
 
 

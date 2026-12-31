@@ -100,16 +100,16 @@ writeFileSync(settingsPath, readFileSync(settingsPath, 'utf8').replace(/^port = 
 let server;
 try {
 	sqt(project, 'playground', 'up');
-	sqt(project, 'build', '--auto-approve');
+	sqt(project, 'build', '--all', '--auto-approve');
 	sqt(project, 'deployment', 'promote', '--latest');
 	writeFileSync(join(project, 'pipelines/pl__orders/large_orders.sql'), LARGE_ORDERS_SQL);
-	sqt(project, 'build', '--auto-approve');
+	sqt(project, 'build', '--all', '--auto-approve');
 	sqt(project, 'deployment', 'promote', '--latest');
 	writeFileSync(
 		join(project, 'pipelines/pl__orders/order_report.sql'),
 		readFileSync(join(project, 'revisions/completed_orders.sql'))
 	);
-	sqt(project, 'build', '--auto-approve');
+	sqt(project, 'build', '--all', '--auto-approve');
 
 	const origin = `http://127.0.0.1:${await freePort()}`;
 	server = spawn(SQT, ['dev', '--project-dir', project, '--ui-port', new URL(origin).port], {

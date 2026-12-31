@@ -57,7 +57,7 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     page.route(plan_route_pattern, lambda route: held_plan_requests.append(route))
     page.get_by_role("link", name="Plan", exact=True).click(no_wait_after=True)
     expect(page).to_have_url(re.compile(r"/plan$"))
-    expect(page.get_by_role("combobox", name="What to rebuild")).to_be_visible()
+    expect(page.get_by_role("textbox", name="Selection", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Execute", exact=True)).to_be_disabled()
     assert not held_plan_requests
     with page.expect_request(lambda request: "all=true" in request.url):
@@ -68,7 +68,7 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     page.unroute(plan_route_pattern)
     expect(page.get_by_test_id("plan-loading-state")).to_have_count(0, timeout=30_000)
 
-    selector_input: Locator = page.get_by_role("combobox", name="What to rebuild")
+    selector_input: Locator = page.get_by_role("textbox", name="Selection", exact=True)
     selector_input.fill(test_case.selector)
     with page.expect_response(
         lambda response: (

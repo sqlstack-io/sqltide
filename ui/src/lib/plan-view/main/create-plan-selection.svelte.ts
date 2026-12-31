@@ -24,7 +24,8 @@ type PlanSelection = {
 		mixed?: boolean,
 		exclude?: string[]
 	): void;
-	setSelectors(selectors: Selector[]): void;
+	/** With `exclude`, both change in one navigation, so neither overwrites the other. */
+	setSelectors(selectors: Selector[], exclude?: string[]): void;
 	setExclude(exclude: string[]): void;
 	setChanged(changed: boolean): void;
 	setIncludeMissingUpstream(includeMissingUpstream: boolean): void;
@@ -78,13 +79,16 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 		},
 		apply,
 		toggleScope,
-		setSelectors(selectors: Selector[]): void {
+		setSelectors(selectors: Selector[], exclude?: string[]): void {
 			apply(
 				selectors,
 				selectors.length === 0 ? { mode: 'full' } : undefined,
 				null,
 				false,
-				selectors.length > 0 && location.includeMissingUpstream
+				selectors.length > 0 && location.includeMissingUpstream,
+				false,
+				undefined,
+				exclude
 			);
 		},
 		setExclude(exclude: string[]): void {

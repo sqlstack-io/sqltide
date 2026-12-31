@@ -42,6 +42,8 @@
 		mutedIds?: Set<string>;
 		/** Rendered as directly asked for, rather than pulled in by consequence. */
 		emphasisIds?: Set<string>;
+		/** Left out by `--exclude`: drawn apart from the nodes merely read. */
+		excludedIds?: Set<string>;
 		/** Context-specific per-node facts, keyed by node id. */
 		notes?: Map<string, { text: string; tone: 'info' | 'warn' }>;
 		/** Embedded graphs leave ordinary wheel scrolling to their parent page. */
@@ -64,6 +66,7 @@
 		selectedIds = $bindable(new Set<string>()),
 		mutedIds,
 		emphasisIds,
+		excludedIds,
 		notes,
 		embedded = false,
 		fitView = $bindable(undefined),
@@ -110,9 +113,7 @@
 	let appliedKey = $state<string>('');
 
 	const viewTargets = $derived(
-		new Set<string>(
-			graph.nodes.filter((node) => node.logicalType === 'view').map((node) => node.id)
-		)
+		new Set(graph.nodes.filter((node) => node.logicalType === 'view').map((node) => node.id))
 	);
 
 	const layoutKey = $derived(
@@ -122,16 +123,14 @@
 			compactNodes ? 'compact' : 'full',
 			mutedIds?.size ?? 0,
 			emphasisIds?.size ?? 0,
+			[...(excludedIds ?? [])].sort().join(','),
 			// Content, not size: a note flipping from 'rebuilding…' to '554k rows'
 			// must re-render even though the map cardinality is unchanged.
 			[...(notes ?? new Map())].map(([id, note]) => `${id}=${note.text}`).join('|'),
 			graphTopologyKey(graph.nodes, graph.edges),
 			[...groupKeyByNodeId].map(([id, group]) => `${id}:${group}`).join('|'),
 			[...effectiveCollapsed].sort().join(','),
-			Object.entries(nodeFields.value)
-				.filter(([, on]) => on)
-				.map(([key]) => key)
-				.join(',')
+			Object.entries(nodeFields.value).filter(([, on]) => on).map(([key]) => key).join(',')
 		].join('~')
 	);
 	const nodePresentationKey = $derived(
@@ -163,6 +162,7 @@
 				selectedIds,
 				mutedIds,
 				emphasisIds,
+				excludedIds,
 				notes,
 				collapsed: effectiveCollapsed,
 				groupKeyByNodeId,
