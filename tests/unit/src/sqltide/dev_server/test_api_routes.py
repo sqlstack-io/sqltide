@@ -22,6 +22,7 @@ from tests.unit.src.sqltide.dev_server._test_types import (
     DevRefactorTestCase,
     ReadConnectionRouteTestCase,
     ReloadAuthorizationTestCase,
+    SelectionEndpointTestCase,
     SnapshotRefreshPerformanceTestCase,
     StateRouteErrorTestCase,
     StatusEndpointTestCase,
@@ -39,6 +40,82 @@ from tests.unit.src.sqltide.dev_server.helpers import (
 )
 
 _PROXY_PROOF_HEADERS: dict[str, str] = {"X-SQLTide-CSRF": "trusted-proxy"}
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectionEndpointTestCase(
+            description="a bare pipeline name selects its models",
+            select="order_events",
+            exclude="",
+            expected_count=1,
+            expected_keys=("orders_clean",),
+            expected_error_fragment=None,
+        ),
+        SelectionEndpointTestCase(
+            description="a model kind selects every model of that kind",
+            select="kind:table",
+            exclude="",
+            expected_count=1,
+            expected_keys=("orders_clean",),
+            expected_error_fragment=None,
+        ),
+        SelectionEndpointTestCase(
+            description="an unknown name is refused in the command's words",
+            select="model:orders_cleaned",
+            exclude="",
+            expected_count=0,
+            expected_keys=(),
+            expected_error_fragment="Unknown selected model 'orders_cleaned'",
+        ),
+        SelectionEndpointTestCase(
+            description="an exclusion is refused because the commands have no --exclude",
+            select="order_events",
+            exclude="orders_clean",
+            expected_count=0,
+            expected_keys=(),
+            expected_error_fragment="SQLTide has no --exclude",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_selection_when_evaluating_then_it_resolves_like_the_commands(
+    test_case: SelectionEndpointTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    client: NativeTestClient = build_test_client(project_dir=tmp_path)
+
+    response: NativeResponse = client.get(
+        "/api/selection",
+        params={"select": test_case.select, "exclude": test_case.exclude, "limit": 50},
+    )
+    payload: dict[str, object] = response.json()
+    error: dict[str, object] | None = cast(dict[str, object] | None, payload["error"])
+
+    assert response.status_code == 200
+    assert payload["count"] == test_case.expected_count
+    assert tuple(cast(list[str], payload["keys"])) == test_case.expected_keys
+    assert payload["snapshot_id"]
+    if test_case.expected_error_fragment is None:
+        assert error is None
+    else:
+        assert error is not None
+        assert test_case.expected_error_fragment in cast(str, error["message"])
+
+
+def test_given_project_when_reading_selection_vocabulary_then_it_counts_pipelines_and_kinds(
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    client: NativeTestClient = build_test_client(project_dir=tmp_path)
+
+    payload: dict[str, object] = client.get("/api/selection/vocabulary").json()
+
+    assert payload["pipelines"] == [{"value": "order_events", "count": 1}]
+    assert payload["kinds"] == [{"value": "table", "count": 1}]
+    assert payload["tags"] == []
 
 
 @pytest.mark.parametrize(

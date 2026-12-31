@@ -164,6 +164,16 @@ class CompileOutcomeTestCase:
 
 
 @dataclass(frozen=True)
+class SelectionEndpointTestCase:
+    description: str
+    select: str
+    exclude: str
+    expected_count: int
+    expected_keys: tuple[str, ...]
+    expected_error_fragment: str | None
+
+
+@dataclass(frozen=True)
 class StatusEndpointTestCase:
     description: str
     break_compile: bool
