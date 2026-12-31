@@ -1,14 +1,14 @@
 // The copy check over the UI's source, copied from SQLBuild's. Rules: "UI copy" in ui/README.md.
-// It logs every finding and fails only on a finding missing from src/lib/copy-style/baseline.txt,
+// It logs every finding and fails only on a finding missing from scripts/copy-style/baseline.txt,
 // or a baseline entry that no longer occurs, so the baseline can only shrink.
 // `COPY_BASELINE=write npx vitest run tests/lib/copy-style` rewrites it.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { baselineKey, findings, type Finding } from '$lib/copy-style/check';
+import { baselineKey, findings, type Finding } from './check';
 
-const SRC = new URL('../../../src/', import.meta.url).pathname;
-const BASELINE = join(SRC, 'lib/copy-style/baseline.txt');
+const SRC = new URL('../../src/', import.meta.url).pathname;
+const BASELINE = new URL('baseline.txt', import.meta.url).pathname;
 const DAGNET_UI = join(SRC, '../node_modules/@sqlstack/dagnet-ui/src');
 
 /** Source the copy check reads: routes, lib and the views in dagnet-ui, without tests, mocks, the API layer or UI kit primitives. */
@@ -16,12 +16,12 @@ function files(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
 		const path = join(dir, name);
 		const rel = relative(SRC, path);
-		if (statSync(path).isDirectory()) return /^lib\/(api|ui-kit|copy-style)$|\/mock$/.test(rel) ? [] : files(path);
+		if (statSync(path).isDirectory()) return /^lib\/(api|ui-kit)$|\/mock$/.test(rel) ? [] : files(path);
 		return /\.(svelte|ts)$/.test(name) && !/\.test\.ts$/.test(name) ? [path] : [];
 	});
 }
 
-const isLabelFile = (rel: string) => /(^|\/)labels\.ts$|^lib\/status\.ts$/.test(rel);
+const isLabelFile = (rel: string) => /(^|\/)labels\.ts$|^lib\/status\/constants\.ts$/.test(rel);
 
 function scan(): { all: Finding[]; allowed: number } {
 	let allowed = 0;

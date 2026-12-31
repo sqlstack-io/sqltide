@@ -4,7 +4,7 @@
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { plural } from '@sqlstack/ui-kit/counts';
-	import { auditsPassing } from '$lib/status/labels';
+	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';

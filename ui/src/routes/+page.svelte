@@ -51,7 +51,7 @@
 	const hiddenDriftedCount = $derived(drifted.length - visibleDrifted.length);
 	const audits = $derived(auditCounts(project.audits));
 	const projectMode = $derived.by(() => {
-		const modes = new Set(project.pipelines.map((pipeline) => pipeline.mode));
+		const modes: Set<string> = new Set(project.pipelines.map((pipeline) => pipeline.mode));
 		if (modes.size === 0) return 'no pipelines';
 		if (modes.size > 1) return 'mixed modes';
 		return `${[...modes][0]} mode`;

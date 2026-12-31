@@ -3,7 +3,8 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
-	import { sensorStatusLabel, tickLabel } from '$lib/status/labels';
+	import { sensorStatusLabel } from '$lib/status/constants';
+	import { tickLabel } from '$lib/status/main/tick-label';
 	import { base } from '$app/paths';
 	import RadioIcon from '@lucide/svelte/icons/radio';
 	import TimerIcon from '@lucide/svelte/icons/timer';

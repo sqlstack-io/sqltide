@@ -1,6 +1,7 @@
 <script lang="ts">
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import { sensorStatusLabel, tickLabel } from '$lib/status/labels';
+	import { sensorStatusLabel } from '$lib/status/constants';
+	import { tickLabel } from '$lib/status/main/tick-label';
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';

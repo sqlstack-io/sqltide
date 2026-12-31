@@ -12,7 +12,7 @@
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { auditCounts } from '$lib/domain/main/quality/audit-counts';
 	import { auditsForModel } from '$lib/domain/main/quality/audits-for-model';
-	import { auditsPassing } from '$lib/status/labels';
+	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
 	import { formatBytes } from '$lib/formatting/main/format-bytes';
 	import { formatCompact } from '$lib/formatting/main/format-compact';

@@ -5,7 +5,8 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { RUN_MODE_LABEL } from '$lib/domain/constants';
-	import { runLabel, runTone } from '$lib/status/labels';
+	import { runLabel } from '$lib/status/main/run-label';
+	import { runTone } from '$lib/status/main/run-tone';
 	import { onMount } from 'svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import ErrorPreview from '$lib/presentation/components/error-preview.svelte';

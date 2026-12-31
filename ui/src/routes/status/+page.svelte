@@ -1,6 +1,6 @@
 <script lang="ts">
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import { fallbackLabel } from '$lib/status/labels';
+	import { fallbackLabel } from '$lib/status/main/fallback-label';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';

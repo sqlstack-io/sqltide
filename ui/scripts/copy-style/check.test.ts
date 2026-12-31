@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { check, collapse, findings, findCopy } from '$lib/copy-style/check';
+import { check, collapse, findings, findCopy } from './check';
 
 const site = (kind: 'label' | 'value' | 'note' | 'empty', text: string, title?: string) => ({ file: 'x.svelte', line: 1, kind, text, title });
 

@@ -4,7 +4,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
-	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/labels';
+	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/constants';
 	import { base } from '$app/paths';
 	import { onMount } from 'svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { plural } from '@sqlstack/ui-kit/counts';
-	import { auditsPassing, checkResultLabel, checkResultTone } from '$lib/status/labels';
+	import { checkResultLabel, checkResultTone } from '$lib/status/constants';
+	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -39,10 +40,6 @@
 	let filter = $state<Filter>('all');
 	type QualityView = 'audits' | 'tests' | 'history';
 	let qualityView = $state<QualityView>('audits');
-
-	function showView(view: QualityView): void {
-		qualityView = view;
-	}
 
 	// Collapsed by default — the list is far easier to scan, and the row already
 	// carries the outcome. Expand is opt-in.
@@ -235,13 +232,13 @@
 		<SchedulerStatus payload={scheduler.payload} loading={scheduler.loading} error={scheduler.error} />
 	</div>
 	<div class="mt-3 flex items-center gap-2.5 overflow-x-auto border-b border-border px-[18px]">
-		{#each [['audits', 'Audits', audits.total], ['tests', 'Tests', tests.total], ['history', 'Cycle history', null]] as const as [key, label, count] (key)}
+		{#each [{ key: 'audits', label: 'Audits', count: audits.total }, { key: 'tests', label: 'Tests', count: tests.total }, { key: 'history', label: 'Cycle history', count: null }] as { key, label, count } (key)}
 			<button
 				aria-pressed={qualityView === key}
 				class="relative shrink-0 px-3 py-2.5 text-[12.5px] transition-colors {qualityView === key
 					? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-t after:bg-primary after:content-[\'\']'
 					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => showView(key as QualityView)}
+				onclick={() => (qualityView = key as QualityView)}
 			>
 				{label}
 				{#if count !== null}<span class="pl-1 font-mono text-[10.5px] text-[var(--sb-text-faint)]">{count}</span>{/if}

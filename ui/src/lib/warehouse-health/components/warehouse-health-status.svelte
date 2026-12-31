@@ -1,6 +1,6 @@
 <script lang="ts">
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import { warehouseHealthLabel } from '$lib/status/labels';
+	import { warehouseHealthLabel } from '$lib/status/constants';
 	import type { WarehouseHealthStatus } from '$lib/warehouse-health/types';
 	import { warehouseHealthTone } from '$lib/warehouse-health/main/warehouse-health-tone';
 

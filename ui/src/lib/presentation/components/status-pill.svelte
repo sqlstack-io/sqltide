@@ -1,7 +1,7 @@
 <script lang="ts">
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { ModelStatus } from '$lib/domain/types';
-	import { modelStatusHelp, modelStatusLabel, modelStatusTone } from '$lib/status/labels';
+	import { modelStatusHelp, modelStatusLabel, modelStatusTone } from '$lib/status/constants';
 
 	let { status }: { status: ModelStatus } = $props();
 </script>

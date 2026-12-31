@@ -50,13 +50,13 @@ Copy on the screens states facts; explanations belong in tooltips and the docs.
 - Empty states say what is missing in a few words ("No ticks yet."). A second sentence must state
   a consequence.
 - Count with `plural` from `@sqlstack/ui-kit/counts`, and take status words from
-  `src/lib/status/labels.ts`.
+  `src/lib/status/constants.ts`.
 
-`tests/lib/copy-style/copy-style.test.ts` runs with `npm run test` and checks these rules on
+`scripts/copy-style/copy-style.test.ts` runs with `npm run test` and checks these rules on
 `FactRow`, `InspectorSection`, `StatusLabel` and `Panel` props, `label:` and `value:` literals,
 `<th>`, `<dt>`, `<dd>` and `<li>` text, `empty=` attributes and `class="empty"` elements. Each
 `{…}` counts as one word. Mark a deliberate exception on its line or the line before with
-`copy-allow: <reason>`. Findings not yet fixed are listed in `src/lib/copy-style/baseline.txt`,
+`copy-allow: <reason>`. Findings not yet fixed are listed in `scripts/copy-style/baseline.txt`,
 which may only shrink.
 
 From the repository root, `make ui-install ui-build` installs dependencies, builds the static

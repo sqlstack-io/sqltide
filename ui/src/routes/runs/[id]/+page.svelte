@@ -1,10 +1,7 @@
 <script lang="ts">
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
-	import { runLabel } from '$lib/status/labels';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import ErrorView from '$lib/presentation/components/error-view.svelte';
@@ -12,7 +9,6 @@
 	import RunTimeline from '$lib/presentation/components/run-timeline.svelte';
 	import StatementProgress from '$lib/presentation/components/statement-progress.svelte';
 	import { getProject } from '$lib/api/main/project/get-project';
-	import { formatDuration } from '$lib/formatting/main/format-duration';
 	import type { Project } from '$lib/domain/types';
 	import { can } from '$lib/auth/main/can';
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
@@ -21,6 +17,7 @@
 	import { createRunDetail } from '$lib/run-presentation/main/create-run-detail';
 	import type { RunPresentation } from '$lib/run-presentation/types';
 	import DestructionRecoveryAction from './destruction-recovery-action.svelte';
+	import RunTitle from './run-title.svelte';
 
 	const project: Project = getProject();
 	const cancelAllowed = $derived(canAnyPipeline('build.cancel'));
@@ -130,23 +127,15 @@
 	{:else}
 	<!-- header -->
 	<div class="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-[18px] py-3">
-		<a href="{base}/runs" class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[12.5px]">
-			<ArrowLeftIcon size={12} /> Runs
-		</a>
-		<StatusLabel tone={outcomeColor} label={runLabel(outcome)} />
-		<code class="code max-w-full break-all text-[11px]" aria-label="Run ID" title={invocationId}
-			>{invocationId}</code
-		>
-		<code
-			class="bg-[var(--sb-inset)] min-w-0 flex-1 truncate rounded-[4px] border border-border px-2.5 py-1 font-mono text-[11px]"
-			>$ {displayCommand}</code
-		>
-		<span class="text-muted-foreground shrink-0 font-mono text-[11px]">
-			{#if durationSeconds !== null}{formatDuration(durationSeconds)}{/if}
-			{#if statementSummary !== null}
-				· {statementSummary} {record?.command === 'audit' || startedEvent?.command === 'audit' ? 'audits' : 'statements'}
-			{/if}
-		</span>
+		<RunTitle
+			{invocationId}
+			{outcome}
+			tone={outcomeColor}
+			{displayCommand}
+			{durationSeconds}
+			{statementSummary}
+			unit={record?.command === 'audit' || startedEvent?.command === 'audit' ? 'audits' : 'statements'}
+		/>
 		{#if retryHref}
 			<a
 				href={retryHref}

@@ -27,7 +27,7 @@
 
 	let query = $state('');
 	const shown = $derived.by(() => {
-		const q = query.trim().toLowerCase();
+		const q: string = query.trim().toLowerCase();
 		if (!q) return users.state.users;
 		return users.state.users.filter((user) =>
 			[user.username, user.displayName ?? '', user.email ?? '', ...user.roles].some((text) =>
@@ -92,10 +92,11 @@
 	}
 
 	async function submitCreate(): Promise<void> {
-		const username = users.state.form.username.trim();
+		// The server lowercases names, so pick the account that is new rather than matching the typed name.
+		const before: Set<string> = new Set(users.state.users.map((user) => user.id));
 		await users.create();
 		if (users.state.error !== null) return;
-		const created = users.state.users.find((user) => user.username === username);
+		const created: AdminUser | undefined = users.state.users.find((user) => !before.has(user.id));
 		if (created) pick(created);
 		else adding = false;
 	}
@@ -127,11 +128,12 @@
 		const succeeded: boolean = await users.resetPassword(resetUser, resetPassword);
 		resetting = false;
 		if (succeeded) resetUser = null;
+		else resetError = users.state.error;
 	}
 
 	/** Escape closes the panel, but not while the password dialog is open. */
 	function escape(event: KeyboardEvent): void {
-		if (event.key !== 'Escape' || resetUser) return;
+		if (event.key !== 'Escape' || event.defaultPrevented || resetUser) return;
 		if (adding || selectedUser) closePanel();
 	}
 

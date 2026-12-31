@@ -1,11 +1,10 @@
 // The words and colours for every status the UI shows, so one state reads the same on every page.
 import type { ModelStatus } from '$lib/domain/types';
 import type { WarehouseHealthStatus } from '$lib/warehouse-health/types';
-
-export type StatusTone = string;
+import type { CheckResult, StatusTone } from './types';
 
 const SUCCESS = 'var(--sb-success)';
-const WARNING = 'var(--sb-warning)';
+export const WARNING = 'var(--sb-warning)';
 const ERROR = 'var(--sb-error)';
 const ACTIVE = 'var(--sb-secondary)';
 const NEUTRAL = 'var(--sb-text-faint)';
@@ -33,9 +32,6 @@ export const runStatusTone: Record<string, StatusTone> = {
 	presumed_failed: WARNING
 };
 
-/** An audit's or test's latest result. */
-export type CheckResult = 'passed' | 'failed' | 'warning' | 'warming_up' | 'not_run';
-
 export const checkResultLabel: Record<CheckResult, string> = {
 	passed: 'Passed',
 	failed: 'Failed',
@@ -58,15 +54,6 @@ export const warehouseHealthLabel: Record<WarehouseHealthStatus, string> = {
 	critical: 'Critical',
 	unknown: 'Unknown'
 };
-
-/** A run status the map does not know, such as one a newer server sends, in sentence case. */
-export const fallbackLabel = (status: string) => {
-	const words = status.replace(/_/g, ' ');
-	return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
-export const runLabel = (status: string) => runStatusLabel[status] ?? fallbackLabel(status);
-export const runTone = (status: string) => runStatusTone[status] ?? WARNING;
 
 /** A model's freshness, with what each state means as its tooltip. */
 export const modelStatusLabel: Record<ModelStatus, string> = {
@@ -95,10 +82,6 @@ export const modelStatusHelp: Record<ModelStatus, string> = {
 	unknown: 'No freshness policy',
 	source: 'Stream source'
 };
-
-/** Audits as SQLBuild counts them: how many pass, of how many there are. */
-export const auditsPassing = (counts: { passing: number; total: number }) =>
-	`${counts.passing} passing of ${counts.total}`;
 
 /** A deployment's state in the deployments list and on its page. */
 export const deploymentStateLabel: Record<string, string> = {
@@ -132,5 +115,3 @@ export const tickStatusLabel: Record<string, string> = {
 	dead_lettered: 'Dead-lettered',
 	started: 'Started'
 };
-
-export const tickLabel = (status: string) => tickStatusLabel[status] ?? fallbackLabel(status);

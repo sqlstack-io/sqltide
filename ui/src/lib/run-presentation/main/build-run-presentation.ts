@@ -4,7 +4,7 @@ import { labelRunEvent } from '$lib/run-presentation/_helpers/run-event-label';
 import { buildRunGraph } from '$lib/run-presentation/_helpers/run-graph';
 import { buildRunEventLabelContext } from '$lib/run-presentation/_helpers/run-step-counts';
 import { buildTimeline } from '$lib/run-presentation/_helpers/timeline';
-import { runTone } from '$lib/status/labels';
+import { runTone } from '$lib/status/main/run-tone';
 import type {
 	RunActivityPresentation,
 	RunEventLabelContext,
