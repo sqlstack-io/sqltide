@@ -19,10 +19,9 @@ import {
 import { daysBetween } from '$lib/formatting/main/days-between';
 import { formatEngineFamily } from '$lib/formatting/main/format-engine-family';
 import type { Graph, GraphEdge, GraphNode } from '$lib/lineage/types';
-import type { Plan, Selector } from '$lib/planning/types';
+import type { Plan } from '$lib/planning/types';
 import type { WarehouseHealth } from '$lib/warehouse-health/types';
 
-type PlanEntryReason = Plan['entries'][number]['reason'];
 type ReconstructionState = ReconstructionCoverage['state'];
 type IngestHealthState = 'healthy' | 'behind' | 'error' | 'partial' | 'no_kafka';
 
@@ -570,90 +569,7 @@ function streamTree(project: Project, pipelineName: string): StreamTreeRow[] {
 	return rows;
 }
 
-// ─── selection & closure ─────────────────────────────────────────────────────
-
-function parseSelector(token: string): Selector | null {
-	const trimmed: string = token.trim();
-	if (!trimmed) return null;
-	if (trimmed.startsWith('pipeline:')) {
-		const name: string = trimmed.slice('pipeline:'.length);
-		return name ? { kind: 'pipeline', name } : null;
-	}
-	if (trimmed.startsWith('model:')) {
-		const name: string = trimmed.slice('model:'.length);
-		return name ? { kind: 'model', name } : null;
-	}
-	return { kind: 'model', name: trimmed };
-}
-
-function selectorToken(selector: Selector): string {
-	return selector.kind === 'pipeline' ? `pipeline:${selector.name}` : selector.name;
-}
-
-/** Downstream neighbours across every edge type. */
-function downstreamMap(project: Project): Map<string, string[]> {
-	const map = new Map<string, string[]>();
-	for (const model of project.models) {
-		for (const ref of model.refs) {
-			if (ref.isSource) continue;
-			const bucket: string[] = map.get(ref.name) ?? [];
-			bucket.push(model.name);
-			map.set(ref.name, bucket);
-		}
-	}
-	return map;
-}
-
-type Closure = {
-	/** Exactly what the selectors named. */
-	selected: Set<string>;
-	/** Selected plus every downstream model. Direct plans are never pruned. */
-	all: Set<string>;
-	reasonByModel: Map<string, PlanEntryReason>;
-};
-
-function resolveClosure(project: Project, selectors: Selector[]): Closure {
-	const selected = new Set<string>();
-
-	if (selectors.length === 0) {
-		const all = new Set<string>(project.models.map((model) => model.name));
-		const reasonByModel = new Map<string, PlanEntryReason>();
-		for (const name of all) reasonByModel.set(name, 'all_models');
-		return { selected: all, all, reasonByModel };
-	}
-
-	for (const selector of selectors) {
-		// Names are globally unique across pipelines and models, so a bare token
-		// resolves to whichever it is; a bare pipeline name needs no pipeline: prefix.
-		if (selector.kind === 'pipeline') {
-			for (const model of modelsInPipeline(project, selector.name)) selected.add(model.name);
-		} else if (modelByName(project, selector.name)) {
-			selected.add(selector.name);
-		} else if (pipelineByName(project, selector.name)) {
-			for (const model of modelsInPipeline(project, selector.name)) selected.add(model.name);
-		}
-	}
-
-	const downstream: Map<string, string[]> = downstreamMap(project);
-	const all = new Set<string>(selected);
-	const stack: string[] = [...selected];
-	while (stack.length) {
-		const current: string = stack.pop() as string;
-		for (const child of downstream.get(current) ?? []) {
-			if (!all.has(child)) {
-				all.add(child);
-				stack.push(child);
-			}
-		}
-	}
-
-	const reasonByModel = new Map<string, PlanEntryReason>();
-	for (const name of all) {
-		reasonByModel.set(name, selected.has(name) ? 'selected' : 'downstream_of_selected');
-	}
-
-	return { selected, all, reasonByModel };
-}
+// ─── dependency order ─────────────────────────────────────────────────────────
 
 /** Dependency order (inputs first). Used for creation; reversed for teardown. */
 function topologicalModelOrder(project: Project, names: Set<string>): string[] {
@@ -973,9 +889,6 @@ export const domainDerivations = {
 	buildLogicalGraph,
 	buildPhysicalGraph,
 	streamTree,
-	parseSelector,
-	selectorToken,
-	resolveClosure,
 	topologicalModelOrder,
 	reconstructionCoverage,
 	rootSourceFor,

@@ -30,21 +30,18 @@ describe('build plan command', () => {
 		expect(buildPlanCommand(parts({}))).toBe('sqt build');
 	});
 
-	it('given model and pipeline selectors when built then each becomes a --select token', () => {
-		const selectors: Selector[] = [
-			{ kind: 'model', name: 'orders' },
-			{ kind: 'pipeline', name: 'pl__payments' }
-		];
+	it('given selectors when built then each becomes a --select token as written', () => {
+		const selectors: Selector[] = ['orders', 'pipeline:pl__payments', '+kind:view'];
 
 		expect(buildPlanCommand(parts({ selectors }))).toBe(
-			'sqt build --select orders pipeline:pl__payments'
+			'sqt build --select orders pipeline:pl__payments +kind:view'
 		);
 	});
 
 	it('given a replay start time when built then --start-time follows the selection', () => {
 		const built: string = buildPlanCommand(
 			parts({
-				selectors: [{ kind: 'model', name: 'orders' }],
+				selectors: ['orders'],
 				replayWindow: { mode: 'from', startTime: '2026-08-10T12:00:00.000Z' }
 			})
 		);
@@ -55,7 +52,7 @@ describe('build plan command', () => {
 	it('given a resolved virtual plan when built then its deployment id is appended', () => {
 		const built: string = buildPlanCommand(
 			parts({
-				selectors: [{ kind: 'model', name: 'orders' }],
+				selectors: ['orders'],
 				plan: virtualPlan('20260811T120000Z_plan')
 			})
 		);
@@ -66,7 +63,7 @@ describe('build plan command', () => {
 	it('given a re-plan still in flight when built then the stale deployment id is withheld', () => {
 		const built: string = buildPlanCommand(
 			parts({
-				selectors: [{ kind: 'model', name: 'orders' }],
+				selectors: ['orders'],
 				plan: virtualPlan('20260811T120000Z_plan'),
 				planLoading: true
 			})
@@ -77,7 +74,7 @@ describe('build plan command', () => {
 
 	it('given a resolved direct plan when built then no deployment id is emitted', () => {
 		const built: string = buildPlanCommand(
-			parts({ selectors: [{ kind: 'model', name: 'orders' }], plan: directPlan() })
+			parts({ selectors: ['orders'], plan: directPlan() })
 		);
 
 		expect(built).toBe('sqt build --select orders');
@@ -86,7 +83,7 @@ describe('build plan command', () => {
 	it('given accepted confirmations when built then each trails as a --confirm flag', () => {
 		const built: string = buildPlanCommand(
 			parts({
-				selectors: [{ kind: 'model', name: 'orders' }],
+				selectors: ['orders'],
 				acceptedConfirmations: ['drop-orders', 'drop-lineitems']
 			})
 		);
@@ -111,7 +108,7 @@ describe('build plan command', () => {
 		expect(
 			buildPlanCommand(
 				parts({
-					selectors: [{ kind: 'model', name: 'orders' }],
+					selectors: ['orders'],
 					changed: true
 				})
 			)

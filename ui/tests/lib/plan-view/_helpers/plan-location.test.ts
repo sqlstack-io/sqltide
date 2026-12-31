@@ -16,7 +16,7 @@ describe('plan location', () => {
 
 		const next: URL = writePlanSelection(
 			current,
-			[{ kind: 'model', name: 'payments' }],
+			['payments'],
 			{ mode: 'from', startTime: '2026-08-10T12:00:00Z' }
 		);
 

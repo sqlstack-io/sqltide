@@ -11,7 +11,7 @@ describe('plan command', () => {
 		expect(parsed.deploymentId).toBe('20260811T120000Z_plan');
 		expect(parsed.changed).toBe(false);
 		expect(parsed.includeMissingUpstream).toBe(false);
-		expect(parsed.selectors).toEqual([{ kind: 'model', name: 'orders' }]);
+		expect(parsed.selectors).toEqual(['orders']);
 		expect(parsed.replayWindow).toEqual({
 			mode: 'from',
 			startTime: '2026-08-10T12:00:00.000Z'
@@ -20,14 +20,10 @@ describe('plan command', () => {
 
 	it('given one --select flag with several names when parsing then every name becomes a selector', () => {
 		const parsed: ReturnType<typeof parsePlanCommand> = parsePlanCommand(
-			'sqt build --select orders pipeline:pl__payments revenue'
+			'sqt build --select orders pipeline:pl__payments +revenue kind:view'
 		);
 
-		expect(parsed.selectors).toEqual([
-			{ kind: 'model', name: 'orders' },
-			{ kind: 'pipeline', name: 'pl__payments' },
-			{ kind: 'model', name: 'revenue' }
-		]);
+		expect(parsed.selectors).toEqual(['orders', 'pipeline:pl__payments', '+revenue', 'kind:view']);
 	});
 
 	it('given changed and missing-upstream flags when parsed then both modes are retained', () => {

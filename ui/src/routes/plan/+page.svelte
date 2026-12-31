@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import RotateIcon from '@lucide/svelte/icons/rotate-ccw';
@@ -8,7 +9,8 @@
 	import TerminalIcon from '@lucide/svelte/icons/terminal';
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
-	import SelectionCombobox from '$lib/presentation/components/plan/selection-combobox.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
+	import { createSelection } from '@sqlstack/dagnet-ui/selection/state.svelte';
 	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
 	import ReplayWindowControl from '$lib/presentation/components/plan/replay-window.svelte';
 	import CopyCommandButton from '$lib/presentation/components/plan/copy-command-button.svelte';
@@ -44,6 +46,21 @@
 	});
 	const location = $derived(planSelection.location);
 	const selectors = $derived(location.selectors);
+	// The bar holds the text being typed; the plan follows it once the server reads it without a problem.
+	const selection = createSelection({ initial: { select: untrack(() => selectors.join(' ')), exclude: '' } });
+	const selectionNames = $derived([
+		...project.pipelines.map((pipeline) => ({ value: pipeline.name, hint: 'pipeline' })),
+		...project.models.map((model) => ({ value: model.name, hint: model.pipeline }))
+	]);
+	$effect(() => {
+		const typed: string[] = selection.select.split(/\s+/).filter(Boolean);
+		if (selection.problem || typed.join(' ') === selectors.join(' ')) return;
+		planSelection.setSelectors(typed);
+	});
+	$effect(() => {
+		const current: string = selectors.join(' ');
+		if (current !== selection.select.split(/\s+/).filter(Boolean).join(' ')) selection.select = current;
+	});
 	const changed = $derived(location.changed);
 	const allModels = $derived(page.url.searchParams.get('all') === '1' && !changed && !selectors.length);
 	const mixed = $derived(page.url.searchParams.get('mixed') === '1');
@@ -248,13 +265,7 @@
 			</Popover.Root>
 		</div>
 
-		<SelectionCombobox
-			id="plan-selection"
-			labelledby="plan-selection-label"
-			{project}
-			{selectors}
-			onchange={planSelection.setSelectors}
-		/>
+		<SelectionBar {selection} names={selectionNames} total={project.models.length} build={false} copy={false} />
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2">
 			<button
 				type="button"
