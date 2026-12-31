@@ -65,11 +65,11 @@
 		<div class="flex items-center gap-2.5 border-b border-border px-[18px] py-2.5">
 			<a
 				href="{base}/sources"
-				class="text-muted-foreground hover:text-foreground flex items-center gap-1 font-mono text-[11px]"
+				class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
 				><ArrowLeftIcon size={12} /> Sources</a
 			>
 			<span class="text-[var(--sb-text-faint)]">/</span>
-			<span class="sb-tag">{source.kind === 'kafka' ? 'managed by SQLTide' : 'adopted'}</span>
+			<span class="sb-tag">{source.kind === 'kafka' ? 'Managed by SQLTide' : 'Adopted'}</span>
 			<span class="sb-tag code">{source.boundaryMode}</span>
 			{#if source.kind === 'kafka'}
 				<a
@@ -93,9 +93,7 @@
 						Reconstruction horizon
 					</div>
 					{#if source.retentionDays === null}
-						<div class="font-mono text-[13px]" style:color="var(--sb-success)">
-							no TTL — retained indefinitely
-						</div>
+						<div class="text-[13px]" style:color="var(--sb-success)">No TTL · retained indefinitely</div>
 					{:else}
 						<div class="flex items-baseline gap-3">
 							<span class="font-display text-[26px] font-semibold leading-none"
@@ -114,8 +112,7 @@
 						<div
 							class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 						>
-							Reconstruction coverage
-							<span class="normal-case tracking-normal">— held history vs rebuildable history</span>
+							<span title="History each model holds, against what the source can rebuild">Reconstruction coverage</span>
 						</div>
 
 						<div class="overflow-hidden rounded-[4px] border border-border">

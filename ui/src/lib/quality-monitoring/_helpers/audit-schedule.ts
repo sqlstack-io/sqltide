@@ -7,15 +7,15 @@ import type {
 } from '$lib/quality-monitoring/types';
 
 export function auditScheduleLabel(item: AuditScheduleItem, warehouseNow: string): string {
-	if (item.state === 'blocked') return 'blocked';
-	if (item.state === 'running') return 'running';
-	if (item.state === 'not_materialized') return 'not materialized';
-	if (!item.scheduledFor) return 'schedule unavailable';
-	if (item.state === 'due') return `due ${formatAgo(item.scheduledFor, warehouseNow)}`;
+	if (item.state === 'blocked') return 'Blocked';
+	if (item.state === 'running') return 'Running';
+	if (item.state === 'not_materialized') return 'Not materialized';
+	if (!item.scheduledFor) return 'Schedule unavailable';
+	if (item.state === 'due') return `Due ${formatAgo(item.scheduledFor, warehouseNow)}`;
 	if (item.state === 'warming_up') {
-		return `warms up in ${until(item.scheduledFor, warehouseNow)}`;
+		return `Warms up in ${until(item.scheduledFor, warehouseNow)}`;
 	}
-	return `next in ${until(item.scheduledFor, warehouseNow)}`;
+	return `Next in ${until(item.scheduledFor, warehouseNow)}`;
 }
 
 export function auditScheduleColor(state: AuditScheduleState): string {

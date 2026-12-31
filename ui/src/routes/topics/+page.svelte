@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { base } from '$app/paths';
-	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
+	import Checkbox from '@sqlstack/ui-kit/checkbox/checkbox.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import { formatBytes } from '$lib/formatting/main/format-bytes';
 	import { formatCompact } from '$lib/formatting/main/format-compact';
 	import { formatInteger } from '$lib/formatting/main/format-integer';
-	import { formatClock } from '$lib/formatting/main/format-clock';
 	import { createTopicBrowserState } from '$lib/topic-browser/main/create-topic-browser-state.svelte';
 	import type { TopicItem } from '$lib/topic-browser/types';
 
@@ -40,17 +41,21 @@
 	const totalPartitions = $derived(
 		visibleTopics.reduce((sum, topic) => sum + (topic.partitions ?? 0), 0)
 	);
+	const columns: TableColumn[] = [
+		{ id: 'topic', label: 'Topic', minWidth: 220 },
+		{ id: 'partitions', label: 'Partitions', width: '100px', align: 'right' },
+		{ id: 'replication', label: 'Replication', width: '100px', align: 'right' },
+		{ id: 'source', label: 'Source', minWidth: 180 },
+		{ id: 'lag', label: 'Landing lag', width: '120px', align: 'right', title: 'From the warehouse; managed topics only' },
+		{ id: 'rows', label: 'Retained rows', width: '130px', align: 'right', title: 'From the warehouse; managed topics only' },
+		{ id: 'size', label: 'Retained size', width: '130px', align: 'right', title: 'From the warehouse; managed topics only' }
+	];
 	const managedCount = $derived(
 		visibleTopics.filter((topic) => topic.sources.length > 0).length
 	);
 </script>
 
-<AppTopbar title="Topics">
-	<div class="text-muted-foreground flex items-center gap-1.5 whitespace-nowrap text-[12px] max-md:hidden">
-		{#if loading}<RefreshCwIcon size={12} class="animate-spin" /> Refreshing{/if}
-		{#if topicsStore.updatedAt !== null}updated {formatClock(new Date(topicsStore.updatedAt).toISOString())}{/if}
-	</div>
-</AppTopbar>
+<AppTopbar title="Topics" onrefresh={() => topicsStore.refresh()} />
 
 <div class="min-h-0 flex-1 overflow-auto">
 	<div class="flex flex-col gap-3 px-[18px] py-3">
@@ -86,15 +91,10 @@
 					</div>
 				</div>
 				{#if payload && payload.pendingBrokers.length > 0}
-					<span class="text-muted-foreground font-mono text-[10.5px]">
-						reading broker metadata from {payload.pendingBrokers.join(', ')}…
+					<span class="text-muted-foreground text-[12px]">
+						Reading {payload.pendingBrokers.join(', ')}…
 					</span>
 				{/if}
-				<button
-					class="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1 rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px]"
-					onclick={() => void topicsStore.refresh()}
-					><RefreshCwIcon size={11} class={loading ? 'animate-spin' : ''} /> refresh</button
-				>
 			</div>
 
 			{#if error}
@@ -107,105 +107,89 @@
 				</div>
 			{/if}
 
-			<div class="flex items-center gap-2">
+			<div class="flex flex-wrap items-center gap-3">
 				<input
 					bind:value={query}
-					placeholder="search topics…"
-					class="bg-[var(--sb-inset)] w-[240px] rounded-[4px] border border-border px-2.5 py-1 font-mono text-[11px] outline-none focus:border-[var(--primary)]"
+					placeholder="Search topics"
+					aria-label="Search topics"
+					class="bg-[var(--sb-inset)] w-[240px] max-w-full rounded-[var(--radius)] border border-border px-2.5 py-1 text-[12.5px] outline-none focus:border-[var(--primary)]"
 				/>
-				<label class="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px]">
-					<input type="checkbox" bind:checked={showUnmanaged} />
-					unmanaged topics ({formatInteger(unmanagedCount)})
+				<label class="text-muted-foreground flex items-center gap-2 text-[12.5px]">
+					<Checkbox bind:checked={showUnmanaged} aria-label="Unmanaged topics ({formatInteger(unmanagedCount)})" />
+					Unmanaged topics ({formatInteger(unmanagedCount)})
 				</label>
 				{#if showUnmanaged}
-					<label class="text-muted-foreground flex items-center gap-1.5 font-mono text-[10.5px]">
-						<input type="checkbox" bind:checked={showInternal} /> internal topics
+					<label class="text-muted-foreground flex items-center gap-2 text-[12.5px]">
+						<Checkbox bind:checked={showInternal} aria-label="Internal topics" /> Internal topics
 					</label>
 				{/if}
 			</div>
 
-			<div class="overflow-hidden rounded-[4px] border border-border">
-				<table class="w-full min-w-[860px] text-left">
-					<thead>
-						<tr
-							class="text-muted-foreground border-b border-border text-[12px] font-medium"
-						>
-							<th class="px-3 py-2 font-medium">Topic</th>
-							<th class="px-3 py-2 font-medium">Partitions</th>
-							<th class="px-3 py-2 font-medium">Replication</th>
-							<th class="px-3 py-2 font-medium">Source</th>
-							<th class="px-3 py-2 font-medium">Landing lag</th>
-							<th class="px-3 py-2 font-medium">Retained rows</th>
-							<th class="px-3 py-2 font-medium">Retained size</th>
+			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
+				<DataTable
+					{columns}
+					rows={visibleTopics}
+					key={(topic) => topic.name}
+					loading={loading && !payload}
+					empty="No topics match"
+					label="Topics"
+					class="static"
+					embedded
+				>
+					{#snippet row(topic)}
+						<tr>
+							<td class="code text-[11.5px]">
+								{#if topic.sources.length > 0}
+									<a
+										href="{base}/sources/{topic.sources[0].name}/messages"
+										class="text-primary hover:underline"
+										title="Browse landed messages">{topic.name}</a
+									>
+								{:else}
+									{topic.name}
+								{/if}
+								{#if topic.internal}<span class="sb-tag ml-1.5">Internal</span>{/if}
+							</td>
+							<td class="text-muted-foreground code text-[11.5px]"
+								>{topic.partitions === null ? '—' : formatInteger(topic.partitions)}</td
+							>
+							<td class="text-muted-foreground code text-[11.5px]"
+								>{topic.replicationFactor === null ? '—' : topic.replicationFactor}</td
+							>
+							<td>
+								{#if topic.sources.length === 0}
+									<span class="text-[var(--sb-text-faint)] text-[12px]">Not managed</span>
+								{:else}
+									{#each topic.sources as sourceLink (sourceLink.name)}
+										<a
+											href="{base}/sources/{sourceLink.name}/messages"
+											class="text-primary code mr-2 text-[11.5px] hover:underline"
+											title="Browse landed messages">{sourceLink.name}</a
+										>
+									{/each}
+								{/if}
+							</td>
+							<td class="code text-[11.5px]">
+								{#if topic.lagMessages === null}
+									<span class="text-[var(--sb-text-faint)]">—</span>
+								{:else}
+									<span
+										style:color={topic.lagMessages > 0
+											? 'var(--sb-warning)'
+											: 'var(--foreground)'}>{formatCompact(topic.lagMessages)} msg</span
+									>
+								{/if}
+							</td>
+							<td class="text-muted-foreground code text-[11.5px]"
+								>{topic.retainedRows === null ? '—' : formatCompact(topic.retainedRows)}</td
+							>
+							<td class="text-muted-foreground code text-[11.5px]"
+								>{topic.retainedBytes === null ? '—' : formatBytes(topic.retainedBytes)}</td
+							>
 						</tr>
-					</thead>
-					<tbody>
-						{#if loading && !payload}
-							<tr><td colspan="7" class="text-muted-foreground px-3 py-6 text-center font-mono text-[11px]">reading broker metadata…</td></tr>
-						{:else if visibleTopics.length === 0}
-							<tr><td colspan="7" class="text-muted-foreground px-3 py-6 text-center font-mono text-[11px]">no topics match</td></tr>
-						{:else}
-							{#each visibleTopics as topic (topic.name)}
-								<tr class="border-b border-[var(--border-subtle)] last:border-b-0">
-									<td class="code px-3 py-1.5 text-[11.5px]">
-										{#if topic.sources.length > 0}
-											<a
-												href="{base}/sources/{topic.sources[0].name}/messages"
-												class="text-primary hover:underline"
-												title="browse landed messages">{topic.name}</a
-											>
-										{:else}
-											{topic.name}
-										{/if}
-										{#if topic.internal}<span class="sb-tag ml-1.5">internal</span>{/if}
-									</td>
-									<td class="text-muted-foreground code px-3 py-1.5 text-[11.5px]"
-										>{topic.partitions === null ? '—' : formatInteger(topic.partitions)}</td
-									>
-									<td class="text-muted-foreground code px-3 py-1.5 text-[11.5px]"
-										>{topic.replicationFactor === null ? '—' : topic.replicationFactor}</td
-									>
-									<td class="px-3 py-1.5">
-										{#if topic.sources.length === 0}
-											<span class="text-[var(--sb-text-faint)] font-mono text-[10.5px]">not managed</span>
-										{:else}
-											{#each topic.sources as sourceLink (sourceLink.name)}
-												<a
-													href="{base}/sources/{sourceLink.name}/messages"
-													class="text-primary code mr-2 text-[11.5px] hover:underline"
-													title="browse landed messages">{sourceLink.name}</a
-												>
-											{/each}
-										{/if}
-									</td>
-									<td class="code px-3 py-1.5 text-[11.5px]">
-										{#if topic.lagMessages === null}
-											<span class="text-[var(--sb-text-faint)]">—</span>
-										{:else}
-											<span
-												style:color={topic.lagMessages > 0
-													? 'var(--sb-warning)'
-													: 'var(--foreground)'}>{formatCompact(topic.lagMessages)} msg</span
-											>
-										{/if}
-									</td>
-									<td class="text-muted-foreground code px-3 py-1.5 text-[11.5px]"
-										>{topic.retainedRows === null ? '—' : formatCompact(topic.retainedRows)}</td
-									>
-									<td class="text-muted-foreground code px-3 py-1.5 text-[11.5px]"
-										>{topic.retainedBytes === null ? '—' : formatBytes(topic.retainedBytes)}</td
-									>
-								</tr>
-							{/each}
-						{/if}
-					</tbody>
-				</table>
+					{/snippet}
+				</DataTable>
 			</div>
-
-			<p class="text-[var(--sb-text-faint)] pb-4 font-mono text-[10.5px]">
-				Landing lag, retained rows, and size come from the warehouse and exist only for managed
-				topics. Unmanaged topics are inventory-only.
-			</p>
 		{/if}
 	</div>
 </div>

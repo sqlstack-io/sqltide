@@ -99,6 +99,7 @@ function streamPresentationChanged(node: Node, domain: GraphNode): boolean {
 		data.rowsPerSecond !== domain.rowsPerSecond ||
 		data.failingChecks !== domain.failingChecks ||
 		data.warningChecks !== domain.warningChecks ||
+		data.passingChecks !== domain.passingChecks ||
 		data.totalChecks !== domain.totalChecks ||
 		data.drift !== domain.drift ||
 		data.anchor !== domain.anchor

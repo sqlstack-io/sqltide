@@ -192,7 +192,7 @@
 				onpointerdown={() => (open = true)}
 				oninput={onInput}
 				onkeydown={onKeydown}
-				placeholder={selectors.length ? 'add another…' : 'pick pipelines or models…'}
+				placeholder={selectors.length ? 'Add another…' : 'Pick pipelines or models…'}
 				class="min-w-0 flex-1 bg-transparent py-0.5 font-mono text-[11.5px] outline-none"
 			/>
 		</div>

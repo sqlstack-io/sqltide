@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import ClockIcon from '@lucide/svelte/icons/clock-3';
 	import { formatDuration } from '$lib/formatting/main/format-duration';
 	import { auditScheduleColor } from '$lib/quality-monitoring/_helpers/audit-schedule';
@@ -12,17 +13,17 @@
 
 	const display = $derived.by(() => {
 		if (!payload) return null;
-		if (!payload.enabled) return { label: 'Disabled for this target', state: 'disabled' as const, detail: null };
+		if (!payload.enabled) return { label: 'Disabled', state: 'disabled' as const, detail: null };
 		if (payload.state === 'blocked') {
 			return {
-				label: 'Paused after the latest failed direct build',
+				label: 'Paused · build failed',
 				state: 'blocked' as const,
-				detail: 'A successful direct build will resume scheduled audits.'
+				detail: 'Resumes after a successful direct build.'
 			};
 		}
 		if (payload.health.state === 'backing_off') {
 			return {
-				label: 'Retrying after a scheduler error',
+				label: 'Retrying',
 				state: 'backing_off' as const,
 				detail: payload.health.latestError
 			};
@@ -36,21 +37,21 @@
 		}
 		if (payload.health.state === 'blocked') {
 			return {
-				label: 'Paused while a build is running',
+				label: 'Paused · build running',
 				state: 'blocked' as const,
-				detail: 'Scheduled audits resume when the active build finishes.'
+				detail: 'Resumes when the build finishes.'
 			};
 		}
 		if (payload.health.runningAuditCount > 0) {
 			return {
-				label: `${payload.health.runningAuditCount} audit${payload.health.runningAuditCount === 1 ? '' : 's'} running`,
+				label: `${plural(payload.health.runningAuditCount, 'audit')} running`,
 				state: 'running' as const,
 				detail: null
 			};
 		}
 		if (payload.dueCount > 0) {
 			return {
-				label: `${payload.dueCount} audit${payload.dueCount === 1 ? '' : 's'} due`,
+				label: `${plural(payload.dueCount, 'audit')} due`,
 				state: 'due' as const,
 				detail: null
 			};

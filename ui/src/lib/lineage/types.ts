@@ -29,6 +29,7 @@ export type GraphNode = {
 	rowsPerSecond: number | null;
 	failingChecks: number;
 	warningChecks: number;
+	passingChecks: number;
 	totalChecks: number;
 	drift: boolean;
 	deployment?: NodeDeployment | null;

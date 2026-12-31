@@ -74,19 +74,19 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     assert check_by_name[passing_name]["status"] == "passed"
     assert check_by_name[warning_name]["status"] == "warning"
     assert check_by_name[failing_name]["status"] == "failed"
-    expect(page.get_by_role("button", name="Audits 1/3", exact=True)).to_be_visible()
+    expect(page.get_by_test_id("quality-summary")).to_contain_text("1 passing of 3")
     expect(page.get_by_text(f"{test_case.expected_warning} warning", exact=True)).to_be_visible()
     expect(page.get_by_text(f"{test_case.expected_failing} failed", exact=True)).to_be_visible()
 
     passing_row: Locator = page.locator(f'[data-quality-name="{passing_name}"]')
     warning_row: Locator = page.locator(f'[data-quality-name="{warning_name}"]')
     failing_row: Locator = page.locator(f'[data-quality-name="{failing_name}"]')
-    expect(passing_row).to_contain_text("pass")
-    expect(passing_row).not_to_contain_text("error")
-    expect(warning_row).to_contain_text("warning")
-    expect(warning_row).to_contain_text("1 rows")
-    expect(failing_row).to_contain_text("error")
-    expect(failing_row).to_contain_text("1 rows")
+    expect(passing_row).to_contain_text("Passed")
+    expect(passing_row).not_to_contain_text("Error")
+    expect(warning_row).to_contain_text("Warning")
+    expect(warning_row).to_contain_text("1 row")
+    expect(failing_row).to_contain_text("Error")
+    expect(failing_row).to_contain_text("1 row")
 
     warning_expand: Locator = page.get_by_role(
         "button", name=f"Expand audit {warning_name}", exact=True
@@ -109,12 +109,12 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
             urlparse(response.url).path == "/api/checks/run" and response.request.method == "POST"
         )
     ) as manual_info:
-        page.get_by_role("button", name="run audit", exact=True).click()
+        page.get_by_role("button", name="Run audit", exact=True).click()
     manual_payload: dict[str, object] = manual_info.value.json()
     assert manual_payload["name"] == warning_name
     assert manual_payload["passed"] is True
-    expect(warning_row).to_contain_text("pass")
-    expect(page.get_by_role("button", name="Audits 2/3", exact=True)).to_be_visible()
+    expect(warning_row).to_contain_text("Passed")
+    expect(page.get_by_test_id("quality-summary")).to_contain_text("2 passing of 3")
     expect(page.get_by_text("1 warning", exact=True)).to_have_count(0)
 
     page.get_by_role("button", name="Failing", exact=True).click()
@@ -135,7 +135,7 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     for audit_name in audit_names:
         expect(page.locator(f'[data-quality-name="{audit_name}"]')).to_have_count(1)
     page.reload(wait_until="domcontentloaded")
-    expect(page.get_by_role("button", name="Audits 2/3", exact=True)).to_be_visible()
+    expect(page.get_by_test_id("quality-summary")).to_contain_text("2 passing of 3")
     for audit_name in audit_names:
         expect(page.locator(f'[data-quality-name="{audit_name}"]')).to_have_count(1)
 

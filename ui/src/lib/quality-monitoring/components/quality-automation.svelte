@@ -63,14 +63,14 @@
 			</div>
 		{:else}
 			<div class="overflow-hidden rounded-[4px] border border-border">
-				<table class="sb-list w-full text-left md:table-fixed">
+				<table class="sb-list static w-full text-left md:table-fixed">
 					<thead class="sticky top-0 z-10">
 						<tr class="text-muted-foreground text-[12px] font-medium">
 							<th class="w-[120px] px-3 py-2.5 font-medium">Cycle</th>
 							<th class="w-[120px] px-3 py-2.5 font-medium">Outcome</th>
 							<th class="hidden px-3 py-2.5 font-medium md:table-cell">Audit results</th>
 							<th class="hidden w-[152px] px-3 py-2.5 font-medium whitespace-nowrap lg:table-cell">Started</th>
-							<th class="hidden w-[90px] px-3 py-2.5 text-right font-medium whitespace-nowrap xl:table-cell">Duration</th>
+							<th class="hidden w-[90px] px-3 py-2.5 num text-right font-medium whitespace-nowrap xl:table-cell">Duration</th>
 						</tr>
 					</thead>
 					<tbody>

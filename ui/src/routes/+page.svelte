@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { base } from '$app/paths';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
@@ -49,6 +50,12 @@
 	const visibleDrifted = $derived(drifted.slice(0, 24));
 	const hiddenDriftedCount = $derived(drifted.length - visibleDrifted.length);
 	const audits = $derived(auditCounts(project.audits));
+	const projectMode = $derived.by(() => {
+		const modes = new Set(project.pipelines.map((pipeline) => pipeline.mode));
+		if (modes.size === 0) return 'no pipelines';
+		if (modes.size > 1) return 'mixed modes';
+		return `${[...modes][0]} mode`;
+	});
 	const tests = $derived(testCounts(project.tests));
 
 	// Overview must survive a project with 20+ sources, so the list is sorted
@@ -131,9 +138,9 @@
 					<span>{formatRate(totalThroughput)}</span>
 					{#if ingest.polling !== null}<span>{ingest.polling}/{ingest.materialized} live polling</span>{/if}
 					{#if ingest.notBuilt}<span>{ingest.notBuilt} not built</span>{/if}
-					{#if ingest.exceptions !== null}<span>{ingest.exceptions} errors</span>{/if}
+					{#if ingest.exceptions}<span style:color="var(--sb-error)">{plural(ingest.exceptions, 'error')}</span>{/if}
 					{#if ingest.stuckConsumers.length}<span style:color="var(--sb-error)">{ingest.stuckConsumers.length} stuck</span>{/if}
-					<span>{ingest.behind} behind</span>
+					{#if ingest.behind}<span>{ingest.behind} behind</span>{/if}
 					{#if ingest.lagUnavailable}<span>{ingest.lagUnavailable} lag unavailable</span>{/if}
 					{#if deadLetters.state === 'unavailable'}
 						<span>dead letters unavailable</span>
@@ -192,7 +199,7 @@
 								>{source.name}</a
 							>
 							<div class="text-[var(--sb-text-faint)] font-mono text-[10px]">
-								{source.kind === 'kafka' ? 'kafka' : 'adopted'} · {source.boundaryMode}
+								{SOURCE_KIND_LABEL[source.kind]} · {source.boundaryMode}
 							</div>
 						</div>
 
@@ -295,7 +302,7 @@
 				<div
 					class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 				>
-					Expected freshness <span class="normal-case tracking-normal">— {plural(freshness.total, 'model')}</span>
+					Expected freshness <span class="ml-auto font-normal">{plural(freshness.total, 'model')}</span>
 				</div>
 				<div class="rounded-[4px] border border-border p-3.5">
 					{#if freshness.monitored === 0}
@@ -375,19 +382,21 @@
 					class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
 				>
 					Quality
-					<span class="normal-case tracking-normal"
-						>— audits checked {formatAgo(project.audits[0]?.result?.checkedAt ?? null, project.capturedAt)}</span
-					>
+					{#if project.audits[0]?.result?.checkedAt}
+						<span class="ml-auto font-normal"
+							>Audits checked {formatAgo(project.audits[0].result.checkedAt, project.capturedAt)}</span
+						>
+					{/if}
 				</div>
 				<div class="rounded-[4px] border border-border p-3.5">
 					<div class="grid grid-cols-2 gap-4">
 						<div>
-							<div class="text-[var(--sb-text-faint)] pb-1 font-mono text-[10px]">Audits</div>
+							<div class="text-muted-foreground pb-1 text-[12px] font-medium">Audits</div>
 							<div class="flex items-baseline gap-1.5">
 								<span class="font-display text-[22px] font-semibold leading-none"
 									>{audits.passing}</span
 								>
-								<span class="text-muted-foreground font-mono text-[12px]">/ {audits.total}</span>
+								<span class="text-muted-foreground text-[12.5px]">passing of {audits.total}</span>
 							</div>
 							<div class="flex gap-3 pt-1.5 font-mono text-[10.5px]">
 								{#if audits.warning}
@@ -399,7 +408,7 @@
 							</div>
 						</div>
 						<div data-testid="quality-tests-summary">
-							<div class="text-[var(--sb-text-faint)] pb-1 font-mono text-[10px]">Tests</div>
+							<div class="text-muted-foreground pb-1 text-[12px] font-medium">Tests</div>
 							{#if tests.executed === 0 && tests.total > 0}
 								<div class="text-[13px] font-medium">Not run on {project.target}</div>
 								<div class="text-muted-foreground pt-1 font-mono text-[10.5px]">{tests.total} configured</div>
@@ -408,7 +417,7 @@
 								<span class="font-display text-[22px] font-semibold leading-none"
 									>{tests.passing}</span
 								>
-								<span class="text-muted-foreground font-mono text-[12px]">/ {tests.total}</span>
+								<span class="text-muted-foreground text-[12.5px]">passing of {tests.total}</span>
 							</div>
 							{/if}
 							<div class="flex gap-3 pt-1.5 font-mono text-[10.5px]">
@@ -455,7 +464,7 @@
 			<span>snapshot {formatTimestamp(project.capturedAt)}</span>
 			<span>target {project.target} · database {project.database}</span>
 			<span>adapter {project.adapter}</span>
-			<span>direct mode</span>
+			<span>{projectMode}</span>
 			<span class="ml-auto"
 				>{plural(project.pipelines.length, 'pipeline')} · {plural(project.models.length, 'model')} · {plural(
 					project.sources.length,

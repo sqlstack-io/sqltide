@@ -275,7 +275,7 @@
 									to: boundTo,
 									colour: 'var(--sb-secondary)',
 									opacity: 0.55,
-									label: 'will replay'
+									label: 'replayed'
 								}
 							]
 						: [
@@ -291,7 +291,7 @@
 									to: boundTo,
 									colour: 'var(--sb-secondary)',
 									opacity: 0.55,
-									label: 'will replay'
+									label: 'replayed'
 								}
 							]}
 				/>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import { runLabel } from '$lib/status/labels';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -128,20 +130,10 @@
 	{:else}
 	<!-- header -->
 	<div class="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-[18px] py-3">
-		<a href="{base}/runs" class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 font-mono text-[11px]">
-			<ArrowLeftIcon size={12} /> runs
+		<a href="{base}/runs" class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 text-[12.5px]">
+			<ArrowLeftIcon size={12} /> Runs
 		</a>
-		<span
-			class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10.5px]"
-			style:border-color="color-mix(in srgb, {outcomeColor} 40%, var(--border))"
-			style:color={outcomeColor}
-		>
-			<span
-				class="h-1.5 w-1.5 rounded-full {outcome === 'running' ? 'animate-pulse' : ''}"
-				style:background={outcomeColor}
-			></span>
-			{outcome}
-		</span>
+		<StatusLabel tone={outcomeColor} label={runLabel(outcome)} />
 		<code class="code max-w-full break-all text-[11px]" aria-label="Run ID" title={invocationId}
 			>{invocationId}</code
 		>

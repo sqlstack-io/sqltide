@@ -22,6 +22,7 @@ function graphNode(overrides: Partial<GraphNode> = {}): GraphNode {
 		rowsPerSecond: null,
 		failingChecks: 0,
 		warningChecks: 0,
+		passingChecks: 0,
 		totalChecks: 0,
 		drift: false,
 		...overrides

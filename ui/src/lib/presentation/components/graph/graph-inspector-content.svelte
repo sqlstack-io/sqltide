@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import { base } from '$app/paths';
 	import SqlBlock from '$lib/presentation/components/sql-block.svelte';
 	import type { SqlArtifact } from '$lib/presentation/components/sql-block.svelte';
@@ -121,7 +122,7 @@
 			</div>
 		{:else if source}
 			<div>
-				<FactRow label="Kind" value={source.kind === 'kafka' ? 'managed Kafka' : 'adopted table'} />
+				<FactRow label="Kind" value={SOURCE_KIND_LABEL[source.kind]} />
 				{#if source.topic}<FactRow label="Topic" value={source.topic} mono />{/if}
 				{#if source.brokerList}<FactRow label="Broker" value={source.brokerList} mono />{/if}
 				<FactRow label="Boundary" value={source.boundaryMode} mono />
@@ -185,7 +186,7 @@
 	{:else if tab === 'replay'}
 		{#if model}
 			<div>
-				<div class="pb-2"><AnchorBadge anchor={model.anchor} showReason /></div>
+				<div class="pb-2"><AnchorBadge anchor={model.anchor} /></div>
 				<FactRow label="Driving input" value={model.drivingInput ?? 'none (terminal view)'} mono />
 				{#if model.live.recordedCoverage}
 					<FactRow
