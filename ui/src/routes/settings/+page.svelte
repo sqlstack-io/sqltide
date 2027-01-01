@@ -25,7 +25,7 @@
 	const effectiveMode = projectPipelineMode(project);
 
 	const macroColumns: TableColumn[] = [
-		{ id: 'macro', label: 'Macro', width: '20%' },
+		{ id: 'macro', label: 'Macro', width: '20%', truncate: false },
 		{ id: 'signature', label: 'Signature', width: '25%', truncate: false },
 		{ id: 'file', label: 'File', width: '20%', truncate: false },
 		{ id: 'description', label: 'Description', truncate: false }

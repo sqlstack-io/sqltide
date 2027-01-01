@@ -355,7 +355,7 @@
 											? 'var(--sb-warning)'
 											: 'var(--sb-error)'}
 							></span>
-							<span class="truncate font-mono text-[11px]">{audit.name}</span>
+							<span class="min-w-0 font-mono text-[11px] [overflow-wrap:anywhere]">{audit.name}</span>
 							{#if audit.result && !audit.result.passed}
 								<span class="ml-auto shrink-0 font-mono text-[10px]" style:color="var(--sb-error)"
 									>{catalogView.formatInteger(audit.result.failingRowCount)}</span
@@ -373,7 +373,7 @@
 										? 'var(--sb-success)'
 										: 'var(--sb-error)'}
 							></span>
-							<span class="truncate text-[11px]">{test.name}</span>
+							<span class="min-w-0 text-[11px] [overflow-wrap:anywhere]">{test.name}</span>
 						</div>
 					{/each}
 				</div>

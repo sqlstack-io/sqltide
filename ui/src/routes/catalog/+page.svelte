@@ -83,9 +83,8 @@
 	);
 
 	const columns: TableColumn[] = [
-		{ id: 'model', label: 'Model', minWidth: 180 },
-		{ id: 'pipeline', label: 'Pipeline', minWidth: 140 },
-		{ id: 'relation', label: 'Relation', minWidth: 180 },
+		{ id: 'model', label: 'Model', minWidth: 260, truncate: false },
+		{ id: 'pipeline', label: 'Pipeline', minWidth: 180, truncate: false },
 		{ id: 'backing', label: 'Backed by', width: '190px' },
 		{ id: 'engine', label: 'Engine', width: '170px' },
 		{ id: 'replay', label: 'Replay', width: '110px' },
@@ -145,7 +144,6 @@
 							>{model.pipeline}</a
 						>
 					</td>
-					<td class="text-muted-foreground code text-[11.5px]">{model.relationName}</td>
 					<td class="code text-[11px]">
 						{#if backingByRelation.get(model.relationName)}
 							{@const backing = backingByRelation.get(model.relationName)}

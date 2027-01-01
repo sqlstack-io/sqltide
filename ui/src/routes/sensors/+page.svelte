@@ -129,7 +129,7 @@
 							</span>
 							<div class="min-w-0">
 								<a href={`${base}/sensors/${sensor.name}`} title={sensor.name}>{sensor.name}</a>
-								{#if sensor.description}<div class="cell-desc" title={sensor.description}>{sensor.description}</div>{/if}
+								{#if sensor.description}<div class="cell-desc description">{sensor.description}</div>{/if}
 							</div>
 						</div>
 					</td>
@@ -164,6 +164,10 @@
 </div>
 
 <style>
+	/* A sensor's description is shown nowhere else, so it wraps rather than ending in an ellipsis. */
+	.description {
+		white-space: normal;
+	}
 	.notes {
 		display: grid;
 		gap: 4px;

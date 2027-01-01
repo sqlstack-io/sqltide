@@ -195,10 +195,9 @@ def test_given_compiled_pipeline_when_navigating_catalog_then_identity_and_sql_r
 
     page.goto(f"{base_url}/catalog", wait_until="domcontentloaded")
     parent_link: Locator = page.get_by_role("link", name=test_case.parent_model, exact=True)
-    parent_row: Locator = page.get_by_role("row").filter(has=parent_link)
-    expect(parent_row).to_contain_text(test_case.expected_relation)
     parent_link.click()
     expect(page).to_have_url(f"{base_url}/catalog/{test_case.parent_model}")
+    expect(page.get_by_text(test_case.expected_relation, exact=True).first).to_be_visible()
     parent_sql: dict[str, object] = cast(dict[str, object], parent["sql"])
     assert parent_sql["authored"] == PARENT_AUTHORED_SQL
     drift_panel: Locator = page.get_by_test_id("model-semantic-drift")

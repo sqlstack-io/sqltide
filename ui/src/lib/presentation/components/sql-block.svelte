@@ -40,7 +40,7 @@
 	{#if available.length > 1 || caption}
 		<div
 			aria-label="SQL artifacts"
-			class="bg-[var(--sb-surface-low)] flex items-center gap-1 border-b border-border px-2 py-1.5"
+			class="bg-[var(--sb-surface-low)] flex flex-wrap items-center gap-1 border-b border-border px-2 py-1.5"
 		>
 			{#each available as artifact (artifact.label)}
 				<button
@@ -56,7 +56,7 @@
 				</button>
 			{/each}
 			{#if caption}
-				<span class="text-[var(--sb-text-faint)] ml-auto truncate font-mono text-[10px]"
+				<span class="text-[var(--sb-text-faint)] ml-auto font-mono text-[10px] [overflow-wrap:anywhere]"
 					>{caption}</span
 				>
 			{/if}

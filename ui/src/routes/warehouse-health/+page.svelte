@@ -22,7 +22,7 @@
 	const health = $derived<WarehouseHealth | null>(project.warehouseHealth);
 
 	const tableColumns: TableColumn[] = [
-		{ id: 'table', label: 'Table', minWidth: 240 },
+		{ id: 'table', label: 'Table', minWidth: 240, truncate: false },
 		{ id: 'rows', label: 'Rows', width: '140px', align: 'right' },
 		{ id: 'disk', label: 'Disk', width: '120px', align: 'right' },
 		{ id: 'parts', label: 'Active parts', width: '120px', align: 'right' }
