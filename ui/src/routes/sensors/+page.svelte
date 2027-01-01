@@ -112,8 +112,8 @@
 {/if}
 
 <div class="min-h-0 flex-1 overflow-y-auto">
-	{#if sensors.payload !== null}
-		<DataTable {columns} rows={filtered} key={(sensor) => sensor.name} empty={all.length ? 'No sensors match the filter.' : 'No sensors yet.'} label="Sensors">
+	{#if sensors.payload !== null || sensors.loading}
+		<DataTable {columns} rows={filtered} key={(sensor) => sensor.name} loading={sensors.payload === null} empty={all.length ? 'No sensors match the filter.' : 'No sensors yet.'} label="Sensors">
 			{#snippet row(sensor)}
 				<tr class:sb-row-off={sensor.effectiveStatus !== 'running'} data-testid={`sensor-row-${sensor.name}`} onclick={(event) => openRow(event, sensor.name)}>
 					<td>

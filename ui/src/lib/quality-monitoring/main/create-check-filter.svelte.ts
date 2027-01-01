@@ -24,18 +24,6 @@ export function createCheckFilter(project: Project, showsTests: () => boolean): 
 	let query = $state<string>('');
 	let result = $state<CheckResultFilter>('all');
 	let attached = $state<string[]>([]);
-	// The models whose checks are listed: a selection, as `sqt` reads one.
-	const selection: SelectionState = createSelection({ url: true });
-
-	function listed(name: string, models: string[]): boolean {
-		const text: string = query.trim().toLowerCase();
-		if (text && ![name, ...models].some((value) => value.toLowerCase().includes(text))) return false;
-		if (attached.length > 0 && !models.some((model) => attached.includes(model))) return false;
-		return models.length === 0 ? selection.hasName(null) : models.some((model) => selection.hasName(model));
-	}
-
-	const audits = $derived<Audit[]>(project.audits.filter((audit) => resultIs(audit.result, result) && listed(audit.name, audit.referencedModels)));
-	const tests = $derived<SqlTest[]>(project.tests.filter((test) => resultIs(test.result, result) && listed(test.name, test.targets)));
 	const open = $derived<OpenCheck[]>(
 		showsTests()
 			? project.tests.map((test) => ({ outcome: test.result, models: test.targets }))
@@ -46,6 +34,19 @@ export function createCheckFilter(project: Project, showsTests: () => boolean): 
 		for (const check of open) for (const model of check.models) counts.set(model, (counts.get(model) ?? 0) + 1);
 		return [...counts].map(([value, count]) => ({ value, count })).sort((left, right) => left.value.localeCompare(right.value));
 	});
+	const checked = $derived<ReadonlySet<string>>(new Set(models.map((model) => model.value)));
+	// The models whose checks are listed: a selection, as `sqt` reads one, counted among the models that have checks.
+	const selection: SelectionState = createSelection({ url: true, within: () => checked });
+
+	function listed(name: string, models: string[]): boolean {
+		const text: string = query.trim().toLowerCase();
+		if (text && ![name, ...models].some((value) => value.toLowerCase().includes(text))) return false;
+		if (attached.length > 0 && !models.some((model) => attached.includes(model))) return false;
+		return models.length === 0 ? selection.hasName(null) : models.some((model) => selection.hasName(model));
+	}
+
+	const audits = $derived<Audit[]>(project.audits.filter((audit) => resultIs(audit.result, result) && listed(audit.name, audit.referencedModels)));
+	const tests = $derived<SqlTest[]>(project.tests.filter((test) => resultIs(test.result, result) && listed(test.name, test.targets)));
 	const results = $derived<CheckFilter['results']>(RESULTS.map((option) => ({ ...option, count: open.filter((check) => resultIs(check.outcome, option.value)).length })));
 
 	return {

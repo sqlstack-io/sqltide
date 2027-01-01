@@ -20,7 +20,7 @@
 			<LayersIcon size={15} strokeWidth={1.75} />
 			<div class="min-w-0">
 				<a class="code" {href}>{deployment.deploymentId}</a>
-				<div class="cell-desc">
+				<div class="cell-desc" title={deployment.rootNames.join(', ') || undefined}>
 					{plural(deployment.rootNames.length, 'root')} · {plural(deployment.modelCount, 'model')} · {plural(deployment.relationCount, 'relation')}
 				</div>
 			</div>

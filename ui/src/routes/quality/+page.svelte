@@ -4,7 +4,6 @@
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
-	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { checkResultLabel, checkResultTone } from '$lib/status/constants';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
@@ -52,9 +51,9 @@
 	let expandedTest = $state<string | null>(null);
 	let revealedAudit = $state<string | null>(null);
 
-	function revealAudit(index: number): void {
+	function revealAudit(name: string): void {
 		requestAnimationFrame(() => {
-			const row: HTMLElement | null = document.getElementById(`quality-audit-${index}`);
+			const row: HTMLElement | null = document.querySelector<HTMLElement>(`[data-quality-name="${CSS.escape(name)}"]`);
 			row?.scrollIntoView({ block: 'center' });
 			row?.focus({ preventScroll: true });
 		});
@@ -63,13 +62,12 @@
 	$effect(() => {
 		const auditName: string | null = new URL(window.location.href).searchParams.get('audit');
 		if (auditName === null || revealedAudit === auditName) return;
-		const auditIndex: number = project.audits.findIndex((audit) => audit.name === auditName);
-		if (auditIndex === -1) return;
+		if (!project.audits.some((audit) => audit.name === auditName)) return;
 		revealedAudit = auditName;
 		qualityView = 'audits';
 		checks.result = 'all';
 		expandedAudit = auditName;
-		revealAudit(auditIndex);
+		revealAudit(auditName);
 	});
 
 	function cell(value: CellValue): string {

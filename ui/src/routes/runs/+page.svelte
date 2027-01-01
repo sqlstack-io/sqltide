@@ -132,7 +132,7 @@
 		{ id: 'run', label: 'Run', width: '140px' },
 		{ id: 'what', label: 'What', minWidth: 320, truncate: false },
 		{ id: 'status', label: 'Status', width: '280px', truncate: false },
-		{ id: 'started', label: 'Started', width: '150px' },
+		{ id: 'started', label: 'Started', width: '180px', truncate: false },
 		{ id: 'took', label: 'Took', width: '90px', align: 'right' }
 	];
 
@@ -203,7 +203,10 @@
 							<Button class="mt-1" variant="outline" size="sm" disabled={cancellingInvocationId !== null || !cancelAllowed} title={cancelAllowed ? undefined : 'Requires the build.cancel permission'} onclick={() => void cancelOwned(run.invocationId)}>{cancellingInvocationId === run.invocationId ? 'Cancelling…' : 'Cancel'}</Button>
 						{/if}
 					</td>
-					<td><time class="muted" datetime={run.startedAt} title={formatTimestamp(run.startedAt)}>{formatAgo(run.startedAt, project.capturedAt)}</time></td>
+					<td>
+						<time class="muted" datetime={run.startedAt}>{formatAgo(run.startedAt, project.capturedAt)}</time>
+						<div class="cell-desc">{formatTimestamp(run.startedAt)}</div>
+					</td>
 					<td class="num muted">{formatDuration(run.durationMs / 1000)}</td>
 				</tr>
 			{/snippet}

@@ -43,7 +43,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
 	},
 	{
 		label: 'Automation',
-		permissions: [{ permission: 'automation.manage', label: 'Start and stop sensors' }]
+		permissions: [{ permission: 'automation.manage', label: 'Manage sensors' }]
 	},
 	{
 		label: 'Accounts',
