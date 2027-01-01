@@ -128,9 +128,9 @@ max_table_size_to_drop = "100GiB"
             expected_connection_closed=True,
             expected_stdout="""\
 Create (3)  as a new deployment in analytics
-\u251c\u2500\u2500 tbl__orders_clean       new, filled from raw__orders
-\u251c\u2500\u2500 tbl__orders_enriched    new, filled from raw__orders
-\u2514\u2500\u2500 tbl__payments_enriched  new, filled from raw__payments
+\u251c\u2500\u2500 orders_clean       new, filled from orders
+\u251c\u2500\u2500 orders_enriched    new, filled from orders
+\u2514\u2500\u2500 payments_enriched  new, filled from payments
 
 Supporting objects (6)  sources and objects no rebuild covers
 \u251c\u2500\u2500 kafka__orders    new kafka table

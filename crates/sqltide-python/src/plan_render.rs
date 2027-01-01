@@ -143,7 +143,7 @@ fn desired_objects(py: Python<'_>, desired_state: &Bound<'_, PyAny>) -> PyResult
     let table = models.getattr("DesiredTable")?;
     let materialized_view = models.getattr("DesiredMaterializedView")?;
     let view = models.getattr("DesiredView")?;
-    let mut objects: Vec<(Key, Desired)> = Vec::new();
+    let mut objects: Vec<(Key, Desired, Option<String>)> = Vec::new();
     for object in desired_state.getattr("objects")?.try_iter()? {
         let object: Bound<'_, PyAny> = object?;
         let desired: Desired = if object.is_instance(&table)? {
@@ -157,7 +157,11 @@ fn desired_objects(py: Python<'_>, desired_state: &Bound<'_, PyAny>) -> PyResult
         } else {
             continue;
         };
-        objects.push((key(&object.getattr("key")?)?, desired));
+        objects.push((
+            key(&object.getattr("key")?)?,
+            desired,
+            object.getattr("logical_model_name")?.extract()?,
+        ));
     }
     Ok(DesiredObjects::new(objects))
 }

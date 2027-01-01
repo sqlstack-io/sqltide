@@ -103,6 +103,14 @@ class CliRenderingTestCase:
 
 
 @dataclass(frozen=True)
+class CliStartTimeRenderingTestCase:
+    description: str
+    execution_mode: str
+    forced_start_time: str | None
+    expected_fragments: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class CliPlanChangeCountsTestCase:
     description: str
     expected_fragment: str

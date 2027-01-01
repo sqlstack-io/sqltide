@@ -105,9 +105,8 @@
 
 <span class="cmd">sqt plan -v</span>
 <span class="dim">…</span>
-<span class="strong">Rebuild (1)  as a new deployment in sqltide_playground</span>  <span class="dim">…</span>
-└── <span class="strong">tbl__order_report</span>  replay playground_orders, all retained history
-    ├── <span class="dim">reason</span>   query changed (mv__order_report)
+<span class="strong">Rebuild (1)  as a new deployment in sqltide_playground, replay playground_orders, all retained history</span>
+└── <span class="strong">order_report</span>  query changed
     ├── <span class="dim">creates</span>  tbl__order_report, mv__order_report under deployment names
     ├── <span class="dim">…</span>
     └── <span class="dim">diff</span>     mv__order_report
@@ -128,11 +127,10 @@
 
 <span class="cmd">sqt build</span>
 <span class="dim">…</span>
-<span class="strong">Rebuild (1)  as a new deployment in sqltide_playground</span>  <span class="dim">…</span>
-└── <span class="strong">tbl__order_report</span>  replay playground_orders, all retained history
-    └── <span class="dim">reason</span>  query changed (mv__order_report)
+<span class="strong">Rebuild (1)  as a new deployment in sqltide_playground, replay playground_orders, all retained history</span>
+└── <span class="strong">order_report</span>  query changed
 <span class="dim">…</span>
-Proceed with build? <span class="prompt">[y/N] y</span>
+Build 1 model as a new deployment? <span class="prompt">[y/N] y</span>
 <span class="ok">✓</span> <span class="strong">tbl__order_report</span>   2 rows, staged beside published <span class="dim">…</span>
 
 <span class="ok">✓</span> <span class="strong">Build complete</span>  deployment <span class="arg">20261129T135149Z_85b78c</span> staged <span class="dim">…</span>, 2 rows, <span class="dim">5.56s</span>

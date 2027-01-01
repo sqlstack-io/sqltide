@@ -66,6 +66,7 @@ from tests.unit.src.sqltide.cli._test_types import (
     CliPlanRenderingBaselineTestCase,
     CliPublishAtomicityRenderingTestCase,
     CliRenderingTestCase,
+    CliStartTimeRenderingTestCase,
 )
 from tests.unit.src.sqltide.cli.helpers import two_target_desired_state, two_target_plan
 from tests.unit.src.sqltide.compiler.planner.helpers import realize_compiled_pipelines
@@ -279,8 +280,8 @@ def test_given_virtual_environment_plan_when_rendering_then_preserves_complete_o
             description="renders human-readable plan summary",
             expected_fragments=(
                 "Rebuild (1)  as a new deployment in analytics, "
-                "replay raw__orders, the recent tail, keeping older rows",
-                "└── tbl__orders_enriched  an upstream model changed",
+                "replay orders, the recent tail, keeping older rows",
+                "└── orders_enriched  an upstream model changed",
                 "✓ Plan complete  1 to rebuild; consumers see it only after sqt deployment promote",
             ),
         )
@@ -319,6 +320,65 @@ def test_given_plan_result_when_rendering_text_then_it_returns_operator_summary(
                     logical_model_name="orders_enriched",
                 ),
             ),
+            warnings=(),
+        ),
+        desired_state=realize_compiled_pipelines(
+            (build_scalar_replay_compiled_pipeline("timestamp"),)
+        ).desired_state,
+        database="analytics",
+        adapter_name="clickhouse",
+        json_output=False,
+    )
+
+    for expected_fragment in test_case.expected_fragments:
+        assert expected_fragment in rendered
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CliStartTimeRenderingTestCase(
+            description="a bounded replay shows the start time in the heading only",
+            execution_mode=REBUILD_EXECUTION_MODE_SEEDED_BOUNDED,
+            forced_start_time="2026-04-10 00:00:00.000",
+            expected_fragments=(
+                "replay orders, from 2026-04-10 00:00:00.000\n",
+                "└── orders_enriched  start time requested\n",
+            ),
+        ),
+        CliStartTimeRenderingTestCase(
+            description="a full replay keeps the requested start time on the row",
+            execution_mode=REBUILD_EXECUTION_MODE_FULL,
+            forced_start_time=None,
+            expected_fragments=(
+                "replay orders, all retained history\n",
+                "└── orders_enriched  start time requested: 2026-04-10 00:00:00.000\n",
+            ),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_requested_start_time_when_rendering_plan_then_the_time_is_shown_once(
+    test_case: CliStartTimeRenderingTestCase,
+) -> None:
+    target_key: ObjectKey = ObjectKey(None, "table", "tbl__orders_enriched")
+    rendered: str = render_plan_result(
+        plan=DeploymentPlan(
+            deployment_id=None,
+            object_changes=(PlannedObjectChange(key=target_key, change_type="rebuild"),),
+            rebuild_subtrees=(
+                RebuildSubtree(
+                    root_key=target_key,
+                    affected_keys=(target_key,),
+                    upstream_boundary_key=ObjectKey(None, "table", "raw__orders"),
+                    strategy=REBUILD_STRATEGY_SHADOW,
+                    execution_mode=test_case.execution_mode,
+                    forced_start_time=test_case.forced_start_time,
+                    requested_start_time="2026-04-10 00:00:00.000",
+                ),
+            ),
+            steps=(),
+            prepared_shadow_objects=(),
             warnings=(),
         ),
         desired_state=realize_compiled_pipelines(
@@ -605,9 +665,9 @@ def test_given_active_caution_audit_result_when_rendering_text_then_it_shows_rel
         CliRenderingTestCase(
             description="renders multiple live targets under one replay start",
             expected_fragments=(
-                "Rebuild (2)  as a new deployment in analytics, replay raw__orders",
-                "├── tbl__orders_enriched  ",
-                "└── tbl__orders_rollup    ",
+                "Rebuild (2)  as a new deployment in analytics, replay orders",
+                "├── orders_enriched     an upstream model changed",
+                "└── tbl__orders_rollup  an upstream model changed",
             ),
         )
     ],
@@ -664,8 +724,8 @@ def test_given_plan_when_counting_changes_then_counts_match_the_plan_text(
         CliRenderingTestCase(
             description="renders changed transform query against live target table",
             expected_fragments=(
-                "as a new deployment in analytics, replay raw__orders",
-                "└── tbl__orders_enriched  query changed (mv__orders_enriched)",
+                "as a new deployment in analytics, replay orders",
+                "└── orders_enriched  query changed\n",
                 "(-v shows the SQL diff)",
             ),
         )
@@ -936,9 +996,9 @@ def test_given_forced_full_refresh_when_rendering_plan_then_it_explains_operator
             ),
             expected_fragments=(
                 "Create (1)  as a new deployment in analytics",
-                "└── tbl__orders_rollup  new, filled from raw__orders",
-                "Rebuild (1)  replay raw__orders, the last 7d",
-                "└── tbl__orders_enriched  table schema changed; replay on change is bounded-7d",
+                "└── tbl__orders_rollup  new, filled from orders",
+                "Rebuild (1)  replay orders, the last 7d",
+                "└── orders_enriched  table schema changed; replay on change is bounded-7d",
                 "✓ Plan complete  1 to create, 1 to rebuild",
             ),
         )

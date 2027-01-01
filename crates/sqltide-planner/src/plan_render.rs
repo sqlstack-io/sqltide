@@ -101,18 +101,36 @@ pub enum Desired {
 /// Desired tables, materialized views and views by key, the last object winning a key.
 pub struct DesiredObjects {
     objects: Vec<(Key, Desired)>,
+    model_names: Vec<(String, String)>,
 }
 
 impl DesiredObjects {
-    pub fn new(objects: Vec<(Key, Desired)>) -> Self {
+    /// Each object with the name of the model it belongs to, when it has one.
+    pub fn new(objects: Vec<(Key, Desired, Option<String>)>) -> Self {
         let mut unique: Vec<(Key, Desired)> = Vec::new();
-        for (key, desired) in objects {
+        let mut model_names: Vec<(String, String)> = Vec::new();
+        for (key, desired, model_name) in objects {
+            if let Some(model_name) = model_name {
+                model_names.push((key.name.clone(), model_name));
+            }
             match unique.iter_mut().find(|(known, _)| *known == key) {
                 Some(slot) => slot.1 = desired,
                 None => unique.push((key, desired)),
             }
         }
-        Self { objects: unique }
+        Self {
+            objects: unique,
+            model_names,
+        }
+    }
+
+    /// The model an object belongs to, or the object's own name when it belongs to none.
+    fn model_name<'a>(&'a self, object_name: &'a str) -> &'a str {
+        self.model_names
+            .iter()
+            .rev()
+            .find(|(name, _)| name == object_name)
+            .map_or(object_name, |(_, model_name)| model_name.as_str())
     }
 
     fn get(&self, key: &Key) -> Option<&Desired> {
@@ -363,7 +381,12 @@ pub fn render_plan_text(
     let warnings: Vec<Item> = plan
         .warnings
         .iter()
-        .map(|warning| Item::new(&warning.root_key.name, style.warning(&warning.message)))
+        .map(|warning| {
+            Item::new(
+                desired.model_name(&warning.root_key.name),
+                style.warning(&warning.message),
+            )
+        })
         .collect();
     lines.extend(cli_text::section(style, "Warnings", "", "", &warnings));
     let mut counts: Vec<String> = Vec::new();
@@ -485,11 +508,14 @@ impl Renderer<'_> {
             }
         }
         rebuilt.retain(|item| !created.iter().any(|known| known.name == item.name));
+        for item in created.iter_mut().chain(rebuilt.iter_mut()) {
+            item.name = self.desired.model_name(&item.name).to_owned();
+        }
         (created, rebuilt)
     }
 
     fn target_item(&self, name: &str, subtree: &Subtree, is_new: bool) -> Item {
-        let boundary: &str = &subtree.upstream_boundary_key.name;
+        let boundary: &str = self.desired.model_name(&subtree.upstream_boundary_key.name);
         let action: String = match (is_new, subtree.replay_required) {
             (true, true) => format!("new, filled from {boundary}"),
             (true, false) => "new".to_owned(),
@@ -643,6 +669,16 @@ impl Renderer<'_> {
         })
     }
 
+    /// `what` for a changed query, naming the query's model when it is not the target's own.
+    fn query_changed(&self, what: &str, target_name: &str, query_key: &Key) -> String {
+        let model: &str = self.desired.model_name(&query_key.name);
+        if model == self.desired.model_name(target_name) {
+            what.to_owned()
+        } else {
+            format!("{what} ({model})")
+        }
+    }
+
     /// Why an existing target is rebuilt, in the operator's words.
     fn changed_target_details(&self, target_name: &str, subtree: &Subtree) -> Vec<String> {
         let mut details: Vec<String> = Vec::new();
@@ -654,11 +690,15 @@ impl Renderer<'_> {
                 Some(Desired::MaterializedView { target_table_name })
                     if target_table_name == target_name && change.schema_change_kind.is_none() =>
                 {
-                    details.push(format!("query changed ({})", change.key.name));
+                    details.push(self.query_changed("query changed", target_name, &change.key));
                     continue;
                 }
                 Some(Desired::View) => {
-                    details.push(format!("view query changed ({})", change.key.name));
+                    details.push(self.query_changed(
+                        "view query changed",
+                        target_name,
+                        &change.key,
+                    ));
                     continue;
                 }
                 _ => {}
@@ -676,7 +716,15 @@ impl Renderer<'_> {
                 .filter(|requested| !requested.is_empty())
                 .or(change.forced_start_time.as_ref());
             if let Some(requested) = requested {
-                details.push(format!("start time requested: {requested}"));
+                details.push(
+                    if subtree.replay_required
+                        && replay_extent(subtree) == format!("from {requested}")
+                    {
+                        "start time requested".to_owned()
+                    } else {
+                        format!("start time requested: {requested}")
+                    },
+                );
                 details.extend(unsupported_replay_details(subtree));
                 continue;
             }
