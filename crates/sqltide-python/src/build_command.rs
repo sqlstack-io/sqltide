@@ -203,12 +203,8 @@ fn persist_terminal<'py>(
 /// `Build 1 model as a new deployment?`, `Build 2 models in place?` or, for a mixed build,
 /// `Build 3 models (2 as a new deployment, 1 in place)?`.
 fn build_question(preparation: &Value<'_>) -> PyResult<String> {
-    let staged = |virtual_: &Value<'_>| -> PyResult<usize> {
-        virtual_
-            .getattr("preview")?
-            .getattr("execution_logical_model_keys")?
-            .len()
-    };
+    // The models the plan's Create and Rebuild sections name, not every model the run reads.
+    let staged = |virtual_: &Value<'_>| -> PyResult<usize> { Ok(virtual_changes(virtual_)?.0) };
     let in_place = |direct: &Value<'_>| -> PyResult<usize> {
         direct
             .getattr("preview")?
@@ -222,6 +218,10 @@ fn build_question(preparation: &Value<'_>) -> PyResult<String> {
             in_place(&preparation.getattr("direct")?)?,
         ),
         "DirectWorkflowPreparation" => (0, in_place(preparation)?),
+        _ if virtual_changes(preparation)? == (0, 0) => {
+            // The plan says nothing changes, yet confirming still stages a deployment.
+            return Ok("Nothing changes. Stage an empty deployment anyway?".to_owned());
+        }
         _ => (staged(preparation)?, 0),
     };
     let models: String = sqltide_planner::cli_text::counted(staged + in_place, "model");
@@ -231,6 +231,20 @@ fn build_question(preparation: &Value<'_>) -> PyResult<String> {
         (0, _) => format!("Build {models} in place?"),
         _ => format!("Build {models} ({staged} as a new deployment, {in_place} in place)?"),
     })
+}
+
+/// The virtual plan's `(targets, supporting objects)`, counted as its text counts them.
+fn virtual_changes(virtual_: &Value<'_>) -> PyResult<(usize, usize)> {
+    let preview = virtual_.getattr("preview")?;
+    native(
+        virtual_.py(),
+        "plan_change_counts",
+        &[
+            ("plan", preview.getattr("plan")?),
+            ("desired_state", preview.getattr("desired_state")?),
+        ],
+    )?
+    .extract()
 }
 
 fn confirm<'py>(py: Python<'py>, options: &Value<'py>, preparation: &Value<'py>) -> PyResult<bool> {

@@ -41,8 +41,9 @@ the destructive plan and asking:
 Build 1 model as a new deployment? [y/N]
 ```
 
-The question names how many models the build runs and whether they are staged as a new
-deployment or rebuilt in place.
+The question counts the models the plan lists under Create and Rebuild, and says whether they are
+staged as a new deployment or rebuilt in place. When the plan says nothing changes, it asks whether
+to stage an empty deployment anyway.
 
 Only `y` or `yes` approves. `--auto-approve` skips the prompt. JSON execution requires
 `--auto-approve`.

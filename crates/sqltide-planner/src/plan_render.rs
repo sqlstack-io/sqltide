@@ -101,18 +101,36 @@ pub enum Desired {
 /// Desired tables, materialized views and views by key, the last object winning a key.
 pub struct DesiredObjects {
     objects: Vec<(Key, Desired)>,
+    model_names: Vec<(String, String)>,
 }
 
 impl DesiredObjects {
-    pub fn new(objects: Vec<(Key, Desired)>) -> Self {
+    /// Each object with the name of the model it belongs to, when it has one.
+    pub fn new(objects: Vec<(Key, Desired, Option<String>)>) -> Self {
         let mut unique: Vec<(Key, Desired)> = Vec::new();
-        for (key, desired) in objects {
+        let mut model_names: Vec<(String, String)> = Vec::new();
+        for (key, desired, model_name) in objects {
+            if let Some(model_name) = model_name {
+                model_names.push((key.name.clone(), model_name));
+            }
             match unique.iter_mut().find(|(known, _)| *known == key) {
                 Some(slot) => slot.1 = desired,
                 None => unique.push((key, desired)),
             }
         }
-        Self { objects: unique }
+        Self {
+            objects: unique,
+            model_names,
+        }
+    }
+
+    /// The model an object belongs to, or the object's own name when it belongs to none.
+    fn model_name<'a>(&'a self, object_name: &'a str) -> &'a str {
+        self.model_names
+            .iter()
+            .rev()
+            .find(|(name, _)| name == object_name)
+            .map_or(object_name, |(_, model_name)| model_name.as_str())
     }
 
     fn get(&self, key: &Key) -> Option<&Desired> {
@@ -337,16 +355,19 @@ pub fn render_plan_text(
     let (created, rebuilt) = renderer.target_items();
     let note: String = format!("as a new deployment in {database}");
     let mut lines: Vec<String> = Vec::new();
-    lines.extend(cli_text::section(
-        style, "Create", &note, BUILD_HINT, &created,
-    ));
-    let rebuild_note: &str = if created.is_empty() { &note } else { "" };
-    let rebuild_hint: &str = if created.is_empty() { BUILD_HINT } else { "" };
+    lines.extend(cli_text::section(style, "Create", &note, "", &created));
+    let (shared, rebuilt) = reasons_on_rows(rebuilt);
+    let rebuild_note: String = match (created.is_empty(), shared) {
+        (true, Some(action)) => format!("{note}, {action}"),
+        (true, None) => note,
+        (false, Some(action)) => action,
+        (false, None) => String::new(),
+    };
     lines.extend(cli_text::section(
         style,
         "Rebuild",
-        rebuild_note,
-        rebuild_hint,
+        &rebuild_note,
+        "",
         &rebuilt,
     ));
     let others: Vec<Item> = renderer.other_change_items();
@@ -360,7 +381,12 @@ pub fn render_plan_text(
     let warnings: Vec<Item> = plan
         .warnings
         .iter()
-        .map(|warning| Item::new(&warning.root_key.name, style.warning(&warning.message)))
+        .map(|warning| {
+            Item::new(
+                desired.model_name(&warning.root_key.name),
+                style.warning(&warning.message),
+            )
+        })
         .collect();
     lines.extend(cli_text::section(style, "Warnings", "", "", &warnings));
     let mut counts: Vec<String> = Vec::new();
@@ -397,7 +423,49 @@ pub fn render_plan_text(
     lines.join("\n")
 }
 
-const BUILD_HINT: &str = "sqt build";
+/// How many targets the human plan creates or rebuilds, and how many supporting objects it
+/// changes, as its sections count them, so a question about the plan uses the same numbers.
+pub fn plan_change_counts(plan: &Plan, desired: &DesiredObjects) -> (usize, usize) {
+    let renderer = Renderer {
+        plan,
+        desired,
+        style: CliStyle { use_color: false },
+        verbose: false,
+    };
+    let (created, rebuilt) = renderer.target_items();
+    (
+        created.len() + rebuilt.len(),
+        renderer.other_change_items().len(),
+    )
+}
+
+/// When every rebuilt item does the same, such as replaying one source over the same history, that
+/// action once for the heading, and each item's reason on its own row instead of a line below it.
+/// Items that do different things keep their action, with the reason below.
+fn reasons_on_rows(items: Vec<Item>) -> (Option<String>, Vec<Item>) {
+    let Some(shared) = items.first().map(|first| first.action.clone()) else {
+        return (None, items);
+    };
+    if items.iter().any(|item| item.action != shared) {
+        return (None, items);
+    }
+    let rows: Vec<Item> = items
+        .into_iter()
+        .map(|mut item| {
+            item.action = match item
+                .details
+                .iter()
+                .position(|detail| detail.label == "reason")
+            {
+                Some(index) => item.details.remove(index).text,
+                None => String::new(),
+            };
+            item
+        })
+        .collect();
+    (Some(shared), rows)
+}
+
 const NEXT_AFTER_BUILD: &str = "sqt deployment audit, then sqt deployment promote to publish";
 
 struct Renderer<'a> {
@@ -440,11 +508,14 @@ impl Renderer<'_> {
             }
         }
         rebuilt.retain(|item| !created.iter().any(|known| known.name == item.name));
+        for item in created.iter_mut().chain(rebuilt.iter_mut()) {
+            item.name = self.desired.model_name(&item.name).to_owned();
+        }
         (created, rebuilt)
     }
 
     fn target_item(&self, name: &str, subtree: &Subtree, is_new: bool) -> Item {
-        let boundary: &str = &subtree.upstream_boundary_key.name;
+        let boundary: &str = self.desired.model_name(&subtree.upstream_boundary_key.name);
         let action: String = match (is_new, subtree.replay_required) {
             (true, true) => format!("new, filled from {boundary}"),
             (true, false) => "new".to_owned(),
@@ -598,6 +669,16 @@ impl Renderer<'_> {
         })
     }
 
+    /// `what` for a changed query, naming the query's model when it is not the target's own.
+    fn query_changed(&self, what: &str, target_name: &str, query_key: &Key) -> String {
+        let model: &str = self.desired.model_name(&query_key.name);
+        if model == self.desired.model_name(target_name) {
+            what.to_owned()
+        } else {
+            format!("{what} ({model})")
+        }
+    }
+
     /// Why an existing target is rebuilt, in the operator's words.
     fn changed_target_details(&self, target_name: &str, subtree: &Subtree) -> Vec<String> {
         let mut details: Vec<String> = Vec::new();
@@ -609,11 +690,15 @@ impl Renderer<'_> {
                 Some(Desired::MaterializedView { target_table_name })
                     if target_table_name == target_name && change.schema_change_kind.is_none() =>
                 {
-                    details.push(format!("query changed ({})", change.key.name));
+                    details.push(self.query_changed("query changed", target_name, &change.key));
                     continue;
                 }
                 Some(Desired::View) => {
-                    details.push(format!("view query changed ({})", change.key.name));
+                    details.push(self.query_changed(
+                        "view query changed",
+                        target_name,
+                        &change.key,
+                    ));
                     continue;
                 }
                 _ => {}
@@ -631,7 +716,15 @@ impl Renderer<'_> {
                 .filter(|requested| !requested.is_empty())
                 .or(change.forced_start_time.as_ref());
             if let Some(requested) = requested {
-                details.push(format!("start time requested: {requested}"));
+                details.push(
+                    if subtree.replay_required
+                        && replay_extent(subtree) == format!("from {requested}")
+                    {
+                        "start time requested".to_owned()
+                    } else {
+                        format!("start time requested: {requested}")
+                    },
+                );
                 details.extend(unsupported_replay_details(subtree));
                 continue;
             }
@@ -753,6 +846,38 @@ fn humanize_object_type(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shared_replay_moves_to_the_heading_and_a_mixed_one_stays_on_each_row() {
+        let rebuilt = |action: &str, reason: &str| {
+            Item::new(format!("tbl__{reason}"), action).detail("reason", reason)
+        };
+        let (shared, rows) = reasons_on_rows(vec![
+            rebuilt("replay raw__orders, all retained history", "a"),
+            rebuilt("replay raw__orders, all retained history", "b"),
+        ]);
+        assert_eq!(
+            shared.as_deref(),
+            Some("replay raw__orders, all retained history")
+        );
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.action.as_str(), row.details.len()))
+                .collect::<Vec<_>>(),
+            [("a", 0), ("b", 0)]
+        );
+
+        let (shared, rows) = reasons_on_rows(vec![
+            rebuilt("replay raw__orders, the last 1h", "a"),
+            rebuilt("replay raw__customers, all retained history", "b"),
+        ]);
+        assert_eq!(shared, None);
+        assert_eq!(
+            rows[1].action,
+            "replay raw__customers, all retained history"
+        );
+        assert_eq!(rows[1].details, [cli_text::Detail::new("reason", "b")]);
+    }
 
     #[test]
     fn durations_use_the_largest_even_unit() {
