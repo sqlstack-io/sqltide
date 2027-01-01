@@ -86,6 +86,9 @@ class AuditSchedulerBackoffTestCase:
     error_message: str
     expected_initial_backoff_seconds: float
     expected_result_count_after_recovery: int
+    expected_failed_since: str
+    expected_recovered_since: str
+    expected_blocked_since: str
 
 
 @dataclass(frozen=True)
@@ -163,6 +166,22 @@ class WarehouseHealthCacheTestCase:
     clock_values: tuple[float, ...]
     expected_provider_reads: int
     expected_second_measured_at: str
+
+
+@dataclass(frozen=True)
+class SensorSchedulerSinceTestCase:
+    description: str
+    leases_acquired: tuple[bool, ...]
+    moments: tuple[str, ...]
+    failed_at: str
+    expected_healths: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class WarehouseSinceTestCase:
+    description: str
+    results: tuple[object, ...]
+    expected_statuses: tuple[tuple[str, str, str | None], ...]
 
 
 @dataclass(frozen=True)

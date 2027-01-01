@@ -8,6 +8,7 @@ use pyo3::types::{PyCFunction, PyDict, PyTuple};
 
 use super::app::{DevApp, DevApplication, Services, route_table};
 use super::auth::{AuthService, LoginLimiter};
+use super::since::utc_now;
 use super::static_files::StaticAssets;
 use super::support::attr;
 use crate::handling::while_handling;
@@ -151,6 +152,7 @@ pub(crate) fn create_dev_app(
     auth_settings: Option<Bound<'_, PyAny>>,
     control_store: Option<Bound<'_, PyAny>>,
 ) -> PyResult<DevApplication> {
+    let started_at: String = utc_now(py)?.bind(py).extract()?;
     let reporter = match reporter {
         Some(reporter) => reporter,
         None => attr(py, NATIVE, "SilentDevServerReporter")?.call0()?,
@@ -277,6 +279,7 @@ pub(crate) fn create_dev_app(
         Some(&py_kwargs!(py; store = &accounts, project_dir = &project_dir, selected_target = selected_target.clone())?),
     )?;
     let services: Services = Services {
+        started_at,
         state: state.unbind(),
         warehouse: warehouse.unbind(),
         builds: builds.unbind(),

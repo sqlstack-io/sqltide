@@ -8,6 +8,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use super::routes::DEV_EXCEPTIONS;
+use super::since::Since;
 use super::support::{attr, is_instance};
 use crate::handling::within;
 use crate::py_kwargs;
@@ -115,10 +116,12 @@ pub(crate) fn describe_compile_error<'py>(error: &Any<'py>) -> PyResult<Any<'py>
 
 /// Build the cheap polled status payload.
 #[pyfunction]
-#[pyo3(signature = (*, outcome, warehouse_status))]
+#[pyo3(signature = (*, outcome, warehouse_status, compile_health, server_started_at))]
 pub(crate) fn build_status_payload<'py>(
     outcome: &Any<'py>,
     warehouse_status: &Any<'py>,
+    compile_health: &Any<'py>,
+    server_started_at: &Any<'py>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let py: Python<'py> = outcome.py();
     let payload: Bound<'py, PyDict> = PyDict::new(py);
@@ -153,8 +156,13 @@ pub(crate) fn build_status_payload<'py>(
     } else {
         compile.set_item("error", attr(py, "dataclasses", "asdict")?.call1((error,))?)?;
     }
+    compile.set_item("since", compile_health.get_item("since")?)?;
+    compile.set_item("lastSuccessAt", compile_health.get_item("lastSuccessAt")?)?;
     payload.set_item("compile", compile)?;
     payload.set_item("warehouse", warehouse_status)?;
+    let server: Bound<'py, PyDict> = PyDict::new(py);
+    server.set_item("startedAt", server_started_at)?;
+    payload.set_item("server", server)?;
     Ok(payload)
 }
 
@@ -304,6 +312,7 @@ struct HeldCompile {
     servable_outcome: Option<Py<PyAny>>,
     authorization_analysis: Option<Py<PyAny>>,
     snapshot: Option<Py<PyAny>>,
+    since: Since,
 }
 
 /// One long-running server's source of truth between requests: the held compile plus its
@@ -320,7 +329,10 @@ impl DevServerState {
     /// Hold a new outcome, retaining the last servable analysis across failed compiles.
     fn hold(&self, outcome: &Any<'_>) -> PyResult<()> {
         let analysis: Any<'_> = outcome.getattr("analysis")?;
+        let state: String = outcome.getattr("state")?.str()?.to_string();
+        let compiled_at: Py<PyAny> = outcome.getattr("compiled_at")?.unbind();
         let mut held = guard(&self.held);
+        held.since.note(&state, compiled_at);
         let mut released: Vec<Option<Py<PyAny>>> =
             vec![held.outcome.replace(outcome.clone().unbind())];
         if !analysis.is_none() {
@@ -417,6 +429,22 @@ impl DevServerState {
             self.hold(&outcome)?;
             Ok(outcome)
         })
+    }
+
+    /// When the compile entered its current state and when it last succeeded, without compiling.
+    fn health<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let (since, servable): (Option<Py<PyAny>>, Option<Any<'py>>) = {
+            let held = guard(&self.held);
+            (held.since.at(py), bound(py, &held.servable_outcome))
+        };
+        let last_success_at: Option<Any<'py>> = match servable {
+            Some(outcome) => Some(outcome.getattr("compiled_at")?),
+            None => None,
+        };
+        let payload: Bound<'py, PyDict> = PyDict::new(py);
+        payload.set_item("since", since)?;
+        payload.set_item("lastSuccessAt", last_success_at)?;
+        Ok(payload)
     }
 
     /// Return the latest valid definitions, retaining them across failed reloads.

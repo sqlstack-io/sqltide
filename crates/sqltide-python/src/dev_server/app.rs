@@ -105,6 +105,8 @@ impl Endpoint {
 
 /// The Python services one application owns, built by `create_dev_app`.
 pub(crate) struct Services {
+    /// When this server built its application, as ISO 8601 UTC.
+    pub(crate) started_at: String,
     pub(crate) state: Py<PyAny>,
     pub(crate) warehouse: Py<PyAny>,
     pub(crate) builds: Py<PyAny>,

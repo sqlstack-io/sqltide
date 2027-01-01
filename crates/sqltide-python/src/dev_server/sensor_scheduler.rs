@@ -6,6 +6,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 
+use super::since::{Since, scheduler_health, utc_now};
 use super::support::attr;
 use crate::handling::within;
 use crate::py_kwargs;
@@ -66,6 +67,7 @@ struct Health {
     last_successful_tick: Option<Py<PyAny>>,
     last_summary: Option<Py<PyAny>>,
     retention_applied_at: f64,
+    since: Since,
 }
 
 /// Poll current compile state and dispatch running sensors one pass at a time.
@@ -112,13 +114,16 @@ impl SensorScheduler {
         state: &str,
         summary: Option<Any<'_>>,
     ) -> PyResult<()> {
+        let health_state: &str = scheduler_health(state);
         let state: Py<PyAny> = scheduler_state(py, state)?.unbind();
+        let noted_at: Py<PyAny> = utc_now(py)?;
         let now: String = attr(py, "datetime", "datetime")?
             .call_method1("now", (attr(py, "datetime", "UTC")?,))?
             .call_method1("strftime", ("%Y-%m-%d %H:%M:%S.%f",))?
             .extract()?;
         let tick: Py<PyAny> = PyString::new(py, &now[..now.len() - 3]).into_any().unbind();
         let mut health = guard(&self.health);
+        health.since.note(health_state, noted_at);
         health.state = state;
         health.consecutive_errors = 0;
         health.backoff_until = 0.0;
@@ -142,7 +147,9 @@ impl SensorScheduler {
             value.str()?.to_str()?
         );
         let backing_off: Py<PyAny> = scheduler_state(py, "BACKING_OFF")?.unbind();
+        let now: Py<PyAny> = utc_now(py)?;
         let mut health = guard(&self.health);
+        health.since.note(scheduler_health("BACKING_OFF"), now);
         health.consecutive_errors = errors;
         health.backoff_until = backoff_until;
         health.latest_error = Some(PyString::new(py, &message).into_any().unbind());
@@ -237,6 +244,8 @@ impl SensorScheduler {
         } else {
             "DISABLED"
         };
+        let mut since: Since = Since::default();
+        since.note(scheduler_health(initial), utc_now(py)?);
         Ok(Self {
             state: state.unbind(),
             warehouse: warehouse.unbind(),
@@ -252,6 +261,7 @@ impl SensorScheduler {
                 last_successful_tick: None,
                 last_summary: None,
                 retention_applied_at: 0.0,
+                since,
             }),
             dispatcher_id: attr(py, "uuid", "uuid4")?.call0()?.getattr("hex")?.unbind(),
         })
@@ -389,9 +399,10 @@ impl SensorScheduler {
     fn health<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let backoff_seconds: f64 = self.seconds_until_attempt(py)?;
         let next_tick_seconds: f64 = python_max(self.seconds_until_attempt(py)?, POLL_SECONDS);
-        let (state, consecutive_errors, latest_error, last_successful_tick, summary) = {
+        let (since, state, consecutive_errors, latest_error, last_successful_tick, summary) = {
             let health = guard(&self.health);
             (
+                health.since.at(py),
                 health.state.clone_ref(py),
                 health.consecutive_errors,
                 health
@@ -410,6 +421,7 @@ impl SensorScheduler {
         };
         let payload: Bound<'py, PyDict> = PyDict::new(py);
         payload.set_item("state", state)?;
+        payload.set_item("since", since)?;
         payload.set_item("consecutiveErrors", consecutive_errors)?;
         payload.set_item("latestError", latest_error)?;
         payload.set_item("backoffSeconds", backoff_seconds)?;

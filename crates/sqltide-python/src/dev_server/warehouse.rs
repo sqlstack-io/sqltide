@@ -7,6 +7,7 @@ use pyo3::exceptions::PyException;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyString, PyTuple};
 
+use super::since::Since;
 use super::support::attr;
 use crate::handling::{while_handling, within, within_entered};
 use crate::py_kwargs;
@@ -97,6 +98,9 @@ struct Connections {
     primary_error: Option<String>,
     last_attempt_at: Option<Py<PyAny>>,
     next_attempt_at: Option<Py<PyAny>>,
+    /// When the primary connection last connected or answered a probe.
+    last_success_at: Option<Py<PyAny>>,
+    since: Since,
     retry_seconds: f64,
     /// Whether the primary connection was up when last seen; `None` before the first look.
     reported_connected: Option<bool>,
@@ -167,6 +171,7 @@ impl WarehouseRuntime {
             held.primary_healthy = true;
             held.last_error = None;
             held.primary_error = None;
+            held.last_success_at = Some(attempted.clone_ref(py));
             held.last_attempt_at = Some(attempted);
             held.next_attempt_at = None;
         }
@@ -195,6 +200,32 @@ impl WarehouseRuntime {
                 Ok(())
             }
         }
+    }
+
+    /// The state the status endpoint reports for these connections.
+    fn state_name(&self, held: &Connections) -> &'static str {
+        let connected: bool = held.connection.is_some() && held.primary_healthy;
+        let observation_degraded: bool = connected
+            && self.observation_connection_factory.is_some()
+            && (held.observation_connection.is_none() || !held.observation_healthy);
+        if observation_degraded {
+            "degraded"
+        } else if connected {
+            "connected"
+        } else if self.connection_factory.is_some() {
+            "retrying"
+        } else {
+            "unavailable"
+        }
+    }
+
+    /// Note the state the connections are in now, so the status can say since when.
+    fn settle(&self, py: Python<'_>) -> PyResult<()> {
+        let now: Py<PyAny> = iso_now(py, None)?;
+        let mut held = guard(&self.held);
+        let state: &str = self.state_name(&held);
+        held.since.note(state, now);
+        Ok(())
     }
 
     /// Print one `warehouse` activity line when the primary connection goes down or comes back.
@@ -275,7 +306,9 @@ impl WarehouseRuntime {
                 Err(error) => return Err(error),
                 Ok(()) => {
                     let connection: Py<PyAny> = opened.expect("connected").unbind();
+                    let connected_at: Py<PyAny> = iso_now(py, None)?;
                     let mut held = guard(&this.held);
+                    held.last_success_at = Some(connected_at);
                     held.connection = Some(connection);
                     held.owns_connection = true;
                     held.primary_healthy = true;
@@ -347,7 +380,7 @@ impl WarehouseRuntime {
             retry_seconds: INITIAL_RETRY_SECONDS,
             ..Connections::default()
         };
-        Ok(Self {
+        let runtime: Self = Self {
             connection_factory: connection_factory.map(Bound::unbind),
             observation_connection_factory: observation_connection_factory.map(Bound::unbind),
             database: database.map(Bound::unbind),
@@ -361,7 +394,9 @@ impl WarehouseRuntime {
             retry_now: event()?,
             thread: Mutex::new(None),
             held: Mutex::new(held),
-        })
+        };
+        runtime.settle(py)?;
+        Ok(runtime)
     }
 
     /// Return the current primary connection, if available.
@@ -434,10 +469,11 @@ impl WarehouseRuntime {
         let py: Python<'_> = slf.py();
         within(slf.get().attempt_lock.bind(py), || {
             if slf.get().raw_connection(py).is_some() {
-                slf.get().probe_connection(py)
+                slf.get().probe_connection(py)?;
             } else {
-                Self::attempt_connections(slf)
+                Self::attempt_connections(slf)?;
             }
+            slf.get().settle(py)
         })?;
         slf.get().announce(py)?;
         Ok(!slf.getattr("connection")?.is_none())
@@ -452,18 +488,9 @@ impl WarehouseRuntime {
     fn status<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let held = guard(&self.held);
         let connected: bool = held.connection.is_some() && held.primary_healthy;
-        let observation_degraded: bool = connected
-            && self.observation_connection_factory.is_some()
-            && (held.observation_connection.is_none() || !held.observation_healthy);
-        let state: &str = if observation_degraded {
-            "degraded"
-        } else if connected {
-            "connected"
-        } else if self.connection_factory.is_some() {
-            "retrying"
-        } else {
-            "unavailable"
-        };
+        let state: &str = self.state_name(&held);
+        let since: Option<Py<PyAny>> = held.since.at(py);
+        let last_success_at: Option<Py<PyAny>> = cloned(py, &held.last_success_at);
         let error: Option<Py<PyAny>> = cloned(py, &held.last_error);
         let last_attempt_at: Option<Py<PyAny>> = cloned(py, &held.last_attempt_at);
         let next_attempt_at: Option<Py<PyAny>> = cloned(py, &held.next_attempt_at);
@@ -471,6 +498,8 @@ impl WarehouseRuntime {
         let payload: Bound<'py, PyDict> = PyDict::new(py);
         payload.set_item("connected", connected)?;
         payload.set_item("state", state)?;
+        payload.set_item("since", since)?;
+        payload.set_item("lastSuccessAt", last_success_at)?;
         payload.set_item("database", bound(py, &self.database))?;
         payload.set_item("error", error)?;
         payload.set_item("lastAttemptAt", last_attempt_at)?;
@@ -506,12 +535,18 @@ impl WarehouseRuntime {
         let attempt_lock: &Bound<'_, PyAny> = this.attempt_lock.bind(py);
         while !stop.call_method0("is_set")?.is_truthy()? {
             if this.connections_missing() {
-                within(attempt_lock, || Self::attempt_connections(slf))?;
+                within(attempt_lock, || {
+                    Self::attempt_connections(slf)?;
+                    this.settle(py)
+                })?;
                 // A line that cannot be printed, such as on a closed stdout, must not stop recovery.
                 let _ = this.announce(py);
             }
             if !this.connections_missing() {
-                within(attempt_lock, || this.probe_connection(py))?;
+                within(attempt_lock, || {
+                    this.probe_connection(py)?;
+                    this.settle(py)
+                })?;
                 let _ = this.announce(py);
                 retry_now.call_method(
                     "wait",

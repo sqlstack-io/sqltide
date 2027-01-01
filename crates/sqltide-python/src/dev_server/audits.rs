@@ -8,6 +8,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PySet, PySlice, PyString, PyTuple};
 
 use super::routes::DEV_EXCEPTIONS;
+use super::since::{Since, scheduler_health, utc_now};
 use super::support::attr;
 use crate::handling::{raise_from, while_handling, within};
 use crate::py_kwargs;
@@ -652,6 +653,7 @@ struct Health {
     latest_error: Option<Py<PyAny>>,
     last_successful_tick: Option<Py<PyAny>>,
     running_audit_count: usize,
+    since: Since,
 }
 
 fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -695,7 +697,9 @@ impl AuditScheduler {
         let backoff_until: f64 = Self::monotonic(py)? + delay;
         let message: Py<PyAny> = error.value(py).str()?.into_any().unbind();
         let backing_off: Py<PyAny> = schedule_state(py, "BACKING_OFF")?.unbind();
+        let now: Py<PyAny> = utc_now(py)?;
         let mut health = guard(&self.health);
+        health.since.note(scheduler_health("BACKING_OFF"), now);
         health.consecutive_errors = errors;
         health.backoff_until = backoff_until;
         health.latest_error = Some(message);
@@ -709,9 +713,12 @@ impl AuditScheduler {
         state: &str,
         completed_at: Option<Any<'_>>,
     ) -> PyResult<()> {
+        let health_state: &str = scheduler_health(state);
         let state: Py<PyAny> = schedule_state(py, state)?.unbind();
+        let now: Py<PyAny> = utc_now(py)?;
         {
             let mut health = guard(&self.health);
+            health.since.note(health_state, now);
             health.consecutive_errors = 0;
             health.backoff_until = 0.0;
             health.latest_error = None;
@@ -983,9 +990,8 @@ impl AuditScheduler {
         state: Any<'_>,
         completed_at: Option<Any<'_>>,
     ) -> PyResult<()> {
-        self.record_success(py, "IDLE", completed_at)?;
-        guard(&self.health).state = state.unbind();
-        Ok(())
+        let name: String = state.getattr("name")?.extract()?;
+        self.record_success(py, &name, completed_at)
     }
 }
 
@@ -1043,6 +1049,8 @@ impl AuditScheduler {
         } else {
             "DISABLED"
         };
+        let mut since: Since = Since::default();
+        since.note(scheduler_health(initial), utc_now(py)?);
         Ok(Self {
             state: state.unbind(),
             warehouse: warehouse.unbind(),
@@ -1060,6 +1068,7 @@ impl AuditScheduler {
                 latest_error: None,
                 last_successful_tick: None,
                 running_audit_count: 0,
+                since,
             }),
         })
     }
@@ -1121,9 +1130,11 @@ impl AuditScheduler {
             .as_ref()
             .map(|tick| tick.clone_ref(py));
         let running_audit_count: usize = health.running_audit_count;
+        let since: Option<Py<PyAny>> = health.since.at(py);
         drop(health);
         let payload: Bound<'py, PyDict> = PyDict::new(py);
         payload.set_item("state", state)?;
+        payload.set_item("since", since)?;
         payload.set_item("consecutiveErrors", consecutive_errors)?;
         payload.set_item("latestError", latest_error)?;
         payload.set_item("backoffSeconds", backoff_seconds)?;
