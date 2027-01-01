@@ -337,16 +337,19 @@ pub fn render_plan_text(
     let (created, rebuilt) = renderer.target_items();
     let note: String = format!("as a new deployment in {database}");
     let mut lines: Vec<String> = Vec::new();
-    lines.extend(cli_text::section(
-        style, "Create", &note, BUILD_HINT, &created,
-    ));
-    let rebuild_note: &str = if created.is_empty() { &note } else { "" };
-    let rebuild_hint: &str = if created.is_empty() { BUILD_HINT } else { "" };
+    lines.extend(cli_text::section(style, "Create", &note, "", &created));
+    let (shared, rebuilt) = reasons_on_rows(rebuilt);
+    let rebuild_note: String = match (created.is_empty(), shared) {
+        (true, Some(action)) => format!("{note}, {action}"),
+        (true, None) => note,
+        (false, Some(action)) => action,
+        (false, None) => String::new(),
+    };
     lines.extend(cli_text::section(
         style,
         "Rebuild",
-        rebuild_note,
-        rebuild_hint,
+        &rebuild_note,
+        "",
         &rebuilt,
     ));
     let others: Vec<Item> = renderer.other_change_items();
@@ -397,7 +400,49 @@ pub fn render_plan_text(
     lines.join("\n")
 }
 
-const BUILD_HINT: &str = "sqt build";
+/// How many targets the human plan creates or rebuilds, and how many supporting objects it
+/// changes, as its sections count them, so a question about the plan uses the same numbers.
+pub fn plan_change_counts(plan: &Plan, desired: &DesiredObjects) -> (usize, usize) {
+    let renderer = Renderer {
+        plan,
+        desired,
+        style: CliStyle { use_color: false },
+        verbose: false,
+    };
+    let (created, rebuilt) = renderer.target_items();
+    (
+        created.len() + rebuilt.len(),
+        renderer.other_change_items().len(),
+    )
+}
+
+/// When every rebuilt item does the same, such as replaying one source over the same history, that
+/// action once for the heading, and each item's reason on its own row instead of a line below it.
+/// Items that do different things keep their action, with the reason below.
+fn reasons_on_rows(items: Vec<Item>) -> (Option<String>, Vec<Item>) {
+    let Some(shared) = items.first().map(|first| first.action.clone()) else {
+        return (None, items);
+    };
+    if items.iter().any(|item| item.action != shared) {
+        return (None, items);
+    }
+    let rows: Vec<Item> = items
+        .into_iter()
+        .map(|mut item| {
+            item.action = match item
+                .details
+                .iter()
+                .position(|detail| detail.label == "reason")
+            {
+                Some(index) => item.details.remove(index).text,
+                None => String::new(),
+            };
+            item
+        })
+        .collect();
+    (Some(shared), rows)
+}
+
 const NEXT_AFTER_BUILD: &str = "sqt deployment audit, then sqt deployment promote to publish";
 
 struct Renderer<'a> {
@@ -753,6 +798,38 @@ fn humanize_object_type(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shared_replay_moves_to_the_heading_and_a_mixed_one_stays_on_each_row() {
+        let rebuilt = |action: &str, reason: &str| {
+            Item::new(format!("tbl__{reason}"), action).detail("reason", reason)
+        };
+        let (shared, rows) = reasons_on_rows(vec![
+            rebuilt("replay raw__orders, all retained history", "a"),
+            rebuilt("replay raw__orders, all retained history", "b"),
+        ]);
+        assert_eq!(
+            shared.as_deref(),
+            Some("replay raw__orders, all retained history")
+        );
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.action.as_str(), row.details.len()))
+                .collect::<Vec<_>>(),
+            [("a", 0), ("b", 0)]
+        );
+
+        let (shared, rows) = reasons_on_rows(vec![
+            rebuilt("replay raw__orders, the last 1h", "a"),
+            rebuilt("replay raw__customers, all retained history", "b"),
+        ]);
+        assert_eq!(shared, None);
+        assert_eq!(
+            rows[1].action,
+            "replay raw__customers, all retained history"
+        );
+        assert_eq!(rows[1].details, [cli_text::Detail::new("reason", "b")]);
+    }
 
     #[test]
     fn durations_use_the_largest_even_unit() {

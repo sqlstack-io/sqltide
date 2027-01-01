@@ -127,7 +127,7 @@ max_table_size_to_drop = "100GiB"
             expected_query_count=1,
             expected_connection_closed=True,
             expected_stdout="""\
-Create (3)  as a new deployment in analytics                                    sqt build
+Create (3)  as a new deployment in analytics
 \u251c\u2500\u2500 tbl__orders_clean       new, filled from raw__orders
 \u251c\u2500\u2500 tbl__orders_enriched    new, filled from raw__orders
 \u2514\u2500\u2500 tbl__payments_enriched  new, filled from raw__payments

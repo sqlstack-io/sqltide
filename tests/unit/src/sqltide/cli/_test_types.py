@@ -103,6 +103,13 @@ class CliRenderingTestCase:
 
 
 @dataclass(frozen=True)
+class CliPlanChangeCountsTestCase:
+    description: str
+    expected_fragment: str
+    expected_change_counts: tuple[int, int]
+
+
+@dataclass(frozen=True)
 class CliPublishAtomicityRenderingTestCase:
     description: str
     per_relation_atomic_replace: bool

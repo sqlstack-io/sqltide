@@ -65,6 +65,16 @@ from sqltide.adapter.models import (
 from sqltide.adapter.types import AdapterReplayBoundaryMode
 from sqltide.adapters.clickhouse.classes.clickhouse_adapter import ClickHouseAdapter
 from sqltide.cli.entry.models import CliEntrypointHandlers
+from sqltide.compiler.compile.models import DesiredState, ObjectKey
+from sqltide.compiler.planner.constants import (
+    REBUILD_EXECUTION_MODE_SEEDED_BOUNDED,
+    REBUILD_STRATEGY_SHADOW,
+)
+from sqltide.compiler.planner.models import DeploymentPlan, RebuildSubtree
+from tests.integration.src.sqltide.executor.backfill.helpers import (
+    build_scalar_replay_compiled_pipeline,
+)
+from tests.unit.src.sqltide.compiler.planner.helpers import realize_compiled_pipelines
 
 _RUN_STATEMENTS_TABLE_MARKER: str = "_sqltide_run_statements"
 _RUN_STATEMENTS_INSERT_MARKER: str = "INSERT_RUN_STATEMENTS "
@@ -501,3 +511,35 @@ def closed_local_port() -> int:
 def default_clickhouse_port() -> int:
     """ClickHouse's default HTTP port, for hosts that never resolve."""
     return 8123
+
+
+def two_target_plan() -> DeploymentPlan:
+    """One replay from raw__orders that rebuilds two live tables."""
+
+    return DeploymentPlan(
+        deployment_id=None,
+        object_changes=(),
+        rebuild_subtrees=(
+            RebuildSubtree(
+                root_key=ObjectKey(None, "table", "raw__orders"),
+                affected_keys=(
+                    ObjectKey(None, "table", "tbl__orders_enriched"),
+                    ObjectKey(None, "table", "tbl__orders_rollup"),
+                ),
+                upstream_boundary_key=ObjectKey(None, "table", "raw__orders"),
+                strategy=REBUILD_STRATEGY_SHADOW,
+                execution_mode=REBUILD_EXECUTION_MODE_SEEDED_BOUNDED,
+            ),
+        ),
+        steps=(),
+        prepared_shadow_objects=(),
+        warnings=(),
+    )
+
+
+def two_target_desired_state() -> DesiredState:
+    """The desired state [`two_target_plan`] is rendered against."""
+
+    return realize_compiled_pipelines(
+        (build_scalar_replay_compiled_pipeline("timestamp"),)
+    ).desired_state

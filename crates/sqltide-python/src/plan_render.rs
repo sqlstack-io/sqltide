@@ -8,7 +8,8 @@ use sqltide_planner::direct_render::{
 };
 use sqltide_planner::plan_render::{
     Change, Desired, DesiredObjects, Key, Plan, ShadowObject, SqlDiff, Step, Subtree, Warning,
-    render_plan_json as render_json, render_plan_text as render_text,
+    plan_change_counts as change_counts, render_plan_json as render_json,
+    render_plan_text as render_text,
 };
 
 const COMPILE_MODELS: &str = "sqltide.compiler.compile.models";
@@ -178,6 +179,20 @@ fn render_plan_text(
         database,
         verbose,
         CliStyle { use_color },
+    ))
+}
+
+/// How many targets the human plan creates or rebuilds, and how many supporting objects it changes.
+#[pyfunction]
+#[pyo3(signature = (*, plan, desired_state))]
+fn plan_change_counts(
+    py: Python<'_>,
+    plan: &Bound<'_, PyAny>,
+    desired_state: &Bound<'_, PyAny>,
+) -> PyResult<(usize, usize)> {
+    Ok(change_counts(
+        &self::plan(plan)?,
+        &desired_objects(py, desired_state)?,
     ))
 }
 
@@ -425,6 +440,7 @@ fn render_row_error_policy_line(change: &Bound<'_, PyAny>) -> PyResult<String> {
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(render_plan_text, module)?)?;
+    module.add_function(wrap_pyfunction!(plan_change_counts, module)?)?;
     module.add_function(wrap_pyfunction!(render_plan_json, module)?)?;
     module.add_function(wrap_pyfunction!(render_plan_result, module)?)?;
     module.add_function(wrap_pyfunction!(render_direct_plan_text, module)?)?;
