@@ -105,7 +105,7 @@ def test_given_downstream_only_change_when_promoted_then_live_rows_keep_arriving
                 "built yet. Put + in front of order_report to build them together."
             ),
             expected_warning=(
-                "tbl__order_totals  has changes that aren't built yet, so the plan uses its "
+                "order_totals  has changes that aren't built yet, so the plan uses its "
                 "published version."
             ),
             expected_after_promotion=("order-large",),
