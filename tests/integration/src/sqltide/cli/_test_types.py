@@ -443,6 +443,7 @@ class CliVirtualEnvironmentViewIntegrationTestCase:
     expected_revised_rows: tuple[tuple[str, str], ...]
     expected_final_rows: tuple[tuple[str, str], ...]
     expected_initial_mapping_types: tuple[str, ...]
+    expected_settled_output: str
 
 
 @dataclass(frozen=True)
@@ -624,6 +625,8 @@ class InPlaceDeadLetterCleanupIntegrationTestCase:
 class VirtualAdoptedChainIntegrationTestCase:
     description: str
     expected_logical_view_count: int
+    expected_build_deployment_id: str | None
+    expected_deployment_count: int
 
 
 @dataclass(frozen=True)

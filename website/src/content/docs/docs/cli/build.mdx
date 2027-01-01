@@ -42,8 +42,16 @@ Build 1 model as a new deployment? [y/N]
 ```
 
 The question counts the models the plan lists under Create and Rebuild, and says whether they are
-staged as a new deployment or rebuilt in place. When the plan says nothing changes, it asks whether
-to stage an empty deployment anyway.
+staged as a new deployment or rebuilt in place. When a virtual plan says nothing changes, the
+build asks nothing, stages no deployment, and exits with status 0:
+
+```text
+✓ Plan complete  nothing to change in analytics
+
+✓ Nothing changed, so no deployment was staged
+```
+
+Its `--json` result then has a `null` `deployment_id` and no replays.
 
 Only `y` or `yes` approves. `--auto-approve` skips the prompt. JSON execution requires
 `--auto-approve`.

@@ -1921,6 +1921,7 @@ def run_virtual_environment_build(
     deployment_id: str | None = None,
     selectors: tuple[str, ...] = (),
     exclude: tuple[str, ...] = (),
+    json_output: bool = True,
 ) -> int:
     """Run `sqt build` in virtual mode against a live warehouse connection."""
 
@@ -1935,7 +1936,7 @@ def run_virtual_environment_build(
             deployment_id=deployment_id,
             full_refresh=False,
             start_time=None,
-            json_output=True,
+            json_output=json_output,
             verbose=False,
             auto_approve=True,
         ),

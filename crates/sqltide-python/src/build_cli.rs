@@ -939,6 +939,31 @@ fn render_virtual_build_result<'py>(
     Ok(lines.join("\n"))
 }
 
+/// The result of a virtual build whose plan changes nothing: no deployment, no replays.
+pub(crate) fn render_empty_virtual_build(py: Python<'_>, json_output: bool) -> PyResult<String> {
+    if json_output {
+        let payload: Value<'_> = dict(
+            py,
+            vec![
+                ("deployment_id", py.None().into_bound(py)),
+                ("boundary_time", py.None().into_bound(py)),
+                ("replays", list(py, Vec::new())?),
+                ("root_reports", list(py, Vec::new())?),
+            ],
+        )?;
+        return json_dumps(&payload, Some(2), false);
+    }
+    Ok(format!(
+        "\n{}",
+        cli_text::summary(
+            terminal_style(py)?,
+            true,
+            "Nothing changed, so no deployment was staged",
+            ""
+        )
+    ))
+}
+
 /// `f"{value}"`.
 pub(crate) fn formatted(value: &Value<'_>) -> PyResult<String> {
     value.call_method1("__format__", ("",))?.extract()

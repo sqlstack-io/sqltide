@@ -218,10 +218,6 @@ fn build_question(preparation: &Value<'_>) -> PyResult<String> {
             in_place(&preparation.getattr("direct")?)?,
         ),
         "DirectWorkflowPreparation" => (0, in_place(preparation)?),
-        _ if virtual_changes(preparation)? == (0, 0) => {
-            // The plan says nothing changes, yet confirming still stages a deployment.
-            return Ok("Nothing changes. Stage an empty deployment anyway?".to_owned());
-        }
         _ => (staged(preparation)?, 0),
     };
     let models: String = sqltide_planner::cli_text::counted(staged + in_place, "model");
@@ -1107,6 +1103,15 @@ struct VirtualRun<'a, 'py> {
 }
 
 impl<'py> VirtualRun<'_, 'py> {
+    /// Whether the plan changes nothing, so the build stages no deployment and asks nothing.
+    fn changes_nothing(&self) -> PyResult<bool> {
+        Ok(virtual_changes(self.preparation)? == (0, 0)
+            && !self
+                .preview
+                .getattr("row_error_policy_changes")?
+                .is_truthy()?)
+    }
+
     /// Whether the build only switches policy on live views, creating no deployment.
     fn policy_only(&self) -> PyResult<bool> {
         Ok(self
@@ -1128,7 +1133,7 @@ impl<'py> VirtualRun<'_, 'py> {
         error_message: Value<'py>,
     ) -> PyResult<()> {
         let py: Python<'py> = self.py;
-        let deployment_id: Value<'py> = if self.policy_only()? {
+        let deployment_id: Value<'py> = if self.policy_only()? || self.changes_nothing()? {
             none(py)
         } else {
             self.preview.getattr("deployment_id")?
@@ -1422,6 +1427,9 @@ fn execute_virtual_build_command<'py>(
             )?;
             sink.call_method("run_started", (), Some(&arguments))?;
         }
+        if run.changes_nothing()? {
+            return Ok(false);
+        }
         if confirmation_required {
             confirm(py, options, preparation)
         } else {
@@ -1435,6 +1443,17 @@ fn execute_virtual_build_command<'py>(
         }
         Err(error) => return Err(error),
     };
+    if run.changes_nothing()? {
+        run.persist("succeeded", 0, None, none(py))?;
+        complete_run(&sink, "succeeded", 0, None)?;
+        let json_output: bool = options.getattr("json_output")?.is_truthy()?;
+        if !json_output && !options.getattr("events_output")?.is_truthy()? {
+            print(py, &preparation.getattr("plan_text")?, false)?;
+        }
+        let rendered: String = crate::build_cli::render_empty_virtual_build(py, json_output)?;
+        print_text(py, &rendered, false)?;
+        return Ok(0);
+    }
     if !confirmed {
         run.persist("cancelled", 1, None, none(py))?;
         complete_run(&sink, "cancelled", 1, None)?;

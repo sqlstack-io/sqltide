@@ -19,6 +19,7 @@ from tests.integration.src.sqltide.cli.helpers import (
     deployment_watermark_count,
     prepare_virtual_environment_view_sources,
     run_new_virtual_environment_deployment,
+    run_virtual_environment_build,
     virtual_environment_view_rows,
     warehouse_row_count,
     write_virtual_environment_downstream_table_model,
@@ -39,6 +40,10 @@ from tests.integration.src.sqltide.conftest import ClickHouseConnectionSettings
             expected_revised_rows=(("order-1", "Ada!"), ("order-2", "Grace!")),
             expected_final_rows=(("order-1", "Ada!!"), ("order-2", "Grace!!")),
             expected_initial_mapping_types=("materialized_view", "table", "view"),
+            expected_settled_output=(
+                "✓ Plan complete  nothing to change in {database}\n\n"
+                "✓ Nothing changed, so no deployment was staged\n"
+            ),
         )
     ],
     ids=lambda case: case.description,
@@ -85,16 +90,19 @@ def test_given_terminal_view_when_running_vde_lifecycle_then_publish_and_cleanup
             deployment_id=initial_deployment.deployment_id,
         )
 
-        settled_deployment: AdapterDeploymentRecord = run_new_virtual_environment_deployment(
+        _ = capsys.readouterr()
+        deployment_count: int = len(
+            connection.load_deployment_inventory(clickhouse_database).deployments
+        )
+        settled_exit: int = run_virtual_environment_build(
             project_root=tmp_path,
             database=clickhouse_database,
             connection=connection,
-            clickhouse_client=clickhouse_client,
+            json_output=False,
         )
-        settled_watermark_count: int = deployment_watermark_count(
-            connection=connection,
-            database=clickhouse_database,
-            deployment_id=settled_deployment.deployment_id,
+        settled_output: str = capsys.readouterr().out
+        settled_deployment_count: int = len(
+            connection.load_deployment_inventory(clickhouse_database).deployments
         )
 
         write_virtual_environment_view_model(
@@ -174,8 +182,9 @@ def test_given_terminal_view_when_running_vde_lifecycle_then_publish_and_cleanup
         == test_case.expected_initial_mapping_types
     )
     assert initial_watermark_count == 1
-    assert settled_deployment.prepared_object_mappings == ()
-    assert settled_watermark_count == 0
+    assert settled_exit == 0
+    assert test_case.expected_settled_output.format(database=clickhouse_database) in settled_output
+    assert settled_deployment_count == deployment_count
     assert revised_deployment.selected_root_keys[0].object_type == "view"
     assert revised_deployment.deployment_id in janitor_result.deleted_deployment_ids
     assert revised_physical_name in janitor_result.deleted_object_names
