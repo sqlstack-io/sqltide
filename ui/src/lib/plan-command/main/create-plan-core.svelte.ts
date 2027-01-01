@@ -1,3 +1,5 @@
+import { tokenAt } from '@sqlstack/dagnet-ui/command';
+import type { Assist } from '@sqlstack/dagnet-ui/command-assist';
 import { noOwnPlan, type PageJob } from '@sqlstack/dagnet-ui/plan-page/host';
 import { planState, type PlanState } from '@sqlstack/dagnet-ui/plan-page/state.svelte';
 import { refusalReader } from '@sqlstack/dagnet-ui/refusal';
@@ -74,7 +76,11 @@ export function createPlanCore(reads: PlanCoreReads): PlanCore {
 		ownPlanKind: () => null,
 		jobCommandTokens: () => [],
 		ownPlan: noOwnPlan,
-		assist: (text, caret, at) => planCommandAssist().assist(text, caret, { nodes, vocabulary: vocabulary.value, target: reads.project().target, can: reads.allowed, commands: !reads.demo, now: Date.parse(at.today), cursors: null }),
+		assist: (text, caret, at) => {
+			const assist: Assist | null = planCommandAssist().assist(text, caret, { nodes, vocabulary: vocabulary.value, target: reads.project().target, can: reads.allowed, commands: !reads.demo, now: Date.parse(at.today), cursors: null });
+			// `sqt` takes models only after `--select`, so a name picked for a word that follows no option brings the option with it.
+			return assist?.kind === 'selector' && tokenAt(text, caret).previousFlag === null ? { ...assist, items: assist.items.map((item) => ({ ...item, insert: `--select ${item.insert}` })) } : assist;
+		},
 		cursorsOf: () => null,
 		valuesPending: (word) => vocabulary.pending && word.endsWith(':') && word.slice(0, -1) in SELECTORS.VALUES_OF,
 		refusedRange: planCommandAssist().refusedRange,

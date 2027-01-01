@@ -9,6 +9,7 @@ from playwright.sync_api import (
     APIResponse,
     ConsoleMessage,
     Error,
+    FloatRect,
     Locator,
     Page,
     Request,
@@ -175,6 +176,26 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     expect(page).to_have_url(bounded_url)
     expect(page.get_by_label("Replay start time")).to_be_visible()
     expect(run).to_be_enabled()
+
+    # On a phone the end of the plan scrolls clear of the bar that holds Run.
+    page.set_viewport_size({"width": 390, "height": 844})
+    plan_end: Locator = page.get_by_text("Show the steps in order", exact=True)
+    plan_end.scroll_into_view_if_needed()
+    plan_end_box: FloatRect | None = plan_end.bounding_box()
+    run_box: FloatRect | None = run.bounding_box()
+    assert plan_end_box is not None
+    assert run_box is not None
+    assert plan_end_box["y"] + plan_end_box["height"] <= run_box["y"]
+
+    # An option left without its value is refused where it stands, so nothing runs without it.
+    page.goto(
+        f"{base_url}/plan?cmd={quote(f'{typed_command} --start-time --mixed')}",
+        wait_until="domcontentloaded",
+    )
+    expect(
+        page.get_by_text("--start-time needs a time after it, as 2027-01-01T00:00:00Z", exact=True)
+    ).to_be_visible()
+    expect(run).to_be_disabled()
     assert all(message.type != "error" for message in console_messages)
     assert page_errors == []
     assert {(urlparse(request.url).path, request.failure) for request in failed_requests} <= {

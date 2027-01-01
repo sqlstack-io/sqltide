@@ -4,6 +4,7 @@ import type { PlanAction, PlanVerb } from '$lib/plan-command/types';
 export const PLAN_BINARY = 'sqt';
 
 const SHARED_REFUSALS: RefusedFlag[] = [
+	{ flag: '--help', aliases: ['-h'], reason: '--help works in the terminal only' },
 	{ flag: '--json', aliases: [], reason: '--json works in the terminal only' },
 	{ flag: '--events', aliases: [], reason: '--events works in the terminal only' },
 	{ flag: '--verbose', aliases: ['-v'], reason: '--verbose works in the terminal only' },
@@ -59,6 +60,14 @@ export const PLAN_VERBS: VerbSpec<PlanVerb, PlanAction>[] = [
 		refused: [{ flag: '--force', aliases: [], reason: '--force works in the terminal only: sqt audit --force --select …' }, ...SHARED_REFUSALS]
 	}
 ];
+
+/** What the page says of an option written without its value. */
+export const PLAN_VALUE_NEEDED: Readonly<Record<string, string>> = {
+	'--select': '--select needs a model name, pipeline: or kind: after it',
+	'--exclude': '--exclude needs a model name, pipeline: or kind: after it',
+	'--start-time': '--start-time needs a time after it, as 2027-01-01T00:00:00Z',
+	'--deployment-id': '--deployment-id needs a deployment ID after it'
+};
 
 /** What `sqt build` says of a command that names nothing to build. */
 export const NO_BUILD_SCOPE = 'Choose what to build: add --select, or --all for every model';

@@ -39,6 +39,11 @@ The page plans a build with the same project analysis and warehouse inspection a
 
 ## Details
 
+- The plan and the run are of the command as written. Options can come in any order. An option
+  without its value, such as `--start-time` with no time, is marked in the command and nothing is
+  planned or run until it has one.
+- Write option names in full and put model names after `--select`. Test file paths work in the
+  terminal only.
 - The page uses the target and database `sqt dev` was started with. It refuses `--target`,
   `--database`, connection, project and variable options, and says to restart `sqt dev` with them.
 - Some options work in the terminal only, such as `--full-refresh`. The page names the option and
