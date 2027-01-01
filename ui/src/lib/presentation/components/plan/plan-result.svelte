@@ -136,7 +136,9 @@
 						<span class="faint">{phase.effect === 'staged' ? 'staged until you promote it' : 'live as soon as each model finishes'}</span>
 					</header>
 					<p class="faint">
-						{plural(phase.modelNames.length, 'model')} rebuilt{#if phase.contextModelNames.length}, reading {plural(phase.contextModelNames.length, 'model')} it leaves as built{/if} · {plural(phase.relationNames.length, 'relation')} · {plural(phase.actions.length, 'step')}
+						Rebuilds {plural(phase.modelNames.length, 'model')}.
+						{#if phase.contextModelNames.length}Reads {plural(phase.contextModelNames.length, 'model')} that {phase.contextModelNames.length === 1 ? 'stays as it is' : 'stay as they are'}.{/if}
+						{plural(phase.relationNames.length, 'relation')}, {plural(phase.actions.length, 'step')}.
 					</p>
 					{#if phase.actions.length > 0}
 						<details>
