@@ -216,7 +216,7 @@
 		]}
 	/>
 	{#if qualityView !== 'history'}
-		<SelectionBar selection={checks.selection} names={checks.models.map((model) => ({ ...model, hint: '' }))} total={checks.models.length} build={false} />
+		<SelectionBar selection={checks.selection} names={checks.models.map((model) => ({ ...model, hint: '' }))} total={checks.models.length} build={false} copy={false} />
 		<ListToolbar
 			bind:query={checks.query}
 			placeholder={qualityView === 'audits' ? 'Search audits' : 'Search tests'}
