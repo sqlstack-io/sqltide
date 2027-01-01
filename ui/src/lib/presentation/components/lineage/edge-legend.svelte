@@ -33,9 +33,9 @@
 	];
 </script>
 
-<div class="text-muted-foreground flex items-center gap-3 font-mono text-[10px]">
+<div class="text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10px]">
 	{#each items as item (item.label)}
-		<span class="flex items-center gap-1.5" title={item.title ?? item.label}>
+		<span class="flex items-center gap-1.5 whitespace-nowrap" title={item.title ?? item.label}>
 			<svg width={compact ? 16 : 22} height="6" aria-hidden="true">
 				<line
 					x1="0"
