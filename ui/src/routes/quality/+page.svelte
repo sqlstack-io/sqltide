@@ -42,7 +42,9 @@
 	$effect(() => scheduler.start());
 
 	type QualityView = 'audits' | 'tests' | 'history';
-	let qualityView = $state<QualityView>('audits');
+	// A link can open a tab: `/quality?tab=tests` is where the Plan page sends you after `sqt test`.
+	const linkedTab: string | null = new URL(window.location.href).searchParams.get('tab');
+	let qualityView = $state<QualityView>(linkedTab === 'tests' || linkedTab === 'history' ? linkedTab : 'audits');
 	const checks = createCheckFilter(project, () => qualityView === 'tests');
 
 	// Collapsed by default — the list is far easier to scan, and the row already
@@ -185,24 +187,25 @@
 	}
 </script>
 
+<!-- Both buttons run every audit or every test, whatever the list is filtered to. A narrow top bar has room for one, so it shows the open tab's. -->
 <AppTopbar title="Quality">
 	<Button
-		aria-label="Run audits"
+		class={qualityView === 'tests' ? 'max-md:hidden' : ''}
 		disabled={runningAll !== null || runningCheck !== null || !auditsAllowed}
 		title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}
 		onclick={() => void executeAllAudits()}
 	>
 		<PlayIcon />
-		<span class="max-md:hidden">{runningAll === 'audits' ? `Running ${project.audits.length} audits…` : 'Run audits'}</span>
+		{runningAll === 'audits' ? `Running ${project.audits.length} audits…` : 'Run all audits'}
 	</Button>
 	<Button
-		aria-label="Run tests"
+		class={qualityView === 'tests' ? '' : 'max-md:hidden'}
 		disabled={runningAll !== null || runningCheck !== null || !testsAllowed}
 		title={testsAllowed ? undefined : 'Requires the quality.test.run permission'}
 		onclick={() => void executeAllTests()}
 	>
 		<PlayIcon />
-		<span class="max-md:hidden">{runningAll === 'tests' ? `Running ${runAllProgress + 1} of ${project.tests.length}…` : 'Run tests'}</span>
+		{runningAll === 'tests' ? `Running ${runAllProgress + 1} of ${project.tests.length}…` : 'Run all tests'}
 	</Button>
 </AppTopbar>
 
@@ -223,6 +226,7 @@
 			total={qualityView === 'audits' ? `${audits.passing} of ${audits.total} passing` : `${tests.passing} of ${tests.total} passing`}
 			counts={qualityView === 'audits'
 				? [
+						{ tone: 'var(--border)', count: audits.notRun, label: 'not run' },
 						{ tone: 'var(--sb-warning)', count: audits.warning, label: 'warning' },
 						{ tone: 'var(--sb-error)', count: audits.failing, label: 'failing' }
 					]
@@ -428,13 +432,14 @@
 		{:else if qualityView === 'tests'}
 			<!-- ── tests ───────────────────────────────────────────────────────── -->
 			<div>
-			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
+			<div class="@container overflow-hidden rounded-[var(--radius)] border border-border">
 				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
 					<span class="w-[12px] shrink-0"></span>
 					<span class="w-1.5 shrink-0"></span>
 					<span class="min-w-0 flex-1">Test</span>
-					<span class="w-[200px] shrink-0">Models</span>
-					<span class="w-[90px] shrink-0 text-right">Result</span>
+					<span class="w-[200px] shrink-0 @max-2xl:hidden">Models</span>
+					<span class="w-[90px] shrink-0 text-right @max-2xl:hidden">Result</span>
+					<span class="w-[74px] shrink-0 text-right @max-2xl:hidden">Last run</span>
 				</div>
 				{#each checks.tests as test, testIndex (test.name)}
 					<div
@@ -442,7 +447,7 @@
 						class="border-b border-[var(--border-subtle)] last:border-b-0"
 					>
 						<div
-							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-3 px-3 py-2 text-left"
+							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-2xl:flex-wrap"
 						>
 							<button
 								aria-label="Expand test {test.name}"
@@ -461,15 +466,15 @@
 										? 'var(--sb-success)'
 										: 'var(--sb-error)'}
 							></span>
-							<span class="min-w-0 flex-1 text-[12px] [overflow-wrap:anywhere]">{test.name}</span>
-							<span class="w-[200px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere]">
+							<span class="min-w-0 flex-1 text-[12px] [overflow-wrap:anywhere] @max-2xl:basis-[calc(100%-48px)]">{test.name}</span>
+							<span class="w-[200px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] @max-2xl:w-auto @max-2xl:min-w-0 @max-2xl:flex-1 @max-2xl:shrink @max-2xl:pl-[42px]">
 								{#each test.targets as target, index (target)}
 									<a href="{base}/catalog/{target}" class="text-primary hover:underline"
 										>{target}</a
 									>{#if index < test.targets.length - 1}, {/if}
 								{/each}
 							</span>
-							<span class="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px]">
+							<span class="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:w-auto">
 								{#if !test.result}
 									<span class="text-[var(--sb-text-faint)]">{checkResultLabel.not_run}</span>
 								{:else if test.result.passed}
@@ -483,7 +488,7 @@
 									>
 								{/if}
 							</span>
-							<span class="text-[var(--sb-text-faint)] w-[74px] shrink-0 text-right font-mono text-[10.5px]"
+							<span class="text-[var(--sb-text-faint)] w-[74px] shrink-0 text-right font-mono text-[10.5px] @max-2xl:w-auto"
 								>{formatAgo(test.result?.checkedAt ?? null, project.capturedAt)}</span
 							>
 						</div>

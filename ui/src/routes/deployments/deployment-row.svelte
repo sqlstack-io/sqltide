@@ -6,11 +6,13 @@
 	import { formatBytes } from '$lib/formatting/main/format-bytes';
 	import { formatCompact } from '$lib/formatting/main/format-compact';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
-	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/constants';
+	import { deploymentStateTone } from '$lib/status/constants';
+	import { deploymentLabel } from '$lib/status/main/deployment-label';
 	import type { Deployment } from '$lib/domain/types';
 
 	// One deployment in the deployments list: its ID and sizes, data, when it was built or published, and state.
-	let { deployment, invalid }: { deployment: Deployment; invalid: boolean } = $props();
+	let { deployment }: { deployment: Deployment } = $props();
+	const missing: number = $derived(deployment.missingRelationNames.length);
 	const href: string = $derived(`${base}/deployments/${deployment.deploymentId}`);
 </script>
 
@@ -42,10 +44,10 @@
 	<td>
 		<StatusLabel
 			tone={deploymentStateTone[deployment.state]}
-			label={deploymentStateLabel[deployment.state] ?? deployment.state}
+			label={deploymentLabel(deployment)}
 		/>
-		{#if invalid}
-			<div class="cell-desc">{plural(deployment.missingRelationNames.length, 'relation')} missing</div>
+		{#if missing > 0}
+			<div class="cell-desc">{plural(missing, 'relation')} missing</div>
 		{/if}
 	</td>
 </tr>

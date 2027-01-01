@@ -141,7 +141,7 @@
 				{ value: 'active', label: deploymentStateLabel.active, count: liveCount },
 				{ value: 'staged', label: deploymentStateLabel.staged, count: countIn('staged') },
 				{ value: 'superseded', label: deploymentStateLabel.superseded, count: supersededCount },
-				{ value: 'invalid', label: 'Invalid', count: invalidCount, title: 'Incomplete, metadata missing or tables missing' }
+				{ value: 'invalid', label: 'Invalid', count: invalidCount, title: 'Incomplete, metadata missing, tables missing or no tables recorded' }
 			]}
 		/>
 	{/snippet}
@@ -194,7 +194,7 @@
 		class="static"
 	>
 		{#snippet row(deployment)}
-			<DeploymentRow {deployment} invalid={PROBLEM_STATES.includes(deployment.state)} />
+			<DeploymentRow {deployment} />
 		{/snippet}
 	</DataTable>
 </div>
