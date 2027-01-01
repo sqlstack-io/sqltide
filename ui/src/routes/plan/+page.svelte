@@ -19,7 +19,9 @@
 	import { getApp } from '$lib/api/main/project/get-app';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
+	import { demoPlanCommands } from '$lib/demo/main/demo-plan-commands';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
+	import { parseUtc } from '$lib/formatting/main/parse-utc';
 	import { PLAN_BINARY, PLAN_VERBS } from '$lib/plan-command/constants';
 	import { createPlanCore } from '$lib/plan-command/main/create-plan-core.svelte';
 	import { planCheckRows } from '$lib/plan-command/main/plan-check-rows';
@@ -54,7 +56,7 @@
 		versionKey: () => app.status?.versionKey ?? null,
 		allowed: () => buildAllowed,
 		refusal: 'Requires build.direct.run or deployment.create',
-		demo: DEMO,
+		demo: DEMO ? demoPlanCommands : null,
 		now: () => now,
 		url: () => page.url,
 		path: () => page.url.pathname.slice(base.length) || '/',
@@ -133,6 +135,7 @@
 	}
 
 	const starters = $derived(planStarters(project));
+	const planCommandLink = (command: string[]): string => `${base}/plan?cmd=${encodeURIComponent([PLAN_BINARY, ...command].join(' '))}`;
 	let view = $state<'plan' | 'graph'>('plan');
 	const tab = $derived(view === 'graph' && core.shown?.verb !== 'build' ? 'plan' : view);
 	const viewHost = {
@@ -144,11 +147,17 @@
 		},
 		to: (path: string) => `${base}${path}`,
 		icons: SELECTOR_ICONS,
+		nodeNoun: 'model',
+		planningTitle: 'Planning…',
 		placeholder: 'sqt build --select pipeline:orders',
 		withheldVariable: 'Variable',
 		withoutNodes: (command: string, keys: string[]) => `${command.trimEnd()} --exclude ${keys.join(' ')}`,
 		memberWillRun: () => null
 	};
+	/** How long ago a check ran. One that ran after the page last read the project reads "just now". */
+	function ranAgo(checkedAt: string): string {
+		return formatAgo(checkedAt, parseUtc(checkedAt) > parseUtc(project.capturedAt) ? checkedAt : project.capturedAt);
+	}
 	const checkColumns: TableColumn[] = [
 		{ id: 'check', label: 'Name', minWidth: 220 },
 		{ id: 'models', label: 'Attached to', width: '34%' },
@@ -168,6 +177,17 @@
 	onview={(next) => (view = next)}
 >
 	{#snippet notice()}{/snippet}
+	{#snippet notInDemo()}
+		<div class="not-in-demo" data-testid="plan-not-in-demo">
+			<h2>This plan is not in the demo</h2>
+			<p>The demo shows plans recorded from the playground project. Run <code>sqt playground</code> to plan any command.</p>
+			<ul>
+				{#each core.demoPlans ?? [] as command (command.join(' '))}
+					<li><a class="mono" href={planCommandLink(command)}>{PLAN_BINARY} {command.join(' ')}</a></li>
+				{/each}
+			</ul>
+		</div>
+	{/snippet}
 	{#snippet empty()}
 		<!-- `sqt build` alone names nothing to build, so only a test or an audit offers the whole project. -->
 		<PlanEmpty binary={PLAN_BINARY} icon={SquareTerminalIcon} {starters} whole={core.wholeAsk === 'build' ? null : core.wholeAsk} onstart={core.startFrom} onwhole={() => (core.wholeOk = true)} />
@@ -199,7 +219,7 @@
 				<tr>
 					<td class="name">{check.name}</td>
 					<td class="faint">{#each check.models as model, index (model)}{index ? ', ' : ''}<a class="mono" href="{base}/catalog/{encodeURIComponent(model)}">{model}</a>{/each}</td>
-					<td><StatusLabel tone={checkResultTone[check.outcome]} label={checkResultLabel[check.outcome]} muted={check.outcome === 'not_run'} />{#if check.checkedAt}<span class="faint when">{formatAgo(check.checkedAt, project.capturedAt)}</span>{/if}</td>
+					<td><StatusLabel tone={checkResultTone[check.outcome]} label={checkResultLabel[check.outcome]} muted={check.outcome === 'not_run'} />{#if check.checkedAt}<span class="faint when">{ranAgo(check.checkedAt)}</span>{/if}</td>
 				</tr>
 			{/snippet}
 		</DataTable>
@@ -225,6 +245,34 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		overflow: hidden;
+	}
+	.not-in-demo {
+		padding: 48px 24px;
+		text-align: center;
+	}
+	.not-in-demo h2 {
+		margin: 0 0 6px;
+		font-size: 15px;
+		font-weight: 600;
+	}
+	.not-in-demo p {
+		margin: 0 0 18px;
+		color: var(--sb-text-faint);
+		font-size: 13px;
+	}
+	.not-in-demo ul {
+		display: inline-flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		text-align: left;
+	}
+	.not-in-demo a {
+		font-size: 12px;
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.name {
 		font-weight: 500;

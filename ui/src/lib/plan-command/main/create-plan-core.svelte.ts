@@ -20,8 +20,8 @@ type PlanCoreReads = {
 	allowed(): boolean;
 	/** What they lack when they may not. */
 	refusal: string;
-	/** The recorded demo, which suggests no commands it has no recording for. */
-	demo: boolean;
+	/** In the recorded demo, the commands it has plans for; null in `sqt dev`. */
+	demo: (() => string[]) | null;
 	/** The time now, which the page keeps. */
 	now(): number;
 	/** The page's address, and its path below the app's base. */
@@ -82,7 +82,7 @@ export function createPlanCore(reads: PlanCoreReads): PlanCore {
 		adhocErrorText: (error) => error,
 		mergePage: (plan) => plan,
 		noBuildPlan: 'sqt dev answered this build with no plan.',
-		demo: null,
+		demo: reads.demo && (() => Promise.resolve((reads.demo?.() ?? []).map((command) => planGrammar().commandTokens(command)))),
 		newRunId: () => crypto.randomUUID(),
 		trackLaunch: () => {}
 	});

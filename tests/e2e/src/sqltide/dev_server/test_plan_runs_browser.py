@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 from typing import cast
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 import pytest
 from clickhouse_connect.driver.client import Client
@@ -52,41 +52,30 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     )
     assert document_response is not None
     assert document_response.status == 200
-    held_plan_requests: list[Route] = []
     plan_route_pattern: str = "**/api/plan?*"
-    page.route(plan_route_pattern, lambda route: held_plan_requests.append(route))
     page.get_by_role("link", name="Plan", exact=True).click(no_wait_after=True)
     expect(page).to_have_url(re.compile(r"/plan$"))
-    expect(page.get_by_role("textbox", name="Selection", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Execute", exact=True)).to_be_disabled()
-    assert not held_plan_requests
-    with page.expect_request(lambda request: "all=true" in request.url):
-        page.get_by_role("button", name="All models", exact=True).click()
-    expect(page.get_by_test_id("plan-loading-state")).to_contain_text("Planning all models…")
-    assert len(held_plan_requests) == 1
-    held_plan_requests[0].continue_()
-    page.unroute(plan_route_pattern)
-    expect(page.get_by_test_id("plan-loading-state")).to_have_count(0, timeout=30_000)
+    command_line: Locator = page.get_by_role("textbox", name="Command", exact=True)
+    expect(command_line).to_be_visible()
+    run: Locator = page.get_by_test_id("plan-run")
+    expect(run).to_be_disabled()
 
-    selector_input: Locator = page.get_by_role("textbox", name="Selection", exact=True)
-    selector_input.fill(test_case.selector)
+    typed_command: str = f"sqt build {test_case.expected_command_suffix}"
     with page.expect_response(
         lambda response: (
             urlparse(response.url).path == "/api/plan"
             and parse_qs(urlparse(response.url).query).get("select") == [test_case.selector]
         )
     ) as selected_plan_info:
-        page.get_by_role("option", name=re.compile(rf"^{test_case.selector}\b")).click()
+        command_line.fill(typed_command)
     selected_plan: dict[str, object] = selected_plan_info.value.json()
 
-    expect(page).to_have_url(re.compile(rf"/plan\?select={test_case.selector}$"))
-    expect(page.get_by_role("button", name=f"Remove {test_case.selector}")).to_be_visible()
-    expect(page.get_by_text("1 selector", exact=True)).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/plan\?cmd="))
+    assert parse_qs(urlparse(page.url).query)["cmd"] == [typed_command]
     plan_command: str = str(selected_plan["command"])
-    assert plan_command == f"sqt build {test_case.expected_command_suffix}"
+    assert plan_command == typed_command
     assert "--target" not in plan_command
     assert "--database" not in plan_command
-    expect(page.get_by_text(f"$ {plan_command}", exact=True)).to_be_visible()
     replay_roots: list[dict[str, object]] = cast(
         list[dict[str, object]], selected_plan["replayRoots"]
     )
@@ -116,6 +105,7 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     ):
         from_time.click()
     expect(page.get_by_label("Replay start time")).to_be_visible()
+    expect(command_line).to_have_value(re.compile(r"--start-time \S+$"))
     exact_start: Locator = page.get_by_role("button", name="Exact start time", exact=True)
     expect(exact_start).to_be_visible()
     one_day: Locator = page.get_by_role("button", name="Replay the last 1 day", exact=True)
@@ -141,8 +131,7 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     exact_start.click()
     expect(time_of_day).to_be_visible()
     time_of_day.fill("12:34")
-    execute: Locator = page.get_by_role("button", name="Execute", exact=True)
-    expect(execute).to_be_enabled()
+    expect(run).to_be_enabled()
     held_apply_requests: list[Route] = []
     page.route(plan_route_pattern, lambda route: held_apply_requests.append(route))
     with page.expect_request(
@@ -152,7 +141,7 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
         )
     ):
         page.get_by_role("button", name="Apply", exact=True).click()
-    expect(execute).to_be_disabled()
+    expect(run).to_be_disabled()
     assert len(held_apply_requests) == 1
     with page.expect_response(
         lambda response: (
@@ -162,39 +151,30 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     ):
         held_apply_requests[0].continue_()
     page.unroute(plan_route_pattern)
-    expect(execute).to_be_enabled()
+    expect(run).to_be_enabled()
     assert len(held_apply_requests) == 1
     expect(time_of_day).to_have_count(0)
     bounded_url: str = page.url
-    bounded_query: dict[str, list[str]] = parse_qs(urlparse(bounded_url).query)
-    assert bounded_query["select"] == [test_case.selector]
-    assert len(bounded_query["start"]) == 1
-    replay_start: str = bounded_query["start"][0]
-    expect(
-        page.get_by_text(re.compile(rf"{re.escape(test_case.selector)}.*--start-time"))
-    ).to_be_visible()
+    bounded_command: str = parse_qs(urlparse(bounded_url).query)["cmd"][0]
+    assert bounded_command.startswith(f"{typed_command} --start-time ")
+    assert re.search(r"T12:34:00Z$", bounded_command) is not None
+    expect(command_line).to_have_value(bounded_command)
 
     page.reload(wait_until="domcontentloaded")
     expect(page).to_have_url(bounded_url)
     expect(page.get_by_label("Replay start time")).to_be_visible()
     expect(page.get_by_role("button", name="Exact start time", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name=f"Remove {test_case.selector}")).to_be_visible()
+    expect(command_line).to_have_value(bounded_command)
 
-    page.get_by_role("button", name=f"Remove {test_case.selector}").click()
+    command_line.fill("")
     expect(page).to_have_url(re.compile(r"/plan$"))
     expect(page.get_by_role("button", name="From a time", exact=True)).to_have_count(0)
-    expect(execute).to_be_disabled()
+    expect(run).to_be_disabled()
 
-    page.get_by_role("button", name="Preview a command", exact=True).click()
-    page.get_by_placeholder("sqt build --select pipeline:order_events").fill(
-        f"sqt build --select {test_case.selector} --start-time {replay_start}"
-    )
-    page.get_by_role("button", name="Preview", exact=True).click()
-    expect(page).to_have_url(re.compile(rf"select={test_case.selector}.*start="))
-    expect(
-        page.get_by_text("Loaded 1 selector from the pasted command.", exact=True)
-    ).to_be_visible()
+    command_line.fill(bounded_command)
+    expect(page).to_have_url(bounded_url)
     expect(page.get_by_label("Replay start time")).to_be_visible()
+    expect(run).to_be_enabled()
     assert all(message.type != "error" for message in console_messages)
     assert page_errors == []
     assert {(urlparse(request.url).path, request.failure) for request in failed_requests} <= {
@@ -230,11 +210,11 @@ def test_given_planned_model_when_executing_then_live_and_durable_run_surfaces_a
     console_messages, page_errors, failed_requests, responses = browser_diagnostics
 
     page.goto(
-        f"{base_url}/plan?select={test_case.selector}",
+        f"{base_url}/plan?cmd={quote(f'sqt build --select {test_case.selector}')}",
         wait_until="domcontentloaded",
         timeout=30_000,
     )
-    execute: Locator = page.get_by_role("button", name="Execute", exact=True)
+    execute: Locator = page.get_by_test_id("plan-run")
     expect(execute).to_be_enabled(timeout=30_000)
     with page.expect_response(
         lambda response: (
@@ -290,8 +270,10 @@ def test_given_planned_model_when_executing_then_live_and_durable_run_surfaces_a
     assert build_feed["currentInvocationId"] == final_invocation_id
 
     page.get_by_role("link", name="Open in Plan", exact=True).click()
-    expect(page).to_have_url(re.compile(rf"/plan\?select={test_case.selector}$"))
-    expect(page.get_by_role("button", name=f"Remove {test_case.selector}")).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/plan\?cmd="))
+    expect(page.get_by_role("textbox", name="Command", exact=True)).to_have_value(
+        f"sqt build --select {test_case.selector}"
+    )
 
     page.goto(f"{base_url}/runs", wait_until="domcontentloaded")
     run_link: Locator = page.locator(f'a[href="/runs/{final_invocation_id}"]')

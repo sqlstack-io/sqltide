@@ -39,3 +39,8 @@ export function installDemoFetch(): void {
 		return reply(recording.status, recording.body);
 	};
 }
+
+/** The Plan page addresses the recorder opened, whose plans the demo can show. */
+export function recordedPlanPages(): string[] {
+	return recordings.pages.filter((path: string) => path.startsWith('/plan?cmd='));
+}

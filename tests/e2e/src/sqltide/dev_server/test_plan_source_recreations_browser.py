@@ -75,7 +75,10 @@ def test_given_planned_source_recreation_when_viewing_plan_then_it_is_listed_as_
     page.route("**/api/plan?*", fulfill_plan)
     page.route("**/api/plan", fulfill_plan)
 
-    assert page.goto(f"{base_url}/plan?changed=1", wait_until="domcontentloaded") is not None
+    assert (
+        page.goto(f"{base_url}/plan?cmd=sqt%20build%20--changed", wait_until="domcontentloaded")
+        is not None
+    )
     expect(page.get_by_test_id("plan-build-mode")).to_have_text("direct", timeout=30_000)
     section: Locator = page.get_by_test_id("plan-source-recreations")
     expect(section).to_have_count(test_case.expected_section_count)

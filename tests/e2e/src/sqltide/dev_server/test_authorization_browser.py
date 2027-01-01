@@ -118,8 +118,13 @@ def test_given_project_roles_when_operating_in_browser_then_effective_access_is_
     # A non-admin pipeline grant crosses the real authorization boundary and
     # executes the real child-process build against ClickHouse.
     page.set_extra_http_headers({"X-SQLTide-User": "alice"})
-    assert page.goto(f"{base_url}/plan?select=moving_orders", wait_until="networkidle") is not None
-    execute: Locator = page.get_by_role("button", name="Execute", exact=True)
+    assert (
+        page.goto(
+            f"{base_url}/plan?cmd=sqt%20build%20--select%20moving_orders", wait_until="networkidle"
+        )
+        is not None
+    )
+    execute: Locator = page.get_by_test_id("plan-run")
     expect(execute).to_be_enabled(timeout=30_000)
     with page.expect_response(
         lambda response: (

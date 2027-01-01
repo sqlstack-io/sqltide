@@ -1,27 +1,48 @@
 ---
 title: "Plans"
-description: "Preview warehouse changes and launch direct, virtual, or mixed builds."
+description: "Type an sqt command to preview a build, or the tests and audits it would run, then run it."
 ---
 
-The Plan view uses the same project analysis and warehouse inspection as `sqt plan`. Select a model
-or pipeline to see the downstream closure, relation mutations, replay window, source coverage, and
-applicable safeguards before any warehouse write occurs.
+The Plan page takes the `sqt` command you would type in a terminal and shows what it does before
+anything is written to the warehouse.
+
+```console
+sqt build --select pipeline:order_events --exclude order_report
+```
+
+Type a command, or pick a starting point from the list on the empty page. As you type, the page
+suggests commands, options, pipelines, model kinds and model names. Buttons on other pages, such as
+**Plan rebuild** on a model, open the page with their command filled in.
+
+| Command | What the page shows | What **Run** does |
+| --- | --- | --- |
+| `sqt build` | The plan: what is staged or recreated, each phase, the SQL change of each model, and the replay window | Starts the build and opens its run |
+| `sqt test` | The tests of the selected models, with their last result | Runs those tests and opens Quality |
+| `sqt audit` | The audits of the selected models, with their last result | Runs those audits and opens Quality |
+
+`--select` and `--exclude` take the same words as in the terminal. See
+[Selecting models](/cli#selecting-models).
 
 ## Launch a build
 
-The UI launches direct, virtual, and mixed plans through the same
-`sqt build --auto-approve --events` execution path as the CLI. Protected pipelines still require
-their exact configured confirmation values. Virtual work remains staged until promotion.
+The page plans a build with the same project analysis and warehouse inspection as `sqt plan`, and
+**Run** starts it the way `sqt build` does. Virtual work stays staged until you promote it.
 
-Choose a model or pipeline, **Changed models only**, or **All models** before executing.
-For both modes together, opt into **Allow mixed**. Check the modes and pipeline count next to
-Execute. The server and build process each compare the fresh plan with the reviewed fingerprint.
-If the scope or physical actions changed, review a new plan before trying again.
+- **Graph** shows the plan on the lineage, with the models the command leaves out marked.
+- **Replay window** sets where the replay starts. It writes `--start-time` into the command.
+- A protected pipeline asks you to type its confirmation before **Run** is enabled.
+- A build of virtual and direct pipelines together needs `--mixed`.
+- When the project changes after you reviewed a plan, **Run** is refused. Plan again and review
+  the new plan.
 
-The UI is pinned to the target and database used to launch `sqt dev`. Displayed commands omit that
-internal context, and the command box rejects target, database, connection, project, and variable
-overrides. It autocompletes supported flags, model and pipeline selectors, and required confirmation
-tokens.
+## Details
+
+- The page uses the target and database `sqt dev` was started with. It refuses `--target`,
+  `--database`, connection, project and variable options, and says to restart `sqt dev` with them.
+- Some options work in the terminal only, such as `--full-refresh`. The page names the option and
+  the command to run there.
+- `sqt build` needs `--select`, `--changed` or `--all`. `sqt test` and `sqt audit` with no
+  selection cover the whole project.
 
 <span id="run-history"></span>
 <span id="cancellation-and-recovery"></span>
