@@ -23,8 +23,8 @@ sqt reconcile --apply
 `--apply` still displays the preview, then prompts `Proceed with reconcile? [y/N]`. Only `y` or
 `yes` approves. There is currently no auto-approve option.
 
-Selectors accept repeatable bare model names and `pipeline:<name>`. They do not accept graph `+`
-syntax.
+Reconcile considers only the selected models' objects. Selectors are described in
+[Selecting models](/cli#selecting-models).
 
 Reconcile updates SQLTide's live object-state baseline; it does not rebuild warehouse objects.
 Only structurally compatible targets are eligible. The command requires virtual environments.

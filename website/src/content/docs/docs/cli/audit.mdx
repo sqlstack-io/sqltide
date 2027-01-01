@@ -16,8 +16,8 @@ sqt audit --force
 Live audit works in both modes. Error-severity failures exit 1; warning failures are reported but do
 not fail the command.
 
-Selectors support bare model names, `pipeline:<name>`, and optional leading `+` for upstream
-models. Multiple selectors are repeatable. Trailing `+` is not accepted by audit selection.
+An audit runs when it reads a selected model. Selectors are described in
+[Selecting models](/cli#selecting-models).
 
 An audit still in its post-build warmup is reported as deferred instead of run. `--force` runs it
 anyway; the result still records the audit's cadence and warmup.

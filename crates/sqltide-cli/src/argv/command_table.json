@@ -1086,7 +1086,7 @@
         "dest": "select",
         "nargs": "+",
         "default": [],
-        "help": "Select models or pipelines by globally unique name, e.g. --select daily_revenue pl__order_events (space separated, repeatable). Optional 'model:' and 'pipeline:' prefixes disambiguate but are not required.",
+        "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
         "group": 1
        },
        {
@@ -1529,7 +1529,7 @@
         "dest": "select",
         "nargs": "+",
         "default": [],
-        "help": "Select models or pipelines by globally unique name, e.g. --select daily_revenue pl__order_events (space separated, repeatable). Optional 'model:' and 'pipeline:' prefixes disambiguate but are not required.",
+        "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
         "group": 1
        },
        {
@@ -1770,7 +1770,7 @@
         "dest": "select",
         "nargs": "+",
         "default": [],
-        "help": "Select models or pipelines by globally unique name, e.g. --select daily_revenue pl__order_events (space separated, repeatable). Optional 'model:' and 'pipeline:' prefixes disambiguate but are not required.",
+        "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
         "group": 1
        },
        {
@@ -3357,7 +3357,7 @@
         "dest": "select",
         "nargs": "+",
         "default": [],
-        "help": "Select models or pipelines by globally unique name, e.g. --select daily_revenue pl__order_events (space separated, repeatable). Optional 'model:' and 'pipeline:' prefixes disambiguate but are not required.",
+        "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
         "group": 1
        },
        {
@@ -3519,7 +3519,7 @@
         "dest": "select",
         "nargs": "+",
         "default": [],
-        "help": "Select models or pipelines by globally unique name, e.g. --select daily_revenue pl__order_events (space separated, repeatable). Optional 'model:' and 'pipeline:' prefixes disambiguate but are not required.",
+        "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
         "group": 1
        },
        {

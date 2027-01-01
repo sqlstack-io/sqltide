@@ -4,7 +4,7 @@
 //! warehouse loaders, observability records, CLI styling and JSON encoding of warehouse sample
 //! values stay in Python and are looked up when called.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
@@ -14,11 +14,12 @@ use crate::build_cli::formatted;
 use crate::build_command::{int, invocation_record, print};
 use crate::direct_build::{Value, boolean, build, call, class, items, method, none, text, tuple};
 use crate::handling::while_handling;
+use crate::selection_names::selected_model_names;
 use crate::test_command::{
-    ModelGraph, is_none_attribute, joined, manual_context, model_graph, model_names, neighbours,
-    node_result_record, persist_observations, quality_identity, selector_target_names, strict_pair,
-    styled, summary, user_error,
+    is_none_attribute, joined, manual_context, node_result_record, persist_observations,
+    quality_identity, strict_pair, styled, summary, user_error,
 };
+use sqltide_planner::selection::Grammar;
 
 const NATIVE: &str = "sqltide._native";
 const CLI_STYLE: &str = "sqltide._native";
@@ -29,7 +30,6 @@ const LOAD_MODEL_ANCHORS: &str = "sqltide._native";
 const LOAD_MATERIALIZED: &str = "sqltide._native";
 const EXECUTE_SQL_AUDITS: &str = "sqltide._native";
 const DEFERRED_RESULT: &str = "sqltide._native";
-const UPSTREAM_SELECTOR_PREFIX: &str = "+";
 const MAX_PAYLOAD_ROWS: isize = 5;
 
 // ---------------------------------------------------------------------------------------------
@@ -47,7 +47,7 @@ fn select_loaded_sql_audits<'py>(
     if !selectors.is_truthy()? {
         return Ok(loaded_audits.clone());
     }
-    let selected_names: HashSet<String> = selected_model_names(py, compiled_pipelines, selectors)?;
+    let selected_names: HashSet<String> = selected_names(py, compiled_pipelines, selectors)?;
     let mut selected: Vec<Value<'py>> = Vec::new();
     for audit in items(loaded_audits)? {
         let mut matches: bool = false;
@@ -69,44 +69,15 @@ fn select_loaded_sql_audits<'py>(
     tuple(py, selected)
 }
 
-fn selected_model_names(
+fn selected_names(
     py: Python<'_>,
     compiled_pipelines: &Value<'_>,
     selectors: &Value<'_>,
 ) -> PyResult<HashSet<String>> {
-    let pipelines: Vec<Value<'_>> = items(compiled_pipelines)?;
-    let mut pipeline_model_names: HashMap<String, Vec<String>> = HashMap::new();
-    for pipeline in &pipelines {
-        let name: String = pipeline.getattr("pipeline")?.getattr("name")?.extract()?;
-        pipeline_model_names.insert(name, model_names(pipeline)?);
+    match selected_model_names(compiled_pipelines, selectors, Grammar::Command)? {
+        Ok(names) => Ok(names.into_iter().collect()),
+        Err(message) => Err(user_error(py, message)?),
     }
-    let (upstream, _): ModelGraph = model_graph(&pipelines)?;
-    let mut selected: HashSet<String> = HashSet::new();
-    for raw_selector in items(selectors)? {
-        let raw_selector: String = raw_selector.extract()?;
-        let include_upstream: bool = raw_selector.starts_with(UPSTREAM_SELECTOR_PREFIX);
-        let selector: &str = raw_selector
-            .strip_prefix(UPSTREAM_SELECTOR_PREFIX)
-            .unwrap_or(&raw_selector);
-        if selector.is_empty() || selector.contains(UPSTREAM_SELECTOR_PREFIX) {
-            return Err(user_error(
-                py,
-                format!(
-                    "Unsupported audit selector syntax '{raw_selector}'. Use bare model names, \
-                     pipeline:<name>, or optional leading '+'."
-                ),
-            )?);
-        }
-        let base_names: Vec<String> =
-            selector_target_names(py, "audit", selector, &pipeline_model_names, &upstream)?;
-        selected.extend(base_names.iter().cloned());
-        if include_upstream {
-            for name in &base_names {
-                selected.extend(neighbours(name, &upstream));
-            }
-        }
-    }
-    Ok(selected)
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -38,13 +38,15 @@ generates a disposable preview identity.
 
 ## Selection
 
-Repeat `--select` to union bare model names and `pipeline:<name>` selectors:
+Repeat `--select` to plan several selections together:
 
 ```bash
 sqt plan --select orders --select region_lookup
+sqt plan --select +order_event_facts
 ```
 
-Graph `+` syntax, tags, paths, globs, and exclusions are not supported by `plan`.
+The plan always includes everything downstream of the selection. Selectors are described in
+[Selecting models](/cli#selecting-models).
 
 ### Changed direct models
 

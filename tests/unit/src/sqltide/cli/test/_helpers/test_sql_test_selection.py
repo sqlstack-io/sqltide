@@ -47,6 +47,18 @@ from tests.unit.src.sqltide.cli.test._helpers.helpers import (
             expected_target_model_names=("orders_clean", "orders_enriched"),
         ),
         SelectLoadedSqlTestsTestCase(
+            description="model prefix and bare pipeline name select like plan and build",
+            selectors=("model:orders_enriched", "pl__payments"),
+            paths=(),
+            expected_target_model_names=("orders_enriched", "payments_enriched"),
+        ),
+        SelectLoadedSqlTestsTestCase(
+            description="kind selects every model of that kind",
+            selectors=("kind:table",),
+            paths=(),
+            expected_target_model_names=("orders_clean", "orders_enriched", "payments_enriched"),
+        ),
+        SelectLoadedSqlTestsTestCase(
             description="multiple selectors union correctly",
             selectors=("orders_clean", "pipeline:pl__payments"),
             paths=(),
@@ -102,16 +114,16 @@ def test_given_valid_test_selectors_when_selecting_then_it_returns_expected_targ
     "test_case",
     [
         SelectLoadedSqlTestsErrorTestCase(
-            description="invalid selector syntax fails clearly",
-            selectors=("++orders_clean",),
+            description="a plus inside a name fails clearly",
+            selectors=("orders+clean",),
             paths=(),
-            expected_error_fragment="Unsupported test selector syntax",
+            expected_error_fragment="Unsupported selector syntax 'orders\\+clean'",
         ),
         SelectLoadedSqlTestsErrorTestCase(
             description="unknown selector namespace fails clearly",
             selectors=("tag:finance",),
             paths=(),
-            expected_error_fragment="Unsupported test selector namespace 'tag'",
+            expected_error_fragment="Unsupported selector namespace 'tag'",
         ),
     ],
     ids=lambda case: case.description,

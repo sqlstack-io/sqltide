@@ -5517,6 +5517,7 @@ def plan_deployment(
     full_refresh_keys: frozenset[ObjectKey] = frozenset(),
     start_time_keys: frozenset[ObjectKey] = frozenset(),
     start_time: str | None = None,
+    published_keys: frozenset[ObjectKey] = frozenset(),
 ) -> DeploymentPlan: ...
 def plan_direct_build(
     *,

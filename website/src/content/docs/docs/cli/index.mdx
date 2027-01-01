@@ -28,5 +28,33 @@ project or pass `--project-dir PATH`.
 `compile` is not a dry-run build and `plan` is not an approval token. Every build inspects current
 state again. Failed builds are rerun, not resumed from copied workflow SQL.
 
-Selection syntax varies by command: plan/build select downstream closure without graph `+` syntax;
-test supports leading/trailing `+`; audit supports leading `+` only. See each command's reference.
+## Selecting models
+
+`plan`, `build`, `reconcile`, `test` and `audit` read `--select` the same way. Each value is one or
+more space-separated selectors, and the command uses every model any of them names.
+
+| Selector | Selects |
+| --- | --- |
+| `orders` | the pipeline `orders`, or the model `orders` when no pipeline has that name |
+| `pipeline:orders` | every model of the pipeline `orders` |
+| `model:order_events` | the model `order_events` |
+| `kind:table`, `kind:view` | every table model, or every view model |
+| `+order_events` | `order_events` and everything upstream of it |
+| `order_events+` | `order_events` and everything downstream of it |
+
+```bash
+sqt test --select +order_events+
+sqt audit --select pipeline:orders kind:view
+```
+
+`plan` and `build` always add everything downstream of what you select, so a trailing `+` changes
+nothing there. A leading `+` also rebuilds the upstream models and, in turn, everything downstream of
+them. `reconcile`, `test` and `audit` use only the models you name.
+
+When an upstream model you didn't select has changes that aren't built yet, `plan` and `build` use
+its published version and print a warning. When those changes alter its columns, a changed model
+that reads it can't use the published version, so the plan stops. Select `+<model>` to build the
+upstream changes too.
+
+Combining selectors with `,`, paths with `~`, tags and globs are refused. `sqt destroy` takes only
+`pipeline:<name>`.

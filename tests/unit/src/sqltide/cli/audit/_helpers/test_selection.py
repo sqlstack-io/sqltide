@@ -36,6 +36,18 @@ from tests.unit.src.sqltide.cli.selection.main.helpers import (
             audit_model_names=(("orders_clean",), ("payments_enriched",)),
             expected_selected_indexes=(1,),
         ),
+        CliAuditSelectionTestCase(
+            description="downstream selector includes audits for downstream models too",
+            selectors=("orders_clean+",),
+            audit_model_names=(("orders_clean",), ("orders_enriched",), ("payments_enriched",)),
+            expected_selected_indexes=(0, 1),
+        ),
+        CliAuditSelectionTestCase(
+            description="model prefix and bare pipeline name select like plan and build",
+            selectors=("model:orders_clean", "pl__payments"),
+            audit_model_names=(("orders_clean",), ("orders_enriched",), ("payments_enriched",)),
+            expected_selected_indexes=(0, 2),
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -69,12 +81,12 @@ def test_given_valid_audit_selectors_when_selecting_then_it_returns_matching_aud
         CliAuditSelectionErrorTestCase(
             description="rejects unknown selector namespaces",
             selectors=("tag:finance",),
-            expected_error_fragment="Unsupported audit selector namespace 'tag'",
+            expected_error_fragment="Unsupported selector namespace 'tag'",
         ),
         CliAuditSelectionErrorTestCase(
-            description="rejects malformed plus syntax",
-            selectors=("orders+",),
-            expected_error_fragment="Unsupported audit selector syntax",
+            description="rejects a plus inside a name",
+            selectors=("orders+clean",),
+            expected_error_fragment="Unsupported selector syntax 'orders\\+clean'",
         ),
     ],
     ids=lambda case: case.description,

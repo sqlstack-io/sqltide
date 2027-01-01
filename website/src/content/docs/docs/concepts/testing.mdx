@@ -111,14 +111,8 @@ sqt test --select +order_items+
 sqt test --verbose
 ```
 
-Test selectors support bare model names, `pipeline:<name>`, and optional graph operators:
-
-| Selector | Included target tests |
-|---|---|
-| `order_items` | the selected model |
-| `+order_items` | selected model and upstream models |
-| `order_items+` | selected model and downstream models |
-| `+order_items+` | selected model in both directions |
+A test runs when it targets a selected model. Selectors are described in
+[Selecting models](/cli#selecting-models).
 
 Runtime SQL is written byte-for-byte under `target/run/tests/`. One warehouse execution error is
 reported as `ERROR` without preventing the remaining tests from running.

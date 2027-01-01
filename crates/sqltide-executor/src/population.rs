@@ -299,9 +299,13 @@ pub fn replay_plans(
         let table = tables
             .get(&root.key)
             .ok_or_else(|| format!("Population root '{root_name}' has no desired table"))?;
-        let view = *views
-            .get(table.name.as_str())
-            .ok_or_else(|| format!("Population root '{root_name}' has no feeding view"))?;
+        let view = *views.get(table.name.as_str()).ok_or_else(|| {
+            format!(
+                "The plan has to replay '{root_name}', which the selection leaves out. Add \
+                     it to the selection, or put + in front of the model you selected to include \
+                     everything upstream of it."
+            )
+        })?;
         let target = physical
             .get(&root.key)
             .ok_or_else(|| format!("Population root '{root_name}' has no physical target"))?;

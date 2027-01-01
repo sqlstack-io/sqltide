@@ -630,6 +630,15 @@ class VirtualArrivalFreeUpstreamIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class VirtualUnbuiltUpstreamIntegrationTestCase:
+    description: str
+    expected_refusal: str
+    expected_warning: str
+    expected_after_promotion: tuple[str, ...]
+    expected_after_new_rows: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class VirtualDownstreamOnlyChangeIntegrationTestCase:
     description: str
     expected_after_downstream_promotion: tuple[str, ...]

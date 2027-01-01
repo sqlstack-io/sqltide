@@ -8,6 +8,8 @@ use sqltide_compile::graph::{
 };
 
 use crate::model_sql::chained;
+use crate::selection_names::selected_model_names;
+use sqltide_planner::selection::Grammar;
 
 const COMPILE_MODELS: &str = "sqltide.compiler.compile.models";
 const GRAPH_MODELS: &str = "sqltide.compiler.graph.models";
@@ -340,28 +342,7 @@ fn selector_error(py: Python<'_>, message: String) -> PyResult<PyErr> {
     ))
 }
 
-fn pipeline_selector<'py>(
-    py: Python<'py>,
-    value: &str,
-    pipeline_model_keys: &Bound<'py, PyDict>,
-) -> PyResult<Vec<Bound<'py, PyAny>>> {
-    let Some(keys) = pipeline_model_keys.get_item(value)? else {
-        return Err(selector_error(
-            py,
-            format!("Unknown selected pipeline '{value}'"),
-        )?);
-    };
-    let keys: Vec<Bound<'py, PyAny>> = items(&keys)?;
-    if keys.is_empty() {
-        return Err(selector_error(
-            py,
-            format!("Selected pipeline '{value}' does not define any models"),
-        )?);
-    }
-    Ok(keys)
-}
-
-/// The model keys of explicitly named models and pipelines, without any graph closure.
+/// The model keys of explicitly named models and pipelines, each expanded by its own `+` markers.
 #[pyfunction]
 #[pyo3(signature = (*, compiled_pipelines, selectors))]
 pub(crate) fn resolve_named_model_keys<'py>(
@@ -369,68 +350,30 @@ pub(crate) fn resolve_named_model_keys<'py>(
     compiled_pipelines: &Bound<'py, PyAny>,
     selectors: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
-    let pipeline_model_keys: Bound<'py, PyDict> = PyDict::new(py);
-    let model_key_by_name: Bound<'py, PyDict> = PyDict::new(py);
+    model_keys(py, compiled_pipelines, selectors, Grammar::Command)
+}
+
+/// The model keys `selectors` name, read with `grammar`.
+pub(crate) fn model_keys<'py>(
+    py: Python<'py>,
+    compiled_pipelines: &Bound<'py, PyAny>,
+    selectors: &Bound<'py, PyAny>,
+    grammar: Grammar,
+) -> PyResult<Bound<'py, PyFrozenSet>> {
+    let names = match selected_model_names(compiled_pipelines, selectors, grammar)? {
+        Ok(names) => names,
+        Err(message) => return Err(selector_error(py, message)?),
+    };
+    let mut keys: Vec<Bound<'py, PyAny>> = Vec::new();
     for pipeline in items(compiled_pipelines)? {
-        let keys: Vec<Bound<'py, PyAny>> = items(&pipeline.getattr("models")?)?
-            .iter()
-            .map(|model| model.getattr("key"))
-            .collect::<PyResult<_>>()?;
-        pipeline_model_keys.set_item(
-            pipeline.getattr("pipeline")?.getattr("name")?,
-            PyTuple::new(py, &keys)?,
-        )?;
-        for key in keys {
-            model_key_by_name.set_item(key.getattr("name")?, key)?;
+        for model in items(&pipeline.getattr("models")?)? {
+            let key: Bound<'py, PyAny> = model.getattr("key")?;
+            if names.contains(&key.getattr("name")?.extract::<String>()?) {
+                keys.push(key);
+            }
         }
     }
-    let selected: Bound<'py, PySet> = PySet::empty(py)?;
-    let frozenset: Bound<'py, PyAny> = py.get_type::<PyFrozenSet>().into_any();
-    for raw_selector in items(selectors)? {
-        for token in items(&raw_selector.call_method0("split")?)? {
-            let token: String = token.extract()?;
-            let keys: Vec<Bound<'py, PyAny>> = if token.starts_with('+') || token.ends_with('+') {
-                return Err(selector_error(
-                    py,
-                    format!("Unsupported selector syntax '{token}': '+' is not supported."),
-                )?);
-            } else if let Some((namespace, value)) = token.split_once(':') {
-                match namespace {
-                    "pipeline" => pipeline_selector(py, value, &pipeline_model_keys)?,
-                    "model" => match model_key_by_name.get_item(value)? {
-                        Some(key) => vec![key],
-                        None => {
-                            return Err(selector_error(
-                                py,
-                                format!("Unknown selected model '{value}'"),
-                            )?);
-                        }
-                    },
-                    _ => {
-                        return Err(selector_error(
-                            py,
-                            format!("Unsupported selector namespace '{namespace}' in '{token}'"),
-                        )?);
-                    }
-                }
-            } else if pipeline_model_keys.contains(&token)? {
-                pipeline_selector(py, &token, &pipeline_model_keys)?
-            } else if let Some(key) = model_key_by_name.get_item(&token)? {
-                vec![key]
-            } else {
-                return Err(selector_error(
-                    py,
-                    format!("Unknown selected model or pipeline '{token}'"),
-                )?);
-            };
-            let _ =
-                selected.call_method1("update", (frozenset.call1((PyTuple::new(py, keys)?,))?,))?;
-        }
-    }
-    frozenset
-        .call1((selected,))?
-        .cast_into::<PyFrozenSet>()
-        .map_err(Into::into)
+    PyFrozenSet::new(py, keys)
 }
 
 pub(crate) fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -135,6 +135,14 @@ class PlannerMutableWarningTestCase:
 
 
 @dataclass(frozen=True)
+class PlannerPublishedUpstreamTestCase:
+    description: str
+    published_key_names: tuple[tuple[str, str], ...]
+    expected_changes: tuple[tuple[str, str], ...]
+    expected_warnings: tuple[tuple[str, str, str], ...]
+
+
+@dataclass(frozen=True)
 class PlannerObjectChangeTestCase:
     description: str
     expected_changes: tuple[tuple[tuple[str | None, str, str], str], ...]

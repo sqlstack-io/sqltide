@@ -85,6 +85,21 @@ from tests.unit.src.sqltide.cli.selection.main.helpers import (
             ),
         ),
         CliSelectionResolutionTestCase(
+            description="leading plus also selects the upstream models",
+            selectors=("+orders_enriched",),
+            expected_selected_logical_model_names=("orders_clean", "orders_enriched"),
+            expected_selected_model_names=("tbl__orders_clean", "tbl__orders_enriched"),
+            expected_object_names=(
+                "kafka__orders",
+                "raw__orders",
+                "mv__orders",
+                "tbl__orders_clean",
+                "mv__orders_clean",
+                "tbl__orders_enriched",
+                "mv__orders_enriched",
+            ),
+        ),
+        CliSelectionResolutionTestCase(
             description="one selector value holding whitespace-separated names unions them",
             selectors=("orders_clean pl__payments",),
             expected_selected_logical_model_names=("orders_clean", "payments_enriched"),
@@ -212,9 +227,9 @@ def test_given_unfiltered_compiled_project_when_resolving_then_reuses_desired_st
     "test_case",
     [
         CliSelectionResolutionErrorTestCase(
-            description="plus syntax is rejected clearly",
-            selectors=("+orders_clean",),
-            expected_error_fragment="\\+.*is not supported",
+            description="combining selectors with a comma is rejected clearly",
+            selectors=("orders_clean,orders_enriched",),
+            expected_error_fragment="combines selectors with ','",
         ),
         CliSelectionResolutionErrorTestCase(
             description="unknown selector namespace is rejected clearly",

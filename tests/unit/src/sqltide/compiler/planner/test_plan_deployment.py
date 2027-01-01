@@ -16,6 +16,7 @@ from tests.unit.src.sqltide.compiler.planner._test_types import (
     PlannerFullRefreshPlanTestCase,
     PlannerInvalidTableSettingTestCase,
     PlannerMutableWarningTestCase,
+    PlannerPublishedUpstreamTestCase,
     PlannerQueryOnlyChangeTestCase,
     PlannerSettledPlanTestCase,
     PlannerShadowIdentityTestCase,
@@ -193,6 +194,81 @@ def test_given_desired_state_with_mutable_refs_when_planning_deployment_then_it_
     assert tuple(
         optional_key_parts(warning.target_key) for warning in deployment_plan.warnings
     ) == (test_case.expected_target_key,)
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        PlannerPublishedUpstreamTestCase(
+            description="published changed upstream stays as it is and warns once by its table",
+            published_key_names=(
+                ("materialized_view", "mv__orders"),
+                ("table", "raw__orders"),
+            ),
+            expected_changes=(
+                ("kafka__orders", "no_op"),
+                ("mv__orders", "no_op"),
+                ("mv__orders_enriched", "create"),
+                ("raw__orders", "no_op"),
+                ("tbl__orders_enriched", "create"),
+            ),
+            expected_warnings=(
+                (
+                    "unbuilt_upstream_change",
+                    "raw__orders",
+                    "has changes that aren't built yet, so the plan uses its published "
+                    "version. Put + in front of a selected model to build them too.",
+                ),
+            ),
+        ),
+        PlannerPublishedUpstreamTestCase(
+            description="published objects missing from the warehouse are still created",
+            published_key_names=(
+                ("materialized_view", "mv__orders_enriched"),
+                ("table", "tbl__orders_enriched"),
+            ),
+            expected_changes=(
+                ("kafka__orders", "no_op"),
+                ("mv__orders", "no_op"),
+                ("mv__orders_enriched", "create"),
+                ("raw__orders", "rebuild"),
+                ("tbl__orders_enriched", "create"),
+            ),
+            expected_warnings=(),
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_published_keys_when_planning_deployment_then_their_changes_wait_with_a_warning(
+    test_case: PlannerPublishedUpstreamTestCase,
+) -> None:
+    deployment_plan: DeploymentPlan = plan_deployment(
+        desired_state=build_example_desired_state(),
+        actual_state=build_example_actual_state(),
+        default_database="analytics",
+        render_resource=ClickHouseAdapter().render_resource,
+        published_keys=frozenset(
+            ObjectKey(database=None, object_type=object_type, name=name)
+            for object_type, name in test_case.published_key_names
+        ),
+    )
+
+    assert (
+        tuple(
+            sorted(
+                (change.key.name, str(change.change_type))
+                for change in deployment_plan.object_changes
+            )
+        )
+        == test_case.expected_changes
+    )
+    assert (
+        tuple(
+            (warning.warning_code, warning.root_key.name, warning.message)
+            for warning in deployment_plan.warnings
+        )
+        == test_case.expected_warnings
+    )
 
 
 @pytest.mark.parametrize(

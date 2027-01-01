@@ -76,6 +76,7 @@ mod row_error_policy;
 mod rules;
 mod run_events;
 mod selection;
+mod selection_names;
 mod sensors;
 mod shapes;
 mod sources;

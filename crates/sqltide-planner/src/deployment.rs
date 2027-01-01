@@ -9,6 +9,11 @@ pub const MUTABLE_REF_WARNING_CODE: &str = "mutable_ref_replay_not_guaranteed";
 pub const MUTABLE_REF_WARNING_MESSAGE: &str = "Transform uses mutable side refs; exact historical \
      replay equivalence cannot be guaranteed because side-table state may differ from the original \
      processing time.";
+/// The planner warning code for an upstream model whose changes the selection leaves unbuilt.
+pub const UNBUILT_UPSTREAM_WARNING_CODE: &str = "unbuilt_upstream_change";
+/// The planner warning message for an upstream model whose changes the selection leaves unbuilt.
+pub const UNBUILT_UPSTREAM_WARNING_MESSAGE: &str = "has changes that aren't built yet, so the plan \
+     uses its published version. Put + in front of a selected model to build them too.";
 
 pub struct PlanKey<'a> {
     /// The desired object type, such as `table` or `materialized_view`.

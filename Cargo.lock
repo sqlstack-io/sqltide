@@ -211,6 +211,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "dagnet-selector-syntax"
+version = "0.43.0"
+source = "git+https://github.com/sqlstack-io/dagnet.git?rev=e729f9d17dfa996c208805ac6f266a1a7a04191e#e729f9d17dfa996c208805ac6f266a1a7a04191e"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1026,6 +1031,7 @@ version = "0.77.0"
 name = "sqltide-planner"
 version = "0.77.0"
 dependencies = [
+ "dagnet-selector-syntax",
  "regex",
  "serde_json",
  "sha2",
