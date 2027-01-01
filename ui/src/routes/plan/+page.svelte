@@ -205,10 +205,11 @@
 			plan={counted?.of === plan ? counted.plan : plan}
 			selectors={asked?.selectors ?? []}
 			changed={asked?.changed ?? false}
-			selectedModels={core.picked}
+			section={core.section}
 			{replayWindow}
 			countsLoading={counting}
 			bind:confirmations
+			onsection={(key) => (core.section = key)}
 			onreplaywindow={setReplayWindow}
 			oncounts={() => void loadCounts()}
 		/>

@@ -443,6 +443,7 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 	const mode: Plan['mode'] =
 		payload.mode === 'virtual' ? 'virtual' : payload.mode === 'mixed' ? 'mixed' : 'direct';
 	const upperBoundary: Payload = (payload.upperBoundary as Payload | undefined) ?? {};
+	const changes: Payload = (payload.changes as Payload | undefined) ?? {};
 	const common: Omit<Plan, 'mode' | 'deploymentId'> = {
 		fingerprint: payload.fingerprint as string,
 		pipelineCount: payload.pipelineCount as number,
@@ -497,6 +498,11 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 			selectedPipeline: (recreation.selectedPipeline as string | null) ?? null,
 			otherReaderPipelines: (recreation.otherReaderPipelines as string[]) ?? []
 		})),
+		changes: {
+			create: changeRowsFromServer(changes.create),
+			rebuild: changeRowsFromServer(changes.rebuild),
+			supporting: changeRowsFromServer(changes.supporting)
+		},
 		protections: ((payload.protections as Payload[]) ?? []).map((protection) => ({
 			pipelineName: (protection.pipelineName as string) ?? '',
 			warning: (protection.warning as string) ?? '',
@@ -516,6 +522,19 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 	};
 	if (mode === 'direct') return { ...common, mode, deploymentId: null };
 	return { ...common, mode, deploymentId: (payload.deploymentId as string) ?? '' };
+}
+
+function changeRowsFromServer(rows: unknown): Plan['changes']['rebuild'] {
+	return ((rows as Payload[] | undefined) ?? []).map((row) => ({
+		name: (row.name as string) ?? '',
+		action: (row.action as string) ?? '',
+		reason: (row.reason as string | null) ?? null,
+		warning: (row.warning as string | null) ?? null,
+		diffs: ((row.diffs as Payload[]) ?? []).map((diff) => ({
+			name: (diff.name as string) ?? '',
+			lines: (diff.lines as string[]) ?? []
+		}))
+	}));
 }
 
 function planPhaseFromServer(phase: Payload): Plan['phases'][number] {

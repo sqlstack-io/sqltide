@@ -211,7 +211,7 @@
 					: 'text-muted-foreground hover:text-foreground'}"
 				onclick={() => onchange({ mode: 'full' })}
 			>
-				Full retained
+				All history
 			</button>
 			<button
 				class="border-l border-border px-2.5 py-1 font-mono text-[10.5px] transition-colors {replayWindow.mode ===
@@ -220,9 +220,9 @@
 					: 'text-muted-foreground hover:text-foreground'} disabled:cursor-not-allowed disabled:opacity-45"
 				disabled={!canSetStartTime}
 				title={!selectionSpecified
-					? 'Choose at least one model or pipeline first'
+					? 'Add --select to the command first'
 					: !hasRetentionWindow
-						? 'No retained source window is available yet'
+						? 'No rows have landed in the source yet'
 						: undefined}
 				onclick={enableStartTime}
 			>
@@ -234,12 +234,12 @@
 	<div class="flex flex-col gap-3 px-3 py-3">
 		{#if sources.length === 0}
 			<p class="text-muted-foreground text-[12px]">
-				This selection has no rooting stream source, so there is nothing to replay.
+				These models read no stream source, so there is nothing to replay.
 			</p>
 		{:else if !selectionSpecified}
 			<p class="text-muted-foreground text-[12px]">
-				Choose at least one model or pipeline to set a start time. SQLTide requires
-				<code class="code">--start-time</code> to be scoped by <code class="code">--select</code>.
+				A start time needs a selection. Add <code class="code">--select</code> to the command to pick
+				one.
 			</p>
 		{:else if !hasRetentionWindow && import.meta.env.VITE_SQLTIDE_DEMO === '1'}
 			<!-- The UI demo's orders table, like the basic playground's, records no landing times. -->
@@ -250,8 +250,9 @@
 			</p>
 		{:else if !hasRetentionWindow}
 			<p class="text-muted-foreground text-[12px]">
-				A retained source window is not available yet. Build the source first, then choose a
-				bounded replay start time.
+				No rows have landed in {sources.length === 1 ? sources[0].relationName : 'these sources'} yet, so
+				there is no start time to pick. Once rows land, you can replay from a time instead of
+				replaying everything.
 			</p>
 		{:else}
 			<!-- retention track, with the chosen cutoff drawn on it -->
@@ -403,13 +404,9 @@
 				</div>
 				{#if replayWindow.mode === 'from'}
 					<p class="text-[var(--sb-text-faint)] text-[11px]">
-						Resulting extent {formatTimestamp(startTime)} → now
+						Replays from {formatTimestamp(startTime)} to now
 					</p>
 				{/if}
-			{:else}
-				<p class="text-[var(--sb-text-faint)] border-t border-[var(--border-subtle)] pt-2.5 text-[11px]">
-					Exact replay rows are unavailable until every rooting source can be counted.
-				</p>
 			{/if}
 		{/if}
 	</div>

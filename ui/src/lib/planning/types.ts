@@ -56,6 +56,14 @@ type PlanSourceRecreation = {
 	otherReaderPipelines: string[];
 };
 type PlanProtection = { pipelineName: string; warning: string; confirmation: string };
+/** One row of the plan as `sqt plan` lists it: what is done to `name`, why, and the diffs behind it. */
+export type PlanChangeRow = {
+	name: string;
+	action: string;
+	reason: string | null;
+	warning: string | null;
+	diffs: { name: string; lines: string[] }[];
+};
 type PlanPrerequisite = {
 	name: string;
 	type: 'source' | 'model';
@@ -107,6 +115,8 @@ type PlanBase = {
 	replayRoots: PlanReplayRoot[];
 	warnings: PlanWarning[];
 	sourceRecreations: PlanSourceRecreation[];
+	/** The rows of `sqt plan`'s Create, Rebuild and Supporting objects sections. */
+	changes: { create: PlanChangeRow[]; rebuild: PlanChangeRow[]; supporting: PlanChangeRow[] };
 	protections: PlanProtection[];
 	replayWindow: ReplayWindow;
 	plannedAt: string;

@@ -16,7 +16,7 @@ suggests commands, options, pipelines, model kinds and model names. Buttons on o
 
 | Command | What the page shows | What **Run** does |
 | --- | --- | --- |
-| `sqt build` | The plan: what is staged or recreated, each phase, the SQL change of each model, and the replay window | Starts the build and opens its run |
+| `sqt build` | The plan: the models it creates and rebuilds with the reason for each, where the replay starts, and each phase | Starts the build and opens its run |
 | `sqt test` | The tests of the selected models, with their last result | Runs those tests and opens Quality |
 | `sqt audit` | The audits of the selected models, with their last result | Runs those audits and opens Quality |
 
@@ -28,6 +28,8 @@ suggests commands, options, pipelines, model kinds and model names. Buttons on o
 The page plans a build with the same project analysis and warehouse inspection as `sqt plan`, and
 **Run** starts it the way `sqt build` does. Virtual work stays staged until you promote it.
 
+- **Plan** lists the models the build creates and rebuilds, with the action and reason `sqt plan`
+  prints for each. **diff** on a row opens its SQL change. Warnings about a model show under it.
 - **Graph** shows the plan on the lineage, with the models the command leaves out marked.
 - **Replay window** sets where the replay starts. It writes `--start-time` into the command.
 - A protected pipeline asks you to type its confirmation before **Run** is enabled.

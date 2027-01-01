@@ -71,7 +71,7 @@ fn warning(warning: &Bound<'_, PyAny>) -> PyResult<Warning> {
     })
 }
 
-fn plan(plan: &Bound<'_, PyAny>) -> PyResult<Plan> {
+pub(crate) fn plan(plan: &Bound<'_, PyAny>) -> PyResult<Plan> {
     Ok(Plan {
         deployment_id: optional_field(plan, "deployment_id")?,
         object_changes: items(plan, "object_changes", |change| {
@@ -138,7 +138,10 @@ fn plan(plan: &Bound<'_, PyAny>) -> PyResult<Plan> {
 }
 
 /// The desired tables, materialized views and views plan text reads.
-fn desired_objects(py: Python<'_>, desired_state: &Bound<'_, PyAny>) -> PyResult<DesiredObjects> {
+pub(crate) fn desired_objects(
+    py: Python<'_>,
+    desired_state: &Bound<'_, PyAny>,
+) -> PyResult<DesiredObjects> {
     let models: Bound<'_, PyModule> = py.import(COMPILE_MODELS)?;
     let table = models.getattr("DesiredTable")?;
     let materialized_view = models.getattr("DesiredMaterializedView")?;
@@ -270,7 +273,7 @@ fn sql_change(change: &Bound<'_, PyAny>) -> PyResult<SqlChange> {
     })
 }
 
-fn direct_plan(plan: &Bound<'_, PyAny>) -> PyResult<DirectPlan> {
+pub(crate) fn direct_plan(plan: &Bound<'_, PyAny>) -> PyResult<DirectPlan> {
     Ok(DirectPlan {
         database: plan.getattr("database")?.extract()?,
         user_scope: logical_keys(plan, "user_scope")?,

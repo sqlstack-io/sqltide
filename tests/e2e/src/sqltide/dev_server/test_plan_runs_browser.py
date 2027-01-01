@@ -80,14 +80,14 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
         list[dict[str, object]], selected_plan["replayRoots"]
     )
     assert replay_roots[0]["rowsToReplay"] is None
-    expect(page.get_by_text("Replay roots", exact=True)).to_be_visible()
+    expect(page.get_by_text("Where the replay reads from", exact=True)).to_be_visible()
     with page.expect_response(
         lambda response: (
             urlparse(response.url).path == "/api/plan"
             and parse_qs(urlparse(response.url).query).get("counts") == ["true"]
         )
     ) as counted_plan_info:
-        page.get_by_role("button", name="Load exact counts", exact=True).click()
+        page.get_by_role("button", name="Count rows", exact=True).click()
     counted_plan: dict[str, object] = counted_plan_info.value.json()
     counted_replay_roots: list[dict[str, object]] = cast(
         list[dict[str, object]], counted_plan["replayRoots"]

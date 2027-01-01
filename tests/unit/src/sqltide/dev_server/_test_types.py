@@ -367,6 +367,7 @@ class PlanEndpointTestCase:
     expected_command: str
     expected_replay_root_rows: tuple[int | None, ...]
     expected_sql_changes: tuple[str, ...]
+    expected_change_rows: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)

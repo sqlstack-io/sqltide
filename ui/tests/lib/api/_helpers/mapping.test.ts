@@ -34,6 +34,17 @@ describe('plan mapping', () => {
 				warnings: [
 					{ code: 'bounded_replay', message: 'Replay is bounded.', relatedModel: 'orders' }
 				],
+				changes: {
+					rebuild: [
+						{
+							name: 'orders',
+							action: 'replay raw__orders, all retained history',
+							reason: 'query changed',
+							warning: null,
+							diffs: [{ name: 'mv__orders', lines: ['-a', '+b'] }]
+						}
+					]
+				},
 				upperBoundary: { mode: 'captured_at_execution', continuesLive: true }
 			},
 			'clickhouse'
@@ -46,6 +57,20 @@ describe('plan mapping', () => {
 		expect(plan.warnings[0]?.relatedModel).toBe('orders');
 		expect(plan.upperBoundary.continuesLive).toBe(true);
 		expect(plan.sourceRecreations).toEqual([]);
+		// A server that sends only some of the plan's rows leaves the other lists empty.
+		expect(plan.changes).toEqual({
+			create: [],
+			rebuild: [
+				{
+					name: 'orders',
+					action: 'replay raw__orders, all retained history',
+					reason: 'query changed',
+					warning: null,
+					diffs: [{ name: 'mv__orders', lines: ['-a', '+b'] }]
+				}
+			],
+			supporting: []
+		});
 	});
 
 	it('given a recreated source when mapped then its relations and settings stay intact', () => {
