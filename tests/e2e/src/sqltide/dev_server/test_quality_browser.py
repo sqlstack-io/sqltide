@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import cast
 from urllib.parse import quote, urlparse
