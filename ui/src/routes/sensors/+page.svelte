@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { sensorStatusLabel } from '$lib/status/constants';
 	import { tickLabel } from '$lib/status/main/tick-label';
+	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
 	import RadioIcon from '@lucide/svelte/icons/radio';
 	import TimerIcon from '@lucide/svelte/icons/timer';
@@ -40,114 +44,98 @@
 		return sensor.effectiveStatus === 'running' ? 'stopped' : 'running';
 	}
 
-	const runningCount = $derived(
-		(sensors.payload?.sensors ?? []).filter((sensor) => sensor.effectiveStatus === 'running')
-			.length
-	);
+	type StatusFilter = 'all' | 'running' | 'stopped';
+
+	let query = $state<string>('');
+	let status = $state<StatusFilter>('all');
+	const all = $derived(sensors.payload?.sensors ?? []);
+	const runningCount = $derived(all.filter((sensor) => sensor.effectiveStatus === 'running').length);
+	const filtered = $derived.by((): SensorSummary[] => {
+		const text: string = query.trim().toLowerCase();
+		return all.filter(
+			(sensor) =>
+				(status === 'all' || (sensor.effectiveStatus === 'running') === (status === 'running')) &&
+				(!text || [sensor.name, sensor.description ?? '', sourceLabel(sensor)].some((value) => value.toLowerCase().includes(text)))
+		);
+	});
+
+	/** Opens a sensor's page from anywhere on its row, leaving its own links and buttons alone. */
+	function openRow(event: MouseEvent, name: string): void {
+		if ((event.target as HTMLElement).closest('a, button')) return;
+		void goto(`${base}/sensors/${name}`);
+	}
 </script>
 
 <AppTopbar title="Sensors" />
 
-{#if sensors.payload !== null}
-	<div class="flex items-center gap-2.5 border-b border-border px-4 py-2.5" data-testid="sensor-health">
-		<StatusLabel
-			tone={sensors.payload.health.latestError ? 'var(--sb-error)' : 'var(--sb-success)'}
-			label="Dispatcher {sensors.payload.health.state.replaceAll('_', ' ')}"
+<ListToolbar
+	bind:query
+	loading={sensors.payload === null}
+	placeholder="Search sensors"
+	total="{filtered.length} of {plural(all.length, 'sensor')}"
+	counts={[
+		{ tone: 'var(--sb-success)', count: runningCount, label: 'running', reserve: true },
+		{ tone: 'var(--sb-text-faint)', count: all.length - runningCount, label: 'stopped', reserve: true },
+		{ tone: 'var(--sb-error)', count: sensors.payload?.deadLetterCount ?? 0, label: (sensors.payload?.deadLetterCount ?? 0) === 1 ? 'dead letter' : 'dead letters' }
+	]}
+>
+	{#snippet filters()}
+		<SegmentedFilter
+			bind:value={status}
+			loading={sensors.payload === null}
+			label="Status"
+			options={[
+				{ value: 'all', label: 'All' },
+				{ value: 'running', label: 'Running', count: runningCount },
+				{ value: 'stopped', label: 'Stopped', count: all.length - runningCount }
+			]}
 		/>
-		{#if sensors.payload.health.latestError}
-			<span
-				class="max-w-[380px] truncate font-mono text-[10.5px]"
-				style:color="var(--sb-error)"
-				title={sensors.payload.health.latestError}
-			>
-				{sensors.payload.health.latestError}
+	{/snippet}
+	{#snippet actions()}
+		{#if sensors.payload !== null}
+			<span class="health" data-testid="sensor-health">
+				<StatusLabel
+					tone={sensors.payload.health.latestError ? 'var(--sb-error)' : 'var(--sb-success)'}
+					label="Dispatcher {sensors.payload.health.state.replaceAll('_', ' ')}"
+				/>
 			</span>
 		{/if}
-		{#if sensors.actionError !== null}
-			<span
-				class="max-w-[380px] truncate font-mono text-[10.5px]"
-				style:color="var(--sb-error)"
-				data-testid="sensor-action-error"
-			>
-				{sensors.actionError}
-			</span>
-		{/if}
-		<div class="text-muted-foreground ml-auto flex items-center gap-3 text-[12.5px]">
-			<span>{plural(sensors.payload.sensors.length, 'sensor')}</span>
-			<span>·</span>
-			<span style="color:var(--sb-success)">{runningCount} running</span>
-			{#if sensors.payload.deadLetterCount > 0}
-				<span>·</span>
-				<span style="color:var(--sb-error)">
-					{plural(sensors.payload.deadLetterCount, 'dead letter')}
-				</span>
-			{/if}
-		</div>
+	{/snippet}
+</ListToolbar>
+
+{#if sensors.payload?.health.latestError || sensors.actionError !== null || sensors.error !== null}
+	<div class="notes">
+		{#if sensors.error !== null}<PanelNote error>{sensors.error}</PanelNote>{/if}
+		{#if sensors.payload?.health.latestError}<PanelNote error>The dispatcher's last error: {sensors.payload.health.latestError}</PanelNote>{/if}
+		{#if sensors.actionError !== null}<span data-testid="sensor-action-error"><PanelNote error>{sensors.actionError}</PanelNote></span>{/if}
 	</div>
 {/if}
 
 <div class="min-h-0 flex-1 overflow-y-auto">
-	{#if sensors.error !== null}
-		<div class="px-4 py-3 text-[12.5px]" style:color="var(--sb-error)">
-			{sensors.error}
-		</div>
-	{/if}
 	{#if sensors.payload !== null}
-		<DataTable
-			{columns}
-			rows={sensors.payload.sensors}
-			key={(sensor) => sensor.name}
-			empty="No sensors."
-			label="Sensors"
-			class="static"
-		>
+		<DataTable {columns} rows={filtered} key={(sensor) => sensor.name} empty={all.length ? 'No sensors match the filter.' : 'No sensors yet.'} label="Sensors">
 			{#snippet row(sensor)}
-				<tr
-					class="group"
-					class:sb-row-off={sensor.effectiveStatus !== 'running'}
-					data-testid={`sensor-row-${sensor.name}`}
-				>
+				<tr class:sb-row-off={sensor.effectiveStatus !== 'running'} data-testid={`sensor-row-${sensor.name}`} onclick={(event) => openRow(event, sensor.name)}>
 					<td>
-						<div class="flex items-center gap-3">
-							<button
-								class="relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors disabled:opacity-50"
-								style:background={sensor.effectiveStatus === 'running'
-									? 'var(--sb-success)'
-									: 'var(--border-strong)'}
-								disabled={sensors.busy || !manageAllowed}
-								onclick={() => void sensors.setStatus(sensor.name, nextStatus(sensor))}
-								title={manageAllowed
-									? sensor.effectiveStatus === 'running'
-										? 'Stop'
-										: 'Start'
-									: manageHint}
-								aria-label="Toggle {sensor.name}"
-							>
-								<span
-									class="absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-all"
-									style:left={sensor.effectiveStatus === 'running' ? '16px' : '2px'}
-								></span>
-							</button>
-							<a
-								class="hover:text-primary text-foreground text-[13px] font-medium"
-								href={`${base}/sensors/${sensor.name}`}
-							>
-								{sensor.name}
-							</a>
-						</div>
-						{#if sensor.description}
-							<div class="text-[var(--sb-text-faint)] mt-0.5 max-w-[420px] truncate pl-[44px] text-[10.5px]">
-								{sensor.description}
+						<div class="cell-name">
+							<span title={manageAllowed ? (sensor.effectiveStatus === 'running' ? 'Stop: it reacts to nothing until started' : 'Start') : manageHint}>
+								<button
+									class="sb-toggle"
+									class:on={sensor.effectiveStatus === 'running'}
+									disabled={sensors.busy || !manageAllowed}
+									onclick={() => void sensors.setStatus(sensor.name, nextStatus(sensor))}
+									aria-label="Toggle {sensor.name}"
+								></button>
+							</span>
+							<div class="min-w-0">
+								<a href={`${base}/sensors/${sensor.name}`} title={sensor.name}>{sensor.name}</a>
+								{#if sensor.description}<div class="cell-desc" title={sensor.description}>{sensor.description}</div>{/if}
 							</div>
-						{/if}
+						</div>
 					</td>
 					<td>
-						<span class="sb-tag">
-							{#if sensor.kind === 'polling'}
-								<TimerIcon size={11} class="sb-tag-ico" />
-							{:else}
-								<RadioIcon size={11} class="sb-tag-ico" />
-							{/if}
+						<span class="reacts">
+							{#if sensor.kind === 'polling'}<TimerIcon size={14} />{:else}<RadioIcon size={14} />{/if}
 							{sourceLabel(sensor)}
 						</span>
 					</td>
@@ -156,29 +144,41 @@
 							tone={sensor.effectiveStatus === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'}
 							label={sensorStatusLabel[sensor.effectiveStatus] ?? sensor.effectiveStatus}
 						/>
-						{#if sensor.override !== null}
-							<span class="text-[var(--sb-text-faint)] text-[11.5px]"> (override)</span>
-						{/if}
+						{#if sensor.override !== null}<div class="cell-desc">Set in the UI</div>{/if}
 					</td>
-					<td>
+					<td class="muted">
 						{#if sensor.lastTick !== null}
-							<StatusLabel tone={tickTone(sensor.lastTick.status)} label={tickLabel(sensor.lastTick.status)} />
-							<div class="text-[var(--sb-text-faint)] pt-0.5 text-[11.5px]">
-								{formatTimestamp(sensor.lastTick.startedAt)}
-							</div>
+							<StatusLabel muted tone={tickTone(sensor.lastTick.status)} label={tickLabel(sensor.lastTick.status)} />
+							<div class="cell-desc">{formatTimestamp(sensor.lastTick.startedAt)}</div>
 						{:else}
-							<span class="text-[var(--sb-text-faint)] text-[12.5px]">Never</span>
+							Never
 						{/if}
 					</td>
-					<td>
-						<span class="code text-[12px]"
-							>{sensor.retryPolicy.maxAttempts}× / {sensor.retryPolicy.backoffSeconds}s</span
-						>
+					<td class="muted" title="{sensor.retryPolicy.maxAttempts} attempts, {sensor.retryPolicy.backoffSeconds}s apart">
+						<span class="code">{sensor.retryPolicy.maxAttempts}× / {sensor.retryPolicy.backoffSeconds}s</span>
 					</td>
 				</tr>
 			{/snippet}
 		</DataTable>
-	{:else if sensors.loading}
-		<div class="text-[var(--sb-text-faint)] px-4 py-3 text-[12.5px]">Loading…</div>
 	{/if}
 </div>
+
+<style>
+	.notes {
+		display: grid;
+		gap: 4px;
+		padding: 8px 20px;
+		border-bottom: 1px solid var(--border);
+	}
+	.health {
+		display: inline-flex;
+		align-items: center;
+		margin-left: 6px;
+	}
+	.reacts {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--muted-foreground);
+	}
+</style>
