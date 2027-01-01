@@ -959,14 +959,14 @@ dependencies = [
 
 [[package]]
 name = "sqltide-cli"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "sqltide-clickhouse"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "regex",
  "sha2",
@@ -976,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-compile"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "sha2",
  "sqltide-discovery",
@@ -985,7 +985,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-config"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "regex",
  "saphyr-parser",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-discovery"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "regex",
  "sqltide-sqlanalysis",
@@ -1008,7 +1008,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-executor"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "regex",
  "serde",
@@ -1025,11 +1025,11 @@ dependencies = [
 
 [[package]]
 name = "sqltide-json"
-version = "0.77.0"
+version = "0.78.0"
 
 [[package]]
 name = "sqltide-planner"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "dagnet-selector-syntax",
  "regex",
@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-python"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "axum",
  "flate2",
@@ -1069,7 +1069,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-rules"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "fensu-policy",
  "serde",
@@ -1081,7 +1081,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-sqlanalysis"
-version = "0.77.0"
+version = "0.78.0"
 dependencies = [
  "polyglot-sql",
  "serde_json",
@@ -1090,7 +1090,7 @@ dependencies = [
 
 [[package]]
 name = "sqltide-sqltext"
-version = "0.77.0"
+version = "0.78.0"
 
 [[package]]
 name = "stacker"

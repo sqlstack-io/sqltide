@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.78.0](https://github.com/sqlstack-io/sqltide/compare/v0.77.0...v0.78.0) (2027-01-01)
+
+
+### Features
+
+* **cli:** one selection grammar for every command ([#466](https://github.com/sqlstack-io/sqltide/issues/466)) ([c9388fd](https://github.com/sqlstack-io/sqltide/commit/c9388fd19ab8a201137b7438097eece364e0d039))
+* **selection:** shared selection bar on the plan page and --exclude ([#467](https://github.com/sqlstack-io/sqltide/issues/467)) ([48dba18](https://github.com/sqlstack-io/sqltide/commit/48dba18fe10013e6fbf88bcf9be68d1bfd173839))
+* **ui:** list pages on the shared table, one status map, People page, copy check ([#464](https://github.com/sqlstack-io/sqltide/issues/464)) ([01ee14c](https://github.com/sqlstack-io/sqltide/commit/01ee14c0fcdcfd87a54164799b68b9895d5e0f9e))
+* **ui:** take the theme, app frame and sign-in page from Dagnet ([#463](https://github.com/sqlstack-io/sqltide/issues/463)) ([f12a8c9](https://github.com/sqlstack-io/sqltide/commit/f12a8c9a76ad005b611487b6e451a3316727e5f1))
+
+
+### Bug Fixes
+
+* **cli:** a build with nothing to change stages nothing ([#469](https://github.com/sqlstack-io/sqltide/issues/469)) ([3f00564](https://github.com/sqlstack-io/sqltide/commit/3f0056424606ea9076c5578ef73ac8bcb908f9d6))
+* **cli:** build question counts the plan's models; shorter plan rows ([#468](https://github.com/sqlstack-io/sqltide/issues/468)) ([e71b776](https://github.com/sqlstack-io/sqltide/commit/e71b776802fd497bfb5ecf51dd172f53b7b242b8))
+
 ## [0.77.0](https://github.com/sqlstack-io/sqltide/compare/v0.76.1...v0.77.0) (2026-12-21)
 
 
