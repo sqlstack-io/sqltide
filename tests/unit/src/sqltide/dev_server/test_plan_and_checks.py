@@ -45,6 +45,7 @@ from tests.unit.src.sqltide.dev_server._test_types import (
     PlanEndpointTestCase,
     PlanSourceRecreationTestCase,
     RunEventsFeedTestCase,
+    SelectedChecksRouteTestCase,
 )
 from tests.unit.src.sqltide.dev_server.helpers import (
     FakeAdapterConnection,
@@ -941,6 +942,132 @@ def test_given_audit_names_when_running_batch_then_returns_all_results(
     assert response.status_code == 200
     assert response.json()[0]["name"] == test_case.expected_name
     assert response.json()[0]["passed"] is True
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectedChecksRouteTestCase(
+            description="runs the audits that read a selected model",
+            kind="audit",
+            select=("orders_clean",),
+            exclude=(),
+            expected_status=200,
+            expected_names=("orders_clean.order_id.not_null.1",),
+            expected_detail_fragment="",
+        ),
+        SelectedChecksRouteTestCase(
+            description="runs every audit when nothing is selected",
+            kind="audit",
+            select=(),
+            exclude=(),
+            expected_status=200,
+            expected_names=("orders_clean.order_id.not_null.1",),
+            expected_detail_fragment="",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_selection_when_running_its_checks_then_it_chooses_them_like_the_commands(
+    test_case: SelectedChecksRouteTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    state: DevServerState = DevServerState(run_compile=build_compile_callable(project_dir=tmp_path))
+    connection: FakeEmptyResultConnection = FakeEmptyResultConnection(
+        catalog=build_fake_state_connection()._catalog,
+        results_by_query={},
+        warehouse_timestamp="2026-08-03 12:00:00.000",
+    )
+    client: NativeTestClient = NativeTestClient(
+        create_dev_app(
+            state=state, connection=connection, database="analytics", project_dir=tmp_path
+        )
+    )
+
+    response: object = client.post(
+        "/api/checks/run-selected",
+        json={
+            "kind": test_case.kind,
+            "select": list(test_case.select),
+            "exclude": list(test_case.exclude),
+        },
+    )
+
+    assert response.status_code == test_case.expected_status
+    assert tuple(result["name"] for result in response.json()) == test_case.expected_names
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectedChecksRouteTestCase(
+            description="refuses an exclusion that leaves no model selected",
+            kind="audit",
+            select=("pipeline:order_events",),
+            exclude=("orders_clean",),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="--exclude leaves out every selected model",
+        ),
+        SelectedChecksRouteTestCase(
+            description="refuses a selection that names no model",
+            kind="audit",
+            select=("missing_model",),
+            exclude=(),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="missing_model",
+        ),
+        SelectedChecksRouteTestCase(
+            description="says so when the selected models have no tests",
+            kind="test",
+            select=("orders_clean",),
+            exclude=(),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="No tests are attached to the selected models",
+        ),
+        SelectedChecksRouteTestCase(
+            description="refuses a kind that is neither audit nor test",
+            kind="lint",
+            select=("orders_clean",),
+            exclude=(),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="kind must be 'audit' or 'test'",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_selection_with_no_checks_to_run_when_running_then_it_is_refused(
+    test_case: SelectedChecksRouteTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    state: DevServerState = DevServerState(run_compile=build_compile_callable(project_dir=tmp_path))
+    connection: FakeEmptyResultConnection = FakeEmptyResultConnection(
+        catalog=build_fake_state_connection()._catalog,
+        results_by_query={},
+        warehouse_timestamp="2026-08-03 12:00:00.000",
+    )
+    client: NativeTestClient = NativeTestClient(
+        create_dev_app(
+            state=state, connection=connection, database="analytics", project_dir=tmp_path
+        )
+    )
+
+    response: object = client.post(
+        "/api/checks/run-selected",
+        json={
+            "kind": test_case.kind,
+            "select": list(test_case.select),
+            "exclude": list(test_case.exclude),
+        },
+    )
+
+    assert response.status_code == test_case.expected_status
+    assert test_case.expected_detail_fragment in response.json()["detail"]
 
 
 @pytest.mark.parametrize(

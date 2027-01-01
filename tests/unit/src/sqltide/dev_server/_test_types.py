@@ -424,6 +424,17 @@ class AuditBatchRouteTestCase:
 
 
 @dataclass(frozen=True)
+class SelectedChecksRouteTestCase:
+    description: str
+    kind: str
+    select: tuple[str, ...]
+    exclude: tuple[str, ...]
+    expected_status: int
+    expected_names: tuple[str, ...]
+    expected_detail_fragment: str
+
+
+@dataclass(frozen=True)
 class StaticAssetsPresenceTestCase:
     description: str
     expected_present: bool

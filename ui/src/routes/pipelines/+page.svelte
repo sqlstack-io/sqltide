@@ -8,6 +8,7 @@
 	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
+	import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import Checkbox from '@sqlstack/ui-kit/checkbox/checkbox.svelte';
@@ -143,11 +144,7 @@
 	}
 
 	function openBuildPlan(): void {
-		const parameters: URLSearchParams = new URLSearchParams();
-		for (const name of [...selectedBuildableNames].sort()) {
-			parameters.append('select', `pipeline:${name}`);
-		}
-		void goto(`${base}/plan?${parameters.toString()}`);
+		void goto(planCommandHref({ select: [...selectedBuildableNames].sort().map((name) => `pipeline:${name}`) }));
 	}
 
 	function openDestroyPlan(): void {
