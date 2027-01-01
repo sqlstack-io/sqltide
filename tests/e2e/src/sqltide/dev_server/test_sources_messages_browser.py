@@ -94,12 +94,13 @@ def test_given_managed_kafka_source_when_navigating_inventory_then_live_facts_re
     expect(topic_cells.nth(3)).to_have_text(test_case.source_name)
     expect(topic_cells.nth(5)).to_have_text(str(test_case.expected_retained_rows))
     expect(page.get_by_text(unmanaged_topic, exact=True)).to_have_count(0)
-    unmanaged_toggle: Locator = page.get_by_role(
-        "checkbox", name="Unmanaged topics (1)", exact=True
-    )
-    expect(unmanaged_toggle).to_be_visible(timeout=30_000)
-    unmanaged_toggle.check()
+    unmanaged_tab: Locator = page.get_by_role("tab", name=re.compile(r"^Unmanaged\s*1$"))
+    expect(unmanaged_tab).to_be_visible(timeout=30_000)
+    unmanaged_tab.click()
     expect(page.get_by_text(unmanaged_topic, exact=True)).to_be_visible()
+    expect(topic_link).to_have_count(0)
+    page.get_by_role("tab", name=re.compile(r"^All\s*\d+$")).click()
+    expect(topic_link).to_be_visible()
     page.get_by_placeholder("Search topics").fill(unmanaged_topic)
     expect(page.get_by_text(topic, exact=True)).to_have_count(0)
     page.get_by_placeholder("Search topics").fill("")

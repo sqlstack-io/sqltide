@@ -74,8 +74,8 @@
 				<!-- source header -->
 				{#if source}
 					<div class="rounded-[4px] border border-border p-3.5">
-						<div class="flex items-start gap-4">
-							<div class="min-w-0 flex-1">
+						<div class="flex flex-wrap items-start gap-4">
+							<div class="min-w-[180px] flex-1">
 								<div
 									class="text-muted-foreground pb-1 text-[12px] font-medium"
 								>
@@ -83,7 +83,7 @@
 								</div>
 								<a
 									href="{base}/sources/{source.name}"
-									class="text-primary font-mono text-[13px] font-medium hover:underline"
+									class="text-primary font-mono text-[13px] font-medium [overflow-wrap:anywhere] hover:underline"
 									>{source.name}</a
 								>
 								<div class="text-muted-foreground pt-1 font-mono text-[11px]">
@@ -97,7 +97,7 @@
 									{pipelineView.formatRate(source.live.rowsPerSecond)}
 								</div>
 							</div>
-							<div class="w-[150px] shrink-0">
+							<div class="w-[150px] shrink-0 max-sm:w-full">
 								<FactRow
 									label="Kafka lag"
 									value={source.live.kafkaLagMessages === null
@@ -287,6 +287,7 @@
 					<FactRow label="Selector" value="pipeline:{pipeline.name}" mono />
 					<FactRow label="Directory" value={pipeline.directory} mono />
 					<FactRow label="Source" value={pipeline.sourceName ?? 'none'} mono />
+					<FactRow label="Mode" value={pipeline.mode === 'virtual' ? 'Virtual' : 'Direct'} />
 					<FactRow label="Boundary" value={pipeline.boundaryMode ?? '—'} mono />
 					<FactRow label="Models" value={String(models.length)} />
 					<FactRow label="Database" value={project.database} mono />

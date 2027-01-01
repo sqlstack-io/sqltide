@@ -24,8 +24,8 @@
 	$effect(() => sensors.start());
 
 	const columns: TableColumn[] = [
-		{ id: 'sensor', label: 'Sensor', minWidth: 260 },
-		{ id: 'reacts', label: 'Reacts to', minWidth: 200 },
+		{ id: 'sensor', label: 'Sensor', minWidth: 260, truncate: false },
+		{ id: 'reacts', label: 'Reacts to', minWidth: 200, truncate: false },
 		{ id: 'status', label: 'Status', width: '170px' },
 		{ id: 'tick', label: 'Last tick', width: '200px' },
 		{ id: 'retry', label: 'Retry', width: '110px' }
