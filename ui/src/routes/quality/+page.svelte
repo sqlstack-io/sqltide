@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { plural } from '@sqlstack/ui-kit/counts';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import { checkResultLabel, checkResultTone } from '$lib/status/constants';
-	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
 	import PlayIcon from '@lucide/svelte/icons/play';
@@ -13,6 +18,7 @@
 	import QualityAutomation from '$lib/quality-monitoring/components/quality-automation.svelte';
 	import SchedulerStatus from '$lib/quality-monitoring/components/scheduler-status.svelte';
 	import { createAuditSchedulerState } from '$lib/quality-monitoring/main/create-audit-scheduler-state.svelte';
+	import { createCheckFilter } from '$lib/quality-monitoring/main/create-check-filter.svelte';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { runCheck } from '$lib/api/main/quality/run-check';
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
@@ -36,10 +42,9 @@
 
 	$effect(() => scheduler.start());
 
-	type Filter = 'all' | 'failing' | 'passing';
-	let filter = $state<Filter>('all');
 	type QualityView = 'audits' | 'tests' | 'history';
 	let qualityView = $state<QualityView>('audits');
+	const checks = createCheckFilter(project, () => qualityView === 'tests');
 
 	// Collapsed by default — the list is far easier to scan, and the row already
 	// carries the outcome. Expand is opt-in.
@@ -62,25 +67,10 @@
 		if (auditIndex === -1) return;
 		revealedAudit = auditName;
 		qualityView = 'audits';
-		filter = 'all';
+		checks.result = 'all';
 		expandedAudit = auditName;
 		revealAudit(auditIndex);
 	});
-
-	// A check that has never run is neither passing nor failing — it only shows
-	// under "All". Fabricating an outcome for it was worse than useless.
-	function auditVisible(audit: Project['audits'][number]): boolean {
-		if (filter === 'all') return true;
-		if (!audit.result) return false;
-		if (audit.result.deferredUntil) return false;
-		return filter === 'passing' ? audit.result.passed : !audit.result.passed;
-	}
-
-	function testVisible(test: SqlTest): boolean {
-		if (filter === 'all') return true;
-		if (!test.result) return false;
-		return filter === 'passing' ? test.result.passed : !test.result.passed;
-	}
 
 	function cell(value: CellValue): string {
 		if (value === null) return 'NULL';
@@ -98,9 +88,6 @@
 	function driftSummary(reasons: QualityDriftReason[]): string {
 		return reasons.map((reason) => DRIFT_LABEL[reason]).join(', ');
 	}
-
-	const visibleAudits = $derived(project.audits.filter(auditVisible));
-	const visibleTests = $derived(project.tests.filter(testVisible));
 
 	let runningCheck = $state<string | null>(null);
 	let runError = $state<string | null>(null);
@@ -221,6 +208,37 @@
 	</Button>
 </AppTopbar>
 
+<div class="flex min-h-0 flex-1 flex-col">
+	<PageTabs
+		bind:value={qualityView}
+		tabs={[
+			{ value: 'audits', label: 'Audits', count: audits.total },
+			{ value: 'tests', label: 'Tests', count: tests.total },
+			{ value: 'history', label: 'Cycle history' }
+		]}
+	/>
+	{#if qualityView !== 'history'}
+		<SelectionBar selection={checks.selection} names={checks.models.map((model) => ({ ...model, hint: '' }))} total={checks.models.length} build={false} />
+		<ListToolbar
+			bind:query={checks.query}
+			placeholder={qualityView === 'audits' ? 'Search audits' : 'Search tests'}
+			total={qualityView === 'audits' ? `${audits.passing} of ${audits.total} passing` : `${tests.passing} of ${tests.total} passing`}
+			counts={qualityView === 'audits'
+				? [
+						{ tone: 'var(--sb-warning)', count: audits.warning, label: 'warning' },
+						{ tone: 'var(--sb-error)', count: audits.failing, label: 'failing' }
+					]
+				: [
+						{ tone: 'var(--border)', count: tests.total - tests.passing - tests.failing, label: 'not run' },
+						{ tone: 'var(--sb-error)', count: tests.failing, label: 'failing' }
+					]}
+		>
+			{#snippet filters()}
+				<SegmentedFilter bind:value={checks.result} options={checks.results} label="Result" />
+				<ChoiceFilter multiple label="Attached to" bind:values={checks.attached} options={checks.models.map((model) => ({ ...model, label: model.value }))} />
+			{/snippet}
+		</ListToolbar>
+	{/if}
 <div class="min-h-0 flex-1 overflow-y-auto">
 	{#if import.meta.env.VITE_SQLTIDE_DEMO === '1' && project.audits.length === 0 && project.tests.length === 0}
 		<p class="text-muted-foreground mx-[18px] mt-[18px] rounded-[4px] border border-border p-3.5 text-[12px]" data-testid="demo-no-audits">
@@ -231,47 +249,6 @@
 	<div class="px-[18px] pt-[18px]">
 		<SchedulerStatus payload={scheduler.payload} loading={scheduler.loading} error={scheduler.error} />
 	</div>
-	<div class="mt-3 flex items-center gap-2.5 overflow-x-auto border-b border-border px-[18px]">
-		{#each [{ key: 'audits', label: 'Audits', count: audits.total }, { key: 'tests', label: 'Tests', count: tests.total }, { key: 'history', label: 'Cycle history', count: null }] as { key, label, count } (key)}
-			<button
-				aria-pressed={qualityView === key}
-				class="relative shrink-0 px-3 py-2.5 text-[12.5px] transition-colors {qualityView === key
-					? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-t after:bg-primary after:content-[\'\']'
-					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => (qualityView = key as QualityView)}
-			>
-				{label}
-				{#if count !== null}<span class="pl-1 font-mono text-[10.5px] text-[var(--sb-text-faint)]">{count}</span>{/if}
-			</button>
-		{/each}
-		{#if qualityView === 'audits' || qualityView === 'tests'}
-			<div class="ml-1 flex items-center gap-1 border-l border-border pl-3">
-				{#each [['all', 'All'], ['failing', 'Failing'], ['passing', 'Passing']] as [key, label] (key)}
-					<button
-						aria-pressed={filter === key}
-						class="rounded-[var(--radius)] px-2 py-1 text-[12px] transition-colors {filter === key
-							? 'bg-[var(--sidebar-accent)] text-foreground'
-							: 'text-muted-foreground hover:text-foreground'}"
-						onclick={() => (filter = key as Filter)}
-					>
-						{label}
-					</button>
-				{/each}
-			</div>
-			{#if qualityView === 'audits'}
-				<span class="text-muted-foreground ml-auto shrink-0 text-[12.5px]" data-testid="quality-summary">
-					{auditsPassing(audits)}
-					{#if audits.warning}· <span style:color="var(--sb-warning)">{audits.warning} warning</span>{/if}
-					{#if audits.failing}· <span style:color="var(--sb-error)">{audits.failing} failed</span>{/if}
-				</span>
-			{:else}
-				<span class="text-muted-foreground ml-auto shrink-0 text-[12.5px]" data-testid="quality-summary">
-					{auditsPassing(tests)} · {tests.total - tests.passing - tests.failing} not run
-					{#if tests.failing}· <span style:color="var(--sb-error)">{tests.failing} failed</span>{/if}
-				</span>
-			{/if}
-		{/if}
-	</div>
 
 	<div class="flex flex-col gap-6 p-[18px]">
 		<QualityAutomation view={qualityView === 'history' ? 'history' : 'current'} capturedAt={project.capturedAt} />
@@ -279,12 +256,6 @@
 		{#if qualityView === 'audits'}
 			<!-- ── audits ──────────────────────────────────────────────────────── -->
 			<div>
-			<div
-				class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
-			>
-				Audits
-			</div>
-
 			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
 				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
 					<span class="w-[12px] shrink-0"></span>
@@ -297,7 +268,7 @@
 					<span class="hidden w-[100px] shrink-0 text-right sm:block">Result</span>
 					<span class="hidden w-[96px] shrink-0 text-right lg:block">Last run</span>
 				</div>
-				{#each visibleAudits as audit, auditIndex (audit.name)}
+				{#each checks.audits as audit, auditIndex (audit.name)}
 					{@const failing = audit.result && !audit.result.passed}
 					{@const schedule = auditScheduleByName.get(audit.name)}
 					<div
@@ -328,7 +299,7 @@
 											? 'var(--sb-warning)'
 											: 'var(--sb-error)'}
 							></span>
-							<span class="code min-w-0 flex-1 truncate text-[12px]">{audit.name}</span>
+							<span class="code min-w-0 flex-1 text-[12px] [overflow-wrap:anywhere]">{audit.name}</span>
 							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block">
 								{audit.generic ? 'Generic' : 'Singular'}
 							</span>
@@ -339,7 +310,7 @@
 									</span>
 								{/if}
 							</span>
-							<span class="hidden w-[170px] shrink-0 truncate font-mono text-[11px] xl:block">
+							<span class="hidden w-[170px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] xl:block">
 								{#each audit.referencedModels as model, index (model)}
 									<a href="{base}/catalog/{model}" class="text-primary hover:underline"
 										>{model}</a
@@ -459,12 +430,6 @@
 		{:else if qualityView === 'tests'}
 			<!-- ── tests ───────────────────────────────────────────────────────── -->
 			<div>
-			<div
-				class="text-muted-foreground flex items-baseline gap-2 pb-2 text-[12px] font-medium"
-			>
-				Tests
-			</div>
-
 			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
 				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
 					<span class="w-[12px] shrink-0"></span>
@@ -473,7 +438,7 @@
 					<span class="w-[200px] shrink-0">Models</span>
 					<span class="w-[90px] shrink-0 text-right">Result</span>
 				</div>
-				{#each visibleTests as test, testIndex (test.name)}
+				{#each checks.tests as test, testIndex (test.name)}
 					<div
 						data-quality-name={test.name}
 						class="border-b border-[var(--border-subtle)] last:border-b-0"
@@ -498,8 +463,8 @@
 										? 'var(--sb-success)'
 										: 'var(--sb-error)'}
 							></span>
-							<span class="min-w-0 flex-1 truncate text-[12px]">{test.name}</span>
-							<span class="w-[200px] shrink-0 truncate font-mono text-[11px]">
+							<span class="min-w-0 flex-1 text-[12px] [overflow-wrap:anywhere]">{test.name}</span>
+							<span class="w-[200px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere]">
 								{#each test.targets as target, index (target)}
 									<a href="{base}/catalog/{target}" class="text-primary hover:underline"
 										>{target}</a
@@ -642,4 +607,5 @@
 		</div>
 		{/if}
 	</div>
+</div>
 </div>
