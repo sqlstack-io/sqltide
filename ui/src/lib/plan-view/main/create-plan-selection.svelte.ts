@@ -21,9 +21,12 @@ type PlanSelection = {
 		changed?: boolean,
 		includeMissingUpstream?: boolean,
 		allModels?: boolean,
-		mixed?: boolean
+		mixed?: boolean,
+		exclude?: string[]
 	): void;
-	setSelectors(selectors: Selector[]): void;
+	/** With `exclude`, both change in one navigation, so neither overwrites the other. */
+	setSelectors(selectors: Selector[], exclude?: string[]): void;
+	setExclude(exclude: string[]): void;
 	setChanged(changed: boolean): void;
 	setIncludeMissingUpstream(includeMissingUpstream: boolean): void;
 	setReplayWindow(replayWindow: ReplayWindow): void;
@@ -36,7 +39,7 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 		const url: URL = new URL(options.currentUrl());
 		url.searchParams.delete('deployment');
 		if (flag === 'all') {
-			for (const key of ['select', 'changed', 'include_missing_upstream', 'start']) url.searchParams.delete(key);
+			for (const key of ['select', 'exclude', 'changed', 'include_missing_upstream', 'start']) url.searchParams.delete(key);
 		}
 		if (enabled) url.searchParams.set(flag, '1');
 		else url.searchParams.delete(flag);
@@ -50,7 +53,8 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 		changed: boolean = location.changed,
 		includeMissingUpstream: boolean = location.includeMissingUpstream,
 		allModels: boolean = false,
-		mixed: boolean = options.currentUrl().searchParams.get('mixed') === '1'
+		mixed: boolean = options.currentUrl().searchParams.get('mixed') === '1',
+		exclude?: string[]
 	): void {
 		const currentUrl: URL = options.currentUrl();
 		const nextUrl: URL = writePlanSelection(
@@ -59,7 +63,8 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 			replayWindow,
 			deploymentId,
 			changed,
-			includeMissingUpstream
+			includeMissingUpstream,
+			exclude
 		);
 		if (allModels) nextUrl.searchParams.set('all', '1');
 		if (mixed) nextUrl.searchParams.set('mixed', '1');
@@ -74,14 +79,24 @@ export function createPlanSelection(options: PlanSelectionOptions): PlanSelectio
 		},
 		apply,
 		toggleScope,
-		setSelectors(selectors: Selector[]): void {
+		setSelectors(selectors: Selector[], exclude?: string[]): void {
 			apply(
 				selectors,
 				selectors.length === 0 ? { mode: 'full' } : undefined,
 				null,
 				false,
-				selectors.length > 0 && location.includeMissingUpstream
+				selectors.length > 0 && location.includeMissingUpstream,
+				false,
+				undefined,
+				exclude
 			);
+		},
+		setExclude(exclude: string[]): void {
+			const url: URL = new URL(options.currentUrl());
+			url.searchParams.delete('exclude');
+			url.searchParams.delete('deployment');
+			for (const token of exclude) url.searchParams.append('exclude', token);
+			if (planLocationRequestKey(url) !== planLocationRequestKey(options.currentUrl())) options.navigate(url);
 		},
 		setChanged(changed: boolean): void {
 			apply(

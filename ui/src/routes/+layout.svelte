@@ -13,10 +13,12 @@
 	import DemoBanner from '$lib/demo/components/demo-banner.svelte';
 	import { getApp } from '$lib/api/main/project/get-app';
 	import { initializeBootstrap } from '$lib/api/main/project/initialize-bootstrap';
+	import { startSelection } from '$lib/selection/main/start-selection';
 
 	let { children } = $props();
 	const app = getApp();
 	const auth = getAuth();
+	startSelection();
 
 	$effect(() => {
 		if (auth.phase === 'unauthenticated' && page.route.id !== '/login') {

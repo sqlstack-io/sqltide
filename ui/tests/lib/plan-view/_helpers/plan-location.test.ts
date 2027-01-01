@@ -16,7 +16,7 @@ describe('plan location', () => {
 
 		const next: URL = writePlanSelection(
 			current,
-			[{ kind: 'model', name: 'payments' }],
+			['payments'],
 			{ mode: 'from', startTime: '2026-08-10T12:00:00Z' }
 		);
 
@@ -45,6 +45,20 @@ describe('plan location', () => {
 		);
 
 		expect(planLocationRequestKey(reordered)).toBe(planLocationRequestKey(current));
+	});
+
+	it('given an exclusion when the selection is cleared or switched to changed then the exclusion goes too', () => {
+		const current: URL = new URL('https://example.test/plan?select=orders%2B&exclude=kpis');
+
+		expect(readPlanLocation(current).exclude).toEqual(['kpis']);
+		expect(planLocationRequestKey(current)).not.toBe(
+			planLocationRequestKey(new URL('https://example.test/plan?select=orders%2B'))
+		);
+		expect(writePlanSelection(current, ['orders']).searchParams.getAll('exclude')).toEqual(['kpis']);
+		expect(writePlanSelection(current, []).searchParams.has('exclude')).toBe(false);
+		expect(
+			writePlanSelection(current, [], { mode: 'full' }, null, true).searchParams.has('exclude')
+		).toBe(false);
 	});
 
 	it('given changed mode and missing upstream when read then both flags are retained without selectors', () => {

@@ -448,7 +448,7 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 		pipelineCount: payload.pipelineCount as number,
 		adapter,
 		database: (payload.database as string) ?? '',
-		userScope: ((payload.userScope as string[]) ?? []).map(parseUserScope),
+		userScope: (payload.userScope as string[]) ?? [],
 		entries: ((payload.entries as Payload[]) ?? []).map((entry) => ({
 			modelName: entry.modelName as string,
 			pipeline: (entry.pipeline as string) ?? '',
@@ -554,12 +554,6 @@ function operationFromServer(item: Payload): Plan['teardown'][number] {
 		modelName: (item.modelName as string) ?? '',
 		resourceKind: item.resourceKind as Plan['teardown'][number]['resourceKind']
 	};
-}
-
-function parseUserScope(token: string): Plan['userScope'][number] {
-	return token.startsWith('pipeline:')
-		? { kind: 'pipeline', name: token.slice('pipeline:'.length) }
-		: { kind: 'model', name: token };
 }
 
 function signatureFromSource(source: string, name: string): string {

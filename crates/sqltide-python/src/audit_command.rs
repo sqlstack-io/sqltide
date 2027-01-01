@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyList, PySlice};
+use pyo3::types::{PyDict, PyList, PySlice, PyTuple};
 
 use crate::build_cli::formatted;
 use crate::build_command::{int, invocation_record, print};
@@ -37,17 +37,23 @@ const MAX_PAYLOAD_ROWS: isize = 5;
 
 /// Filter discovered SQL audits by referenced-model selectors.
 #[pyfunction]
-#[pyo3(signature = (*, loaded_audits, compiled_pipelines, selectors))]
+#[pyo3(signature = (*, loaded_audits, compiled_pipelines, selectors, exclude=None))]
 fn select_loaded_sql_audits<'py>(
     py: Python<'py>,
     loaded_audits: &Value<'py>,
     compiled_pipelines: &Value<'py>,
     selectors: &Value<'py>,
+    exclude: Option<&Value<'py>>,
 ) -> PyResult<Value<'py>> {
-    if !selectors.is_truthy()? {
+    let excluding: bool = match exclude {
+        Some(exclude) => exclude.is_truthy()?,
+        None => false,
+    };
+    if !selectors.is_truthy()? && !excluding {
         return Ok(loaded_audits.clone());
     }
-    let selected_names: HashSet<String> = selected_names(py, compiled_pipelines, selectors)?;
+    let selected_names: HashSet<String> =
+        selected_names(py, compiled_pipelines, selectors, exclude)?;
     let mut selected: Vec<Value<'py>> = Vec::new();
     for audit in items(loaded_audits)? {
         let mut matches: bool = false;
@@ -73,8 +79,9 @@ fn selected_names(
     py: Python<'_>,
     compiled_pipelines: &Value<'_>,
     selectors: &Value<'_>,
+    exclude: Option<&Value<'_>>,
 ) -> PyResult<HashSet<String>> {
-    match selected_model_names(compiled_pipelines, selectors, Grammar::Command)? {
+    match selected_model_names(compiled_pipelines, selectors, exclude, Grammar::Command)? {
         Ok(names) => Ok(names.into_iter().collect()),
         Err(message) => Err(user_error(py, message)?),
     }
@@ -545,6 +552,7 @@ struct AuditCommand<'a, 'py> {
     project_dir: &'a Value<'py>,
     database: &'a Value<'py>,
     selectors: &'a Value<'py>,
+    exclude: &'a Value<'py>,
     json_output: bool,
     client: &'a Value<'py>,
     loaded_project: &'a Value<'py>,
@@ -603,6 +611,7 @@ impl<'py> AuditCommand<'_, 'py> {
             &compiled_project.getattr("audits")?,
             &compiled_project.getattr("pipelines")?,
             self.selectors,
+            Some(self.exclude),
         )?;
         *selected_node_count = selected.len()? as i64;
         let result: Value<'py> = execute_selected_audits(
@@ -630,7 +639,7 @@ impl<'py> AuditCommand<'_, 'py> {
 #[pyfunction]
 #[pyo3(signature = (
     *, pipelines_root, project_dir, database, selectors, json_output, client, loaded_project,
-    adapter_profile, force=None
+    adapter_profile, force=None, exclude=None
 ))]
 #[allow(clippy::too_many_arguments)]
 fn run_audit<'py>(
@@ -644,7 +653,9 @@ fn run_audit<'py>(
     loaded_project: &Value<'py>,
     adapter_profile: &Value<'py>,
     force: Option<Value<'py>>,
+    exclude: Option<Value<'py>>,
 ) -> PyResult<i64> {
+    let exclude: Value<'py> = exclude.unwrap_or_else(|| PyTuple::empty(py).into_any());
     let command: AuditCommand<'_, 'py> = AuditCommand {
         py,
         started: call(py, START_INVOCATION, "start_invocation", &[])?,
@@ -652,6 +663,7 @@ fn run_audit<'py>(
         project_dir,
         database,
         selectors,
+        exclude: &exclude,
         json_output: json_output.is_truthy()?,
         client,
         loaded_project,

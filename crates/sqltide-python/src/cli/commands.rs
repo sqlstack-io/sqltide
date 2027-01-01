@@ -980,7 +980,7 @@ fn render_reconcile_result(result: &Any<'_>, json_output: bool) -> PyResult<Stri
 #[pyfunction]
 #[pyo3(signature = (
     *, pipelines_root, database, metadata_database, selectors, json_output, apply, client,
-    loaded_project, adapter_profile,
+    loaded_project, adapter_profile, exclude=None,
 ))]
 #[allow(clippy::too_many_arguments)]
 fn run_reconcile(
@@ -994,6 +994,7 @@ fn run_reconcile(
     client: Any<'_>,
     loaded_project: Any<'_>,
     adapter_profile: Any<'_>,
+    exclude: Option<Any<'_>>,
 ) -> PyResult<i64> {
     let analysis: Any<'_> = run(
         py,
@@ -1021,6 +1022,10 @@ fn run_reconcile(
             ("realized_project", analysis.getattr("realized_project")?),
             ("graph", analysis.getattr("graph")?),
             ("selectors", selectors),
+            (
+                "exclude",
+                exclude.unwrap_or_else(|| pyo3::types::PyTuple::empty(py).into_any()),
+            ),
         ],
     )?;
     let desired_state: Any<'_> = selection.getattr("desired_state")?;

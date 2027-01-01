@@ -308,15 +308,17 @@ fn resolve_replay_lineage_mode<'py>(
         .unwrap_or_else(|| py.None().into_bound(py)))
 }
 
-/// The logical model keys named by `selectors`, refusing unknown names as a user error.
+/// The logical model keys named by `selectors` without those `exclude` names, refusing unknown
+/// names as a user error.
 #[pyfunction]
-#[pyo3(signature = (*, compiled_pipelines, selectors))]
+#[pyo3(signature = (*, compiled_pipelines, selectors, exclude=None))]
 fn resolve_selected_logical_model_keys<'py>(
     py: Python<'py>,
     compiled_pipelines: &Value<'py>,
     selectors: &Value<'py>,
+    exclude: Option<&Value<'py>>,
 ) -> PyResult<Bound<'py, PyFrozenSet>> {
-    match resolve_named_model_keys(py, compiled_pipelines, selectors) {
+    match resolve_named_model_keys(py, compiled_pipelines, selectors, exclude) {
         Err(error) if error.is_instance(py, &class(py, GRAPH_EXCEPTIONS, "GraphInputError")?) => {
             // `raise CliUserError(str(error)) from error`.
             let translated: PyErr = cli_user_error(py, error.value(py).str()?.extract()?);
@@ -330,20 +332,81 @@ fn resolve_selected_logical_model_keys<'py>(
     }
 }
 
-/// The desired state, selected keys and replay lineage mode of a command's model selectors.
+/// Each excluded model that reads a model the build rebuilds, as its table or view key and the
+/// rebuilt models it reads. A direct build drops and replays what it rebuilds, so an excluded
+/// reader in a direct pipeline would take the replayed rows again; that is refused.
+fn excluded_readers<'py>(
+    py: Python<'py>,
+    compiled_pipelines: &[Value<'py>],
+    realized_project: &Value<'py>,
+    excluded: &Bound<'py, PyFrozenSet>,
+    executed: &[Value<'py>],
+) -> PyResult<Vec<Value<'py>>> {
+    let mut executed_names: Vec<String> = Vec::new();
+    for key in executed {
+        executed_names.push(key.getattr("name")?.extract()?);
+    }
+    let mut readers: Vec<Value<'py>> = Vec::new();
+    for pipeline in compiled_pipelines {
+        let direct: bool = pipeline.getattr("pipeline")?.getattr("mode")?.str()? == "direct";
+        for model in items(&pipeline.getattr("models")?)? {
+            let key: Value<'py> = model.getattr("key")?;
+            if !excluded.contains(&key)? {
+                continue;
+            }
+            let mut upstream: Vec<String> = Vec::new();
+            for parsed_ref in items(&model.getattr("parsed_refs")?)? {
+                let name: String = parsed_ref.getattr("name")?.extract()?;
+                if executed_names.contains(&name) && !upstream.contains(&name) {
+                    upstream.push(name);
+                }
+            }
+            if upstream.is_empty() {
+                continue;
+            }
+            upstream.sort();
+            let name: String = key.getattr("name")?.extract()?;
+            if direct {
+                return Err(cli_user_error(
+                    py,
+                    format!(
+                        "{name} can't be excluded: it reads {}, which this build drops and \
+                         replays, and a direct model that reads a rebuilt model is rebuilt with it.",
+                        upstream.join(", ")
+                    ),
+                ));
+            }
+            let physical: Bound<'py, PyFrozenSet> =
+                physical_model_keys(py, realized_project, &frozenset(py, &[key])?)?;
+            let names: Vec<Value<'py>> = upstream.iter().map(|name| text(py, name)).collect();
+            for physical_key in physical.iter() {
+                readers.push(tuple(py, vec![physical_key, tuple(py, names.clone())?])?);
+            }
+        }
+    }
+    Ok(readers)
+}
+
+/// The desired state, selected keys and replay lineage mode of a command's model selectors,
+/// without the models `exclude` names.
 #[pyfunction]
-#[pyo3(signature = (*, realized_project, graph, selectors))]
+#[pyo3(signature = (*, realized_project, graph, selectors, exclude=None))]
 fn resolve_selection<'py>(
     py: Python<'py>,
     realized_project: &Value<'py>,
     graph: &Value<'py>,
     selectors: &Value<'py>,
+    exclude: Option<&Value<'py>>,
 ) -> PyResult<Value<'py>> {
     let project: Value<'py> = realized_project.getattr("project")?;
     let compiled_pipelines: Vec<Value<'py>> = items(&project.getattr("pipelines")?)?;
     let full_desired_state: Value<'py> = realized_project.getattr("desired_state")?;
     let empty: Bound<'py, PyFrozenSet> = PyFrozenSet::empty(py)?;
-    if !selectors.is_truthy()? {
+    let exclude: Option<&Value<'py>> = match exclude {
+        Some(exclude) if exclude.is_truthy()? => Some(exclude),
+        _ => None,
+    };
+    if !selectors.is_truthy()? && exclude.is_none() {
         let execution: Bound<'py, PyFrozenSet> = frozenset(py, &model_keys(&project)?)?;
         return build(
             py,
@@ -361,8 +424,18 @@ fn resolve_selection<'py>(
             ],
         );
     }
-    let selected_logical: Bound<'py, PyFrozenSet> =
-        resolve_selected_logical_model_keys(py, &project.getattr("pipelines")?, selectors)?;
+    let selected_logical: Bound<'py, PyFrozenSet> = resolve_selected_logical_model_keys(
+        py,
+        &project.getattr("pipelines")?,
+        selectors,
+        exclude,
+    )?;
+    let excluded_logical: Bound<'py, PyFrozenSet> = match exclude {
+        Some(exclude) => {
+            resolve_selected_logical_model_keys(py, &project.getattr("pipelines")?, exclude, None)?
+        }
+        None => empty.clone(),
+    };
     let selected_model_keys: Bound<'py, PyFrozenSet> =
         physical_model_keys(py, realized_project, &selected_logical)?;
     let model_type: Value<'py> =
@@ -386,10 +459,17 @@ fn resolve_selection<'py>(
     )?;
     let mut execution: Vec<Value<'py>> = Vec::new();
     for key in items(&reachable)? {
-        if key.getattr("resource_type")?.eq(&model_type)? {
+        if key.getattr("resource_type")?.eq(&model_type)? && !excluded_logical.contains(&key)? {
             execution.push(key);
         }
     }
+    let readers: Vec<Value<'py>> = excluded_readers(
+        py,
+        &compiled_pipelines,
+        realized_project,
+        &excluded_logical,
+        &execution,
+    )?;
     let execution_logical: Bound<'py, PyFrozenSet> = frozenset(py, &execution)?;
     let execution_model_keys: Bound<'py, PyFrozenSet> =
         physical_model_keys(py, realized_project, &execution_logical)?;
@@ -417,6 +497,7 @@ fn resolve_selection<'py>(
                 resolve_replay_lineage_mode(py, &compiled_pipelines, &execution_logical)?,
             ),
             ("execution_logical_model_keys", execution_logical.into_any()),
+            ("excluded_readers", tuple(py, readers)?),
         ],
     )
 }

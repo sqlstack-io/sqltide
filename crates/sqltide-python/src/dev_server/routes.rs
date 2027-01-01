@@ -245,6 +245,7 @@ fn elapsed_ms(from: Instant, to: Instant) -> i128 {
 fn preparation_options<'py>(
     call: &Call<'py, '_>,
     selectors: &Bound<'py, PyTuple>,
+    exclude: &Bound<'py, PyTuple>,
     deployment_id: Bound<'py, PyAny>,
     start_time: Bound<'py, PyAny>,
     changed: bool,
@@ -263,6 +264,7 @@ fn preparation_options<'py>(
             database = database.clone(),
             metadata_database = database,
             selectors = selectors,
+            exclude = exclude,
             deployment_id = deployment_id,
             full_refresh = false,
             start_time = start_time,
@@ -310,6 +312,7 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
     let include_missing_upstream: bool = call.query_flag(5);
     let all_models = call.query_flag(6);
     let mixed = call.query_flag(7);
+    let exclude: Vec<String> = call.query_list(8).unwrap_or_default();
     let result: Outcome<Bound<'_, PyAny>> = (|| {
         if start.is_some() && select.is_empty() && !changed && !all_models {
             return Err(Failure::status(
@@ -321,9 +324,11 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
             let acquired: Instant = Instant::now();
             let planned_at = client.call_method0("capture_warehouse_timestamp")?;
             let selectors = PyTuple::new(py, &select)?;
+            let exclude = PyTuple::new(py, &exclude)?;
             let options = preparation_options(
                 call,
                 &selectors,
+                &exclude,
                 pyo3::IntoPyObjectExt::into_bound_py_any(deployment.clone(), py)?,
                 pyo3::IntoPyObjectExt::into_bound_py_any(start.clone(), py)?,
                 changed,
@@ -351,6 +356,7 @@ fn read_plan(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 "build_invocation",
                 py_kwargs!(py;
                     selectors = &selectors,
+                    exclude = &exclude,
                     start_time = start.clone(),
                     changed = changed,
                     all_models = all_models,
@@ -1084,6 +1090,13 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 .try_iter()?
                 .collect::<PyResult<Vec<_>>>()?,
         )?;
+        let exclude = PyTuple::new(
+            py,
+            request
+                .getattr("exclude")?
+                .try_iter()?
+                .collect::<PyResult<Vec<_>>>()?,
+        )?;
         if selectors.is_empty() && !all_models && !changed {
             return Err(Failure::status(
                 400,
@@ -1095,7 +1108,7 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
                 py,
                 NATIVE,
                 "validate_build_pipeline_limit",
-                py_kwargs!(py; analysis = &analysis, selectors = &selectors)?,
+                py_kwargs!(py; analysis = &analysis, selectors = &selectors, exclude = &exclude)?,
             )?;
         }
         let mut active_runs: Vec<Bound<'_, PyAny>> = Vec::new();
@@ -1109,6 +1122,7 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
         let options = preparation_options(
             call,
             &selectors,
+            &exclude,
             request.getattr("deploymentId")?,
             request.getattr("startTime")?,
             changed,
@@ -1180,6 +1194,7 @@ fn start_build(call: &Call<'_, '_>) -> Outcome<HttpReply> {
             Some(&py_kwargs!(py;
                 project_dir = call.service(|services| &services.project_dir),
                 selectors = &selectors,
+                exclude = &exclude,
                 start_time = request.getattr("startTime")?,
                 changed = changed,
                 all_models = all_models,
@@ -1345,6 +1360,24 @@ const PLAN_QUERY: &[QueryParam] = &[
     QueryParam::optional("include_missing_upstream", Scalar::Boolean),
     QueryParam::optional("all", Scalar::Boolean),
     QueryParam::optional("mixed", Scalar::Boolean),
+    QueryParam {
+        name: "exclude",
+        scalar: TEXT,
+        required: false,
+        many: true,
+    },
+];
+const SELECTION_QUERY: &[QueryParam] = &[
+    QueryParam::optional("select", TEXT),
+    QueryParam::optional("exclude", TEXT),
+    QueryParam::optional("offset", NON_NEGATIVE),
+    QueryParam::optional(
+        "limit",
+        Scalar::Integer {
+            ge: Some(1),
+            le: Some(10_000),
+        },
+    ),
 ];
 const DIFF_QUERY: &[QueryParam] = &[QueryParam::optional("against", TEXT)];
 const TICKS_QUERY: &[QueryParam] = &[
@@ -1448,6 +1481,16 @@ pub(crate) fn routes() -> Vec<Route<Endpoint>> {
         ),
         Route::new(GET, "/api/state", Endpoint::new(read_state)),
         Route::new(GET, "/api/plan", Endpoint::new(read_plan).query(PLAN_QUERY)),
+        Route::new(
+            GET,
+            "/api/selection",
+            Endpoint::new(super::selection::evaluate_selection).query(SELECTION_QUERY),
+        ),
+        Route::new(
+            GET,
+            "/api/selection/vocabulary",
+            Endpoint::new(super::selection::read_selection_vocabulary),
+        ),
         Route::new(POST, "/api/reload", Endpoint::new(reload_project)),
         Route::new(
             GET,

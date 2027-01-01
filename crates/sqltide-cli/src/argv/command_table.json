@@ -1090,6 +1090,17 @@
         "group": 1
        },
        {
+        "kind": "extend",
+        "options": [
+         "--exclude"
+        ],
+        "dest": "exclude",
+        "nargs": "+",
+        "default": [],
+        "help": "Leave out models, in the same syntax as --select, e.g. --exclude commerce_kpis (space separated, repeatable).",
+        "group": 1
+       },
+       {
         "kind": "store",
         "options": [],
         "dest": "paths",
@@ -1533,6 +1544,17 @@
         "group": 1
        },
        {
+        "kind": "extend",
+        "options": [
+         "--exclude"
+        ],
+        "dest": "exclude",
+        "nargs": "+",
+        "default": [],
+        "help": "Leave out models, in the same syntax as --select, e.g. --exclude commerce_kpis (space separated, repeatable).",
+        "group": 1
+       },
+       {
         "kind": "store_true",
         "options": [
          "--all"
@@ -1771,6 +1793,17 @@
         "nargs": "+",
         "default": [],
         "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
+        "group": 1
+       },
+       {
+        "kind": "extend",
+        "options": [
+         "--exclude"
+        ],
+        "dest": "exclude",
+        "nargs": "+",
+        "default": [],
+        "help": "Leave out models, in the same syntax as --select, e.g. --exclude commerce_kpis (space separated, repeatable).",
         "group": 1
        },
        {
@@ -3361,6 +3394,17 @@
         "group": 1
        },
        {
+        "kind": "extend",
+        "options": [
+         "--exclude"
+        ],
+        "dest": "exclude",
+        "nargs": "+",
+        "default": [],
+        "help": "Leave out models, in the same syntax as --select, e.g. --exclude commerce_kpis (space separated, repeatable).",
+        "group": 1
+       },
+       {
         "kind": "store_true",
         "options": [
          "--json"
@@ -3520,6 +3564,17 @@
         "nargs": "+",
         "default": [],
         "help": "Select models by name, e.g. --select daily_revenue +pl__order_events (space separated, repeatable). Optional 'pipeline:' and 'model:' prefixes disambiguate; 'kind:table' and 'kind:view' select by kind; '+' before or after adds everything upstream or downstream.",
+        "group": 1
+       },
+       {
+        "kind": "extend",
+        "options": [
+         "--exclude"
+        ],
+        "dest": "exclude",
+        "nargs": "+",
+        "default": [],
+        "help": "Leave out models, in the same syntax as --select, e.g. --exclude commerce_kpis (space separated, repeatable).",
         "group": 1
        },
        {

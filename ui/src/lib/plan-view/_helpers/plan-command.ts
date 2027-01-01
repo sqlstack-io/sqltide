@@ -8,6 +8,7 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 		.split(/\s+/)
 		.filter(Boolean);
 	const selectors: Selector[] = [];
+	const exclude: string[] = [];
 	const allModels: boolean = tokens.includes('--all');
 	const mixed: boolean = tokens.includes('--mixed');
 	let changed: boolean = false;
@@ -27,6 +28,11 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 				next += 1;
 			}
 			index = next - 1;
+		} else if (tokens[index] === '--exclude') {
+			while (index + 1 < tokens.length && !tokens[index + 1].startsWith('--')) {
+				exclude.push(tokens[index + 1]);
+				index += 1;
+			}
 		} else if (tokens[index] === '--start-time' && tokens[index + 1]) {
 			start = tokens[index + 1];
 			index += 1;
@@ -40,6 +46,9 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 	}
 	if (changed && selectors.length > 0) {
 		throw new Error('--changed cannot be combined with --select');
+	}
+	if (exclude.length > 0 && selectors.length === 0) {
+		throw new Error('--exclude needs --select: select models, then exclude some of them');
 	}
 	if (includeMissingUpstream && !changed && selectors.length === 0) {
 		throw new Error('--include-missing-upstream requires --changed or --select');
@@ -55,6 +64,7 @@ export function parsePlanCommand(command: string): ParsedPlanCommand {
 		allModels,
 		mixed,
 		selectors,
+		exclude,
 		changed,
 		includeMissingUpstream,
 		replayWindow,

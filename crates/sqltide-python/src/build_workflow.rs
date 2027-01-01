@@ -88,7 +88,7 @@ fn prepare_build_workflow<'py>(
         return prepare_direct(py, analysis, options, client, adapter_profile, &start_time);
     }
     let names_by_mode: Vec<(String, Vec<String>)> =
-        selected_model_names_by_mode(py, analysis, &options.getattr("selectors")?)?;
+        selected_model_names_by_mode(py, analysis, options)?;
     let names = |mode: &str| -> Option<&Vec<String>> {
         names_by_mode
             .iter()
@@ -182,8 +182,9 @@ fn prepare_build_workflow<'py>(
 fn selected_model_names_by_mode<'py>(
     py: Python<'py>,
     analysis: &Value<'py>,
-    selectors: &Value<'py>,
+    options: &Value<'py>,
 ) -> PyResult<Vec<(String, Vec<String>)>> {
+    let selectors: &Value<'py> = &options.getattr("selectors")?;
     let compiled_project: Value<'py> = analysis.getattr("compiled_project")?;
     let selected_keys: Value<'py> = if selectors.is_truthy()? {
         native(
@@ -192,6 +193,7 @@ fn selected_model_names_by_mode<'py>(
             &[
                 ("compiled_pipelines", compiled_project.getattr("pipelines")?),
                 ("selectors", selectors.clone()),
+                ("exclude", options.getattr("exclude")?),
             ],
         )?
     } else {
@@ -645,6 +647,12 @@ fn validate_common_flags(py: Python<'_>, options: &Value<'_>) -> PyResult<()> {
     let changed: bool = truthy(options, "changed")?;
     let selected: bool = truthy(options, "selectors")?;
     let all = truthy(options, "all_models")?;
+    if truthy(options, "exclude")? && !selected {
+        return Err(user_error(
+            py,
+            "--exclude needs --select: select models, then exclude some of them",
+        ));
+    }
     if all && (selected || changed) {
         return Err(user_error(
             py,

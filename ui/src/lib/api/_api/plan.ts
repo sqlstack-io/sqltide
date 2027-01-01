@@ -5,6 +5,7 @@ type PlanRequestOptions = {
 	allModels?: boolean;
 	mixed?: boolean;
 	selectors: string[];
+	exclude?: string[];
 	changed?: boolean;
 	includeMissingUpstream?: boolean;
 	startTime: string | null;
@@ -18,6 +19,7 @@ export async function requestPlan(options: PlanRequestOptions): Promise<Record<s
 	if (options.allModels) params.set('all', 'true');
 	if (options.mixed) params.set('mixed', 'true');
 	for (const selector of options.selectors) params.append('select', selector);
+	for (const excluded of options.exclude ?? []) params.append('exclude', excluded);
 	if (options.changed) params.set('changed', 'true');
 	if (options.includeMissingUpstream) params.set('include_missing_upstream', 'true');
 	if (options.startTime !== null) params.set('start', options.startTime);

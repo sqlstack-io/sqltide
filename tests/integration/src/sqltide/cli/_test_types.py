@@ -427,6 +427,16 @@ class CliDirectAdoptedSourceFailureIntegrationTestCase:
 
 
 @dataclass(frozen=True)
+class CliVirtualEnvironmentExcludeJanitorIntegrationTestCase:
+    description: str
+    selectors: tuple[str, ...]
+    exclude: tuple[str, ...]
+    upstream_where_clause: str
+    expected_excluded_model_names: tuple[str, ...]
+    expected_excluded_reader_rows: int
+
+
+@dataclass(frozen=True)
 class CliVirtualEnvironmentViewIntegrationTestCase:
     description: str
     expected_initial_rows: tuple[tuple[str, str], ...]

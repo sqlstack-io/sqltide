@@ -21,6 +21,7 @@ pub(crate) mod plan;
 pub(crate) mod readers;
 pub(crate) mod routes;
 pub(crate) mod runs;
+pub(crate) mod selection;
 pub(crate) mod sensor_scheduler;
 pub(crate) mod sensors;
 pub(crate) mod state;

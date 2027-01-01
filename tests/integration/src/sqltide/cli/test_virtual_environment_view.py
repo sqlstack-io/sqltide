@@ -10,6 +10,7 @@ from sqltide.adapter.models import AdapterDeploymentRecord
 from sqltide.executor.janitor.models import JanitorApplyResult, JanitorRequest
 from sqltide.executor.promotion.models import PublishRequest
 from tests.integration.src.sqltide.cli._test_types import (
+    CliVirtualEnvironmentExcludeJanitorIntegrationTestCase,
     CliVirtualEnvironmentRenameIntegrationTestCase,
     CliVirtualEnvironmentViewIntegrationTestCase,
 )
@@ -19,6 +20,8 @@ from tests.integration.src.sqltide.cli.helpers import (
     prepare_virtual_environment_view_sources,
     run_new_virtual_environment_deployment,
     virtual_environment_view_rows,
+    warehouse_row_count,
+    write_virtual_environment_downstream_table_model,
     write_virtual_environment_table_model,
     write_virtual_environment_view_model,
     write_virtual_environment_view_project,
@@ -305,3 +308,111 @@ def test_given_published_vde_models_when_relation_names_change_then_aliases_are_
         )
         == test_case.expected_logical_model_names
     )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        CliVirtualEnvironmentExcludeJanitorIntegrationTestCase(
+            description="janitor keeps the old upstream table an excluded model still reads",
+            selectors=("orders_enriched",),
+            exclude=("order_customers",),
+            upstream_where_clause=" WHERE customer_id > 0",
+            expected_excluded_model_names=("order_customers",),
+            expected_excluded_reader_rows=2,
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_an_excluded_reader_when_janitor_runs_then_the_table_it_reads_stays(
+    test_case: CliVirtualEnvironmentExcludeJanitorIntegrationTestCase,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    clickhouse_connection_settings: ClickHouseConnectionSettings,
+    clickhouse_client: Client,
+    clickhouse_database: str,
+) -> None:
+    write_virtual_environment_view_project(project_root=tmp_path)
+    write_virtual_environment_downstream_table_model(project_root=tmp_path)
+    connection: AdapterConnection = build_managed_clickhouse_client(
+        clickhouse_connection_settings, database=clickhouse_database
+    )
+
+    try:
+        prepare_virtual_environment_view_sources(
+            clickhouse_client=clickhouse_client,
+            database=clickhouse_database,
+        )
+        initial_deployment: AdapterDeploymentRecord = run_new_virtual_environment_deployment(
+            project_root=tmp_path,
+            database=clickhouse_database,
+            connection=connection,
+            clickhouse_client=clickhouse_client,
+        )
+        execute_publish(
+            request=PublishRequest(
+                deployment_id=initial_deployment.deployment_id,
+                metadata_database=clickhouse_database,
+                default_database=clickhouse_database,
+            ),
+            client=connection,
+        )
+        write_virtual_environment_table_model(
+            project_root=tmp_path,
+            relation_name="order_facts",
+            where_clause=test_case.upstream_where_clause,
+        )
+        partial_deployment: AdapterDeploymentRecord = run_new_virtual_environment_deployment(
+            project_root=tmp_path,
+            database=clickhouse_database,
+            connection=connection,
+            clickhouse_client=clickhouse_client,
+            selectors=test_case.selectors,
+            exclude=test_case.exclude,
+        )
+        execute_publish(
+            request=PublishRequest(
+                deployment_id=partial_deployment.deployment_id,
+                metadata_database=clickhouse_database,
+                default_database=clickhouse_database,
+            ),
+            client=connection,
+        )
+        janitor_result: JanitorApplyResult = cast(
+            JanitorApplyResult,
+            execute_janitor(
+                request=JanitorRequest(
+                    database=clickhouse_database,
+                    metadata_database=clickhouse_database,
+                    retention_days=0,
+                    apply=True,
+                    minimum_rollback_deployments=0,
+                ),
+                client=connection,
+            ),
+        )
+        remaining_relation_names: frozenset[str] = frozenset(
+            relation.name for relation in connection.load_catalog(clickhouse_database).relations
+        )
+        excluded_reader_rows: int = warehouse_row_count(
+            clickhouse_client=clickhouse_client,
+            database=clickhouse_database,
+            statement=f"SELECT count() FROM {clickhouse_database}.tbl__order_customers",
+        )
+        _ = capsys.readouterr()
+    finally:
+        connection.close()
+
+    initial_physical_names: dict[tuple[str, str], str] = {
+        (mapping.logical_key.object_type, mapping.logical_model_name): mapping.physical_name
+        for mapping in initial_deployment.prepared_object_mappings
+    }
+    initial_upstream_table: str = initial_physical_names[("table", "orders_enriched")]
+    partial_model_names: frozenset[str] = frozenset(
+        mapping.logical_model_name for mapping in partial_deployment.prepared_object_mappings
+    )
+    assert partial_model_names.isdisjoint(test_case.expected_excluded_model_names)
+    assert initial_deployment.deployment_id not in janitor_result.deleted_deployment_ids
+    assert initial_upstream_table in remaining_relation_names
+    assert excluded_reader_rows == test_case.expected_excluded_reader_rows

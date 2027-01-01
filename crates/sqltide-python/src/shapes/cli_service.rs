@@ -349,6 +349,7 @@ shapes! {
         json_output,
         verbose,
         auto_approve,
+        exclude(default = Given::EmptyTuple),
         deployment_id(default = Given::None),
         full_refresh(default = Given::Bool(false)),
         start_time(default = Given::None),
@@ -372,6 +373,7 @@ shapes! {
         full_refresh,
         start_time,
         verbose,
+        exclude(default = Given::EmptyTuple),
         mixed_deployment_id(default = Given::None),
         all_models(default = Given::Bool(false)),
         mixed(default = Given::Bool(false)),
@@ -516,6 +518,7 @@ shapes! {
         start_time,
         json_output,
         verbose,
+        exclude(default = Given::EmptyTuple),
         all_models(default = Given::Bool(false)),
         mixed(default = Given::Bool(false)),
         changed(default = Given::Bool(false)),
@@ -532,6 +535,7 @@ shapes! {
         selected_model_keys,
         replay_lineage_mode,
         execution_logical_model_keys(default = Given::EmptyFrozenSet),
+        excluded_readers(default = Given::EmptyTuple),
     }
 }
 

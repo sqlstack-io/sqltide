@@ -2704,6 +2704,7 @@ class BuildCommandOptions:
     json_output: bool
     verbose: bool
     auto_approve: bool
+    exclude: tuple[str, ...] = ()
     deployment_id: str | None = None
     full_refresh: bool = False
     start_time: str | None = None
@@ -2731,6 +2732,7 @@ class WorkflowPreparationOptions:
     full_refresh: bool
     start_time: str | None
     verbose: bool
+    exclude: tuple[str, ...] = ()
     mixed_deployment_id: str | None = None
     all_models: bool = False
     mixed: bool = False
@@ -2859,6 +2861,7 @@ class PlanCommandOptions:
     start_time: str | None
     json_output: bool
     verbose: bool
+    exclude: tuple[str, ...] = ()
     all_models: bool = False
     mixed: bool = False
     changed: bool = False
@@ -2872,6 +2875,7 @@ class SelectionResolution:
     selected_model_keys: frozenset[ObjectKey]
     replay_lineage_mode: ReplayLineageMode | None
     execution_logical_model_keys: frozenset[LogicalResourceKey] = frozenset()
+    excluded_readers: tuple[tuple[ObjectKey, tuple[str, ...]], ...] = ()
 
 class AuthenticationError(Exception): ...
 class AuthorizationError(Exception): ...
@@ -5302,7 +5306,10 @@ def collect_reachable_keys(
     edge_types: frozenset[DependencyEdgeType],
 ) -> tuple[LogicalResourceKey, ...]: ...
 def resolve_named_model_keys(
-    *, compiled_pipelines: tuple[CompiledPipeline, ...], selectors: tuple[str, ...]
+    *,
+    compiled_pipelines: tuple[CompiledPipeline, ...],
+    selectors: tuple[str, ...],
+    exclude: tuple[str, ...] | None = None,
 ) -> frozenset[LogicalResourceKey]: ...
 def build_destruction_challenges(
     *, pipeline_names: tuple[str, ...], production_reset: bool = False
@@ -6192,6 +6199,7 @@ def validate_build_pipeline_limit(
     preparation: (
         DirectWorkflowPreparation | MixedWorkflowPreparation | VirtualWorkflowPreparation | None
     ) = None,
+    exclude: tuple[str, ...] | None = None,
 ) -> None: ...
 def render_virtual_build_result(
     *, result: BackfillExecutionResult, database: str, json_output: bool
@@ -6287,12 +6295,14 @@ def run_audit(
     loaded_project: LoadedProject | None,
     adapter_profile: CompilerAdapterProfile,
     force: bool = False,
+    exclude: tuple[str, ...] | None = None,
 ) -> int: ...
 def select_loaded_sql_audits(
     *,
     loaded_audits: tuple[LoadedSqlAudit, ...],
     compiled_pipelines: tuple[CompiledPipeline, ...],
     selectors: tuple[str, ...],
+    exclude: tuple[str, ...] | None = None,
 ) -> tuple[LoadedSqlAudit, ...]: ...
 def run_test(
     *,
@@ -6307,6 +6317,7 @@ def run_test(
     target_dir: Path | None = None,
     database: str = "",
     json_output: bool = False,
+    exclude: tuple[str, ...] | None = None,
 ) -> int: ...
 def select_loaded_sql_tests(
     *,
@@ -6315,6 +6326,7 @@ def select_loaded_sql_tests(
     selectors: tuple[str, ...],
     paths: tuple[Path, ...],
     project_dir: Path,
+    exclude: tuple[str, ...] | None = None,
 ) -> tuple[LoadedSqlTest, ...]: ...
 def render_sql_test_results(
     *, results: tuple[SqlTestExecutionResult, ...], project_dir: Path, verbose: bool
@@ -6361,10 +6373,17 @@ def add_empty_replay_source_warnings(
     plan: DeploymentPlan,
 ) -> DeploymentPlan: ...
 def resolve_selected_logical_model_keys(
-    *, compiled_pipelines: tuple[CompiledPipeline, ...], selectors: tuple[str, ...]
+    *,
+    compiled_pipelines: tuple[CompiledPipeline, ...],
+    selectors: tuple[str, ...],
+    exclude: tuple[str, ...] | None = None,
 ) -> frozenset[LogicalResourceKey]: ...
 def resolve_selection(
-    *, realized_project: RealizedProject, graph: ProjectGraph, selectors: tuple[str, ...]
+    *,
+    realized_project: RealizedProject,
+    graph: ProjectGraph,
+    selectors: tuple[str, ...],
+    exclude: tuple[str, ...] | None = None,
 ) -> SelectionResolution: ...
 def build_backfill_deployment_identity(
     *, deployment_id: str | None
@@ -6970,6 +6989,7 @@ def build_invocation(
     selectors: tuple[str, ...],
     start_time: str | None,
     execution_context: DevExecutionContext | None,
+    exclude: tuple[str, ...] | None = None,
     all_models: bool = False,
     mixed: bool = False,
     changed: bool = False,
@@ -7005,6 +7025,7 @@ class BuildProcessManager:
         project_dir: Path,
         selectors: tuple[str, ...],
         start_time: str | None,
+        exclude: tuple[str, ...] | None = None,
         all_models: bool = False,
         mixed: bool = False,
         changed: bool = False,
@@ -7239,4 +7260,5 @@ def run_reconcile(
     client: AdapterConnection,
     loaded_project: LoadedProject | None,
     adapter_profile: CompilerAdapterProfile,
+    exclude: tuple[str, ...] | None = None,
 ) -> int: ...

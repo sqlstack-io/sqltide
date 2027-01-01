@@ -8,7 +8,7 @@
 	import TerminalIcon from '@lucide/svelte/icons/terminal';
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
-	import SelectionCombobox from '$lib/presentation/components/plan/selection-combobox.svelte';
+	import SelectionBar from '@sqlstack/dagnet-ui/selection/selection-bar.svelte';
 	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
 	import ReplayWindowControl from '$lib/presentation/components/plan/replay-window.svelte';
 	import CopyCommandButton from '$lib/presentation/components/plan/copy-command-button.svelte';
@@ -19,6 +19,8 @@
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
 	import { createPlanView } from '$lib/plan-view/main/create-plan-view';
 	import { createPlanLoader } from '$lib/plan-view/main/create-plan-loader.svelte';
+	import { createPlanBar } from '$lib/plan-view/main/create-plan-bar.svelte';
+	import { createPlanPaste } from '$lib/plan-view/main/create-plan-paste.svelte';
 	import { createPlanSelection } from '$lib/plan-view/main/create-plan-selection.svelte';
 	const project = getProject();
 	const buildAllowed = $derived(canAnyPipeline('build.direct.run') || canAnyPipeline('deployment.create'));
@@ -44,6 +46,20 @@
 	});
 	const location = $derived(planSelection.location);
 	const selectors = $derived(location.selectors);
+	const exclude = $derived(location.exclude);
+	const planBar = createPlanBar({
+		location: () => location,
+		setSelectors: (next, nextExclude) => planSelection.setSelectors(next, nextExclude),
+		setExclude: (next) => planSelection.setExclude(next)
+	});
+	const selection = planBar.selection;
+	const excludedModels = $derived(planBar.excludedModels);
+	/** What the bar's selection names, less its exceptions: a virtual plan's entries don't say which models it named. */
+	const selectedModels = $derived([...(selection.keys ?? [])]);
+	const selectionNames = $derived([
+		...project.pipelines.map((pipeline) => ({ value: pipeline.name, hint: 'pipeline' })),
+		...project.models.map((model) => ({ value: model.name, hint: model.pipeline }))
+	]);
 	const changed = $derived(location.changed);
 	const allModels = $derived(page.url.searchParams.get('all') === '1' && !changed && !selectors.length);
 	const mixed = $derived(page.url.searchParams.get('mixed') === '1');
@@ -66,6 +82,7 @@
 		planLoader.request({
 			allModels, mixed,
 			selectors: tokens,
+			exclude,
 			changed: changedMode,
 			includeMissingUpstream: includeMissing,
 			startTime: start,
@@ -93,6 +110,7 @@
 		planView.buildCommand({
 			allModels, mixed,
 			selectors,
+			exclude,
 			changed,
 			includeMissingUpstream,
 			replayWindow,
@@ -116,7 +134,8 @@
 				plan.mode === 'virtual' ? plan.deploymentId : null,
 				changed,
 				includeMissingUpstream,
-				{ allModels, mixed, fingerprint: plan.fingerprint, mixedDeploymentId: plan.mode === 'mixed' ? plan.deploymentId : null }
+				{ allModels, mixed, fingerprint: plan.fingerprint, mixedDeploymentId: plan.mode === 'mixed' ? plan.deploymentId : null },
+				exclude
 			);
 			await goto(`${base}/runs/${startResult.invocationId}?live=1`);
 		} catch (error) {
@@ -163,40 +182,15 @@
 	const rootSources = $derived<ReturnType<typeof planView.rootSources>>(
 		planView.rootSources(project, summary.plannedModelNames)
 	);
-	let pasted = $state<string>('');
-	let pasteOpen = $state<boolean>(false);
-	let replacedNote = $state<string>('');
-	let replaceFailed = $state<boolean>(false);
-	function previewPasted(): void {
-		const previousCount: number = selectors.length;
-		let parsed: ReturnType<typeof planView.parseCommand>;
-		try {
-			parsed = planView.parseCommand(pasted);
-		} catch (error) {
-			replacedNote = error instanceof Error ? error.message : String(error);
-			replaceFailed = true;
-			return;
-		}
-		replaceFailed = false;
-		planSelection.apply(
-			parsed.selectors,
-			parsed.replayWindow,
-			parsed.deploymentId,
-			parsed.changed,
-			parsed.includeMissingUpstream,
-			parsed.allModels,
-			parsed.mixed
-		);
-		replacedNote =
-			parsed.changed
-				? 'Loaded changed-model selection from the pasted command.'
-				: previousCount > 0
-				? `Replaced ${previousCount} ${previousCount === 1 ? 'selector' : 'selectors'} with ${parsed.selectors.length} from the pasted command.`
-				: `Loaded ${parsed.selectors.length} ${parsed.selectors.length === 1 ? 'selector' : 'selectors'} from the pasted command.`;
-		setTimeout(() => (replacedNote = ''), 6000);
-		pasted = '';
-		pasteOpen = false;
-	}
+	const paste = createPlanPaste(
+		() => selectors.length,
+		(parsed) => planSelection.apply(parsed.selectors, parsed.replayWindow, parsed.deploymentId, parsed.changed, parsed.includeMissingUpstream, parsed.allModels, parsed.mixed, parsed.exclude)
+	);
+	$effect(() => {
+		if (!paste.note) return;
+		const timer: ReturnType<typeof setTimeout> = setTimeout(() => (paste.note = ''), 6000);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <AppTopbar title="Plan" />
@@ -214,7 +208,7 @@
 			<!-- Deliberately not a second input field: pasting REPLACES the selection
 			     wholesale ("what does this command do?"), which is a different act from
 			     building one up. Different weight, different affordance. -->
-			<Popover.Root bind:open={pasteOpen}>
+			<Popover.Root bind:open={paste.open}>
 				<Popover.Trigger
 					class="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px]"
 				>
@@ -227,11 +221,11 @@
 						Paste a command to see what it would do
 					</div>
 					<input
-						bind:value={pasted}
+						bind:value={paste.text}
 						placeholder="sqt build --select pipeline:order_events"
 						class="bg-[var(--sb-inset)] w-full rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11.5px] outline-none focus:border-[var(--primary)]"
 						onkeydown={(event) => {
-							if (event.key === 'Enter') previewPasted();
+							if (event.key === 'Enter') paste.preview();
 						}}
 					/>
 					{#if selectors.length}
@@ -242,19 +236,13 @@
 					{/if}
 					<button
 						class="bg-primary mt-2 w-full rounded-[4px] px-2.5 py-1.5 font-mono text-[11px] text-white"
-						onclick={previewPasted}>Preview</button
+						onclick={() => paste.preview()}>Preview</button
 					>
 				</Popover.Content>
 			</Popover.Root>
 		</div>
 
-		<SelectionCombobox
-			id="plan-selection"
-			labelledby="plan-selection-label"
-			{project}
-			{selectors}
-			onchange={planSelection.setSelectors}
-		/>
+		<SelectionBar {selection} names={selectionNames} total={project.models.length} build={false} copy={false} />
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2">
 			<button
 				type="button"
@@ -300,10 +288,10 @@
 			</label>
 		</div>
 
-		{#if replacedNote}
+		{#if paste.note}
 			<p
 				class="pt-2 font-mono text-[11px]"
-				style:color={replaceFailed ? 'var(--sb-error)' : 'var(--sb-secondary)'}>{replacedNote}</p
+				style:color={paste.failed ? 'var(--sb-error)' : 'var(--sb-secondary)'}>{paste.note}</p
 			>
 		{/if}
 
@@ -349,7 +337,7 @@
 			</div>
 		</div>
 	{:else if planStatus === 'ready' && plan !== null}
-	<PlanGraph {project} {plan} />
+	<PlanGraph {project} {plan} excluded={excludedModels} selected={selectedModels} />
 	{:else if planStatus === 'empty'}
 		<div class="text-muted-foreground px-[18px] py-10 text-center text-[12.5px]" data-testid="plan-empty-state">
 			Nothing selected.
@@ -412,6 +400,18 @@
 							<code class="sb-tag code">{planView.selectorToken(selector)}</code>
 							{/each}
 						</div>
+						{#if exclude.length}
+							<div class="text-muted-foreground flex flex-wrap items-center gap-1.5 pt-2 text-[12px]">
+								except
+								{#each exclude as token (token)}
+									<code
+										class="sb-tag code"
+										style:background="color-mix(in srgb, var(--sb-error) 10%, transparent)"
+										style:border-color="color-mix(in srgb, var(--sb-error) 35%, transparent)">{token}</code
+									>
+								{/each}
+							</div>
+						{/if}
 					{/if}
 				</div>
 
@@ -437,8 +437,18 @@
 							>· {summary.plannedRelationNames.length} relations</span
 						>
 					</div>
+					{#if plan.mode === 'virtual'}
+						<div class="flex flex-wrap gap-1.5 pt-2">
+							{#each summary.plannedModelNames as name (name)}
+								<code class="sb-tag code">{name}</code>
+							{/each}
+						</div>
+					{/if}
 					<div class="text-muted-foreground pt-2 font-mono text-[11px]">
-						{#if plan.mode !== 'direct'}
+						{#if plan.mode === 'virtual'}
+							{@const named = summary.plannedModelNames.filter((name) => selectedModels.includes(name)).length}
+							{named} selected · {summary.plannedModelNames.length - named} downstream of selection
+						{:else if plan.mode !== 'direct'}
 							{plan.executionOrder.join(' → ')}
 						{:else if selectors.length === 0 && !changed}
 							{summary.planEntries.length} · all models
@@ -757,10 +767,10 @@
 					</div>
 					{#each summary.plannerWarnings as warning, index (index)}
 						<div class="border-b border-[var(--border-subtle)] py-1.5 last:border-b-0">
-							{#if warning.relatedModel}
-								<div class="code text-[11px]">{warning.relatedModel}</div>
-							{/if}
-							<div class="pt-0.5 font-mono text-[10.5px] leading-relaxed">{warning.message}</div>
+							<p class="font-mono text-[10.5px] leading-relaxed">
+								{#if warning.relatedModel}<span class="code text-[11px]">{warning.relatedModel}</span
+									>{(/^[a-z]/).test(warning.message) ? ' ' : ': '}{/if}{warning.message}
+							</p>
 						</div>
 					{/each}
 				</div>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { selectionHost, type SelectionHost } from '@sqlstack/dagnet-ui/selection/host';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import XIcon from '@lucide/svelte/icons/x';
 	import { startBuild } from '$lib/api/main/build/start-build';
@@ -69,7 +70,27 @@
 	});
 
 	const parsed = $derived(parseRunCommand(cmd, project.target));
-	const protectedPipelines = $derived(protectedPipelinesForBuild(project, parsed.selectors));
+	/** The models the selection names, as `sqt` reads it; null while unread or refused. */
+	let selectedModels = $state.raw<string[] | null>(null);
+	$effect(() => {
+		const select: string = parsed.selectors.join(' ');
+		selectedModels = null;
+		if (!select) return;
+		const host: SelectionHost = selectionHost();
+		let current = true;
+		void host
+			.evaluateSelection({ locationId: 'project' }, { select, exclude: '', limit: 1000 })
+			.then((evaluation) => {
+				if (current && !evaluation.error) selectedModels = evaluation.keys;
+			})
+			.catch(() => {});
+		return () => (current = false);
+	});
+	const matchCount = $derived(selectedModels?.length ?? null);
+
+	const protectedPipelines = $derived(
+		protectedPipelinesForBuild(project, parsed.selectors.length ? (selectedModels ?? []) : null)
+	);
 	const missingProtectedPipelines = $derived(
 		protectedPipelines.filter(
 			(pipeline) => !parsed.confirmations.includes(pipeline.protection?.confirmation ?? '')
@@ -83,35 +104,6 @@
 	const activeSuggestionId = $derived(
 		activeSuggestionIndex < 0 ? undefined : `run-command-suggestion-${activeSuggestionIndex}`
 	);
-
-	const matchCount = $derived.by((): number => {
-		const names = new Set<string>();
-		for (const selector of parsed.selectors) {
-			const isPipelinePrefix: boolean = selector.startsWith('pipeline:');
-			const bare: string = isPipelinePrefix
-				? selector.slice('pipeline:'.length)
-				: selector.startsWith('model:')
-					? selector.slice('model:'.length)
-					: selector;
-			const isModelPrefix: boolean = selector.startsWith('model:');
-			const model: Project['models'][number] | undefined = project.models.find(
-				(item) => item.name === bare
-			);
-			const pipeline: Project['pipelines'][number] | undefined = project.pipelines.find(
-				(item) => item.name === bare
-			);
-			if (!isPipelinePrefix && !isModelPrefix && model) {
-				names.add(bare);
-			} else if (isModelPrefix && model) {
-				names.add(bare);
-			} else if (pipeline) {
-				for (const name of pipeline.models) names.add(name);
-			} else if (model) {
-				names.add(bare);
-			}
-		}
-		return names.size;
-	});
 
 	async function appendFlag(flag: string): Promise<void> {
 		userEdited = true;
@@ -291,10 +283,11 @@
 						{#each parsed.selectors as selector, index (`${selector}:${index}`)}
 							<span class="sb-tag code">{selector}</span>
 						{/each}
-						<span class="text-[var(--sb-text-faint)] font-mono text-[10.5px]"
-							>{matchCount} model{matchCount === 1 ? '' : 's'} selected (downstream closure
-							rebuilds too)</span
-						>
+						{#if matchCount !== null}
+							<span class="text-[var(--sb-text-faint)] font-mono text-[10.5px]"
+								>{matchCount} model{matchCount === 1 ? '' : 's'} selected, plus everything downstream</span
+							>
+						{/if}
 					</div>
 				{/if}
 				{#if parsed.startTime}

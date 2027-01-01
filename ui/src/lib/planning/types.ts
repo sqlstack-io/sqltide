@@ -80,7 +80,8 @@ type PlanPhase = {
 	startTime: string | null;
 };
 
-export type Selector = { kind: 'model' | 'pipeline'; name: string };
+/** One `--select` selector, as written: a name, `pipeline:`, `model:` or `kind:`, with `+` markers. */
+export type Selector = string;
 export type PlanSqlChangeStatus =
 	| 'first_baseline'
 	| 'query_changed'

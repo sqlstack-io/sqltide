@@ -18,6 +18,8 @@ export function buildPlanCommand(parts: BuildCommandParts): string {
 	if (parts.mixed) segments.push('--mixed');
 	if (parts.changed) segments.push('--changed');
 	else if (tokens.length > 0) segments.push(`--select ${tokens.join(' ')}`);
+	if (!parts.changed && tokens.length > 0 && parts.exclude.length > 0)
+		segments.push(`--exclude ${parts.exclude.join(' ')}`);
 	if (parts.includeMissingUpstream) segments.push('--include-missing-upstream');
 	if (start !== null) segments.push(`--start-time ${start}`);
 	if (deploymentId !== null) segments.push(`--deployment-id ${deploymentId}`);

@@ -1,22 +1,11 @@
 import type { Pipeline, Project } from '$lib/domain/types';
 
-/** Resolve protected pipelines touched by the same downstream closure as `sqt build`. */
-export function protectedPipelinesForBuild(project: Project, selectors: string[]): Pipeline[] {
-	const executionModels = new Set<string>();
-	if (selectors.length === 0) {
-		for (const model of project.models) executionModels.add(model.name);
-	} else {
-		for (const selector of selectors) {
-			if (selector.startsWith('pipeline:')) {
-				const pipeline: Pipeline | undefined = project.pipelines.find(
-					(item) => item.name === selector.slice('pipeline:'.length)
-				);
-				for (const model of pipeline?.models ?? []) executionModels.add(model);
-			} else if (project.models.some((model) => model.name === selector)) {
-				executionModels.add(selector);
-			}
-		}
-	}
+/**
+ * Protected pipelines touched by the same downstream closure as `sqt build`, from the models the
+ * selection names as the server reads it; `null` when nothing is selected, which builds every model.
+ */
+export function protectedPipelinesForBuild(project: Project, selectedModels: readonly string[] | null): Pipeline[] {
+	const executionModels = new Set<string>(selectedModels ?? project.models.map((model) => model.name));
 
 	let changed = true;
 	while (changed) {

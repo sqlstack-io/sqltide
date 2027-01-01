@@ -32,6 +32,8 @@
 	 * models a Plan selector names, versus the downstream closure it drags along.
 	 */
 	const emphasis = $derived(Boolean((data as unknown as { emphasis?: boolean }).emphasis));
+	/** Left out of the selection by `--exclude`, so it keeps its published version. */
+	const excluded = $derived(Boolean((data as unknown as { excluded?: boolean }).excluded));
 	/**
 	 * A short fact that belongs to this node in the current context but is not a
 	 * property of the model itself — e.g. how a Plan will bound its replay.
@@ -130,20 +132,23 @@
 </script>
 
 <div
-	class="bg-card relative overflow-hidden rounded-lg border transition-opacity {muted
-		? 'opacity-45 border-dashed'
-		: ''} {emphasis
-		? 'ring-primary/70 ring-2'
-		: ''} {compact
+	class="bg-card relative overflow-hidden rounded-lg border transition-opacity {excluded
+		? 'sb-node-excluded border-dashed'
+		: muted
+			? 'opacity-45 border-dashed'
+			: ''} {compact
 		? 'w-[186px] px-2 py-1.5 pl-[13px]'
 		: 'w-[248px] px-3 py-2.5 pl-[15px]'} {selected
 		? 'border-primary'
-		: 'border-[var(--border-strong)]'}"
-	style:box-shadow={lightweight
-		? 'none'
-		: selected
-			? 'var(--sb-node-shadow-selected)'
-			: 'var(--sb-node-shadow)'}
+		: excluded
+			? ''
+			: 'border-[var(--border-strong)]'}"
+	style:box-shadow={[
+		emphasis ? '0 0 0 2px color-mix(in srgb, var(--primary) 70%, transparent)' : '',
+		lightweight ? '' : selected ? 'var(--sb-node-shadow-selected)' : 'var(--sb-node-shadow)'
+	]
+		.filter(Boolean)
+		.join(', ') || 'none'}
 >
 	<!-- left rail = STATUS -->
 	<span
@@ -165,7 +170,7 @@
 			<div
 				class="truncate font-mono font-medium leading-tight {compact
 					? 'text-[10px]'
-					: 'text-[12px]'}"
+					: 'text-[12px]'} {excluded ? 'line-through' : ''}"
 				title={node.label}
 			>
 				{node.label}
@@ -262,3 +267,11 @@
 
 	<Handle type="source" position={Position.Right} class="!border-border !bg-muted !h-2 !w-2" />
 </div>
+
+<style>
+	/* The Except chip's colour, so the graph and the selection bar agree on what was left out. */
+	.sb-node-excluded {
+		border-color: color-mix(in srgb, var(--sb-error) 55%, transparent);
+		background: color-mix(in srgb, var(--sb-error) 7%, var(--card));
+	}
+</style>

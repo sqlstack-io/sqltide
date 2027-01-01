@@ -734,12 +734,13 @@ fn prepared_execution_keys<'py>(
 
 /// Reject a build whose final execution closure spans more pipelines than its target allows.
 #[pyfunction]
-#[pyo3(signature = (*, analysis, selectors=None, preparation=None))]
+#[pyo3(signature = (*, analysis, selectors=None, preparation=None, exclude=None))]
 fn validate_build_pipeline_limit<'py>(
     py: Python<'py>,
     analysis: &Value<'py>,
     selectors: Option<&Value<'py>>,
     preparation: Option<&Value<'py>>,
+    exclude: Option<&Value<'py>>,
 ) -> PyResult<()> {
     let execution_keys: Value<'py> = match preparation.filter(|value| !value.is_none()) {
         Some(preparation) => prepared_execution_keys(py, preparation)?.into_any(),
@@ -750,6 +751,9 @@ fn validate_build_pipeline_limit<'py>(
             match selectors {
                 Some(selectors) => arguments.set_item("selectors", selectors)?,
                 None => arguments.set_item("selectors", tuple(py, Vec::new())?)?,
+            }
+            if let Some(exclude) = exclude {
+                arguments.set_item("exclude", exclude)?;
             }
             py.import(NATIVE)?
                 .getattr("resolve_selection")?

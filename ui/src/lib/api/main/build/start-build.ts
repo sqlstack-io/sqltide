@@ -9,7 +9,8 @@ export async function startBuild(
 	deploymentId: string | null = null,
 	changed: boolean = false,
 	includeMissingUpstream: boolean = false,
-	review?: BuildReview
+	review?: BuildReview,
+	exclude: string[] = []
 ): Promise<BuildStartResult> {
 	return requestBuildStart(
 		selectors,
@@ -18,6 +19,7 @@ export async function startBuild(
 		deploymentId,
 		changed,
 		includeMissingUpstream,
-		review
+		review,
+		exclude
 	);
 }

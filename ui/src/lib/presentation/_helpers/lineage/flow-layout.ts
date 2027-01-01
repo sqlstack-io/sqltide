@@ -24,6 +24,8 @@ export type FlowLayoutOptions = {
 	selectedIds: Set<string>;
 	mutedIds?: Set<string>;
 	emphasisIds?: Set<string>;
+	/** Left out of the selection by `--exclude`: kept at its published version. */
+	excludedIds?: Set<string>;
 	notes?: Map<string, { text: string; tone: 'info' | 'warn' }>;
 	collapsed: Set<string>;
 	groupKeyByNodeId: Map<string, string>;
@@ -136,6 +138,7 @@ function streamNode(node: GraphNode, options: FlowLayoutOptions): Node {
 			lightweight: options.graph.nodes.length > 150,
 			muted: options.mutedIds?.has(node.id) ?? false,
 			emphasis: options.emphasisIds?.has(node.id) ?? false,
+			excluded: options.excludedIds?.has(node.id) ?? false,
 			note: options.notes?.get(node.id)
 		} as unknown as Record<string, unknown>
 	};

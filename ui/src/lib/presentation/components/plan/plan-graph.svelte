@@ -13,8 +13,12 @@
 	type Props = {
 		project: Project;
 		plan: Plan;
+		/** Models `--exclude` leaves out; they keep their published version. */
+		excluded?: string[];
+		/** Models the selection names, for plans whose entries don't say why each model is in (virtual). */
+		selected?: string[];
 	};
-	let { project, plan }: Props = $props();
+	let { project, plan, excluded = [], selected = [] }: Props = $props();
 
 	/**
 	 * A full plan's closure measures ~1030x610, an aspect of about 1.7, while
@@ -57,9 +61,10 @@
 	 * people, and only the graph shows where it goes.
 	 */
 	const selectedNames = $derived(
-		new Set<string>(
-			plan.entries.filter((entry) => entry.reason === 'selected').map((entry) => entry.modelName)
-		)
+		new Set<string>([
+			...plan.entries.filter((entry) => entry.reason === 'selected').map((entry) => entry.modelName),
+			...selected.filter((name) => inScope.has(name))
+		])
 	);
 	const heldBack = $derived(
 		new Set<string>([
@@ -87,6 +92,14 @@
 	const mutedIds = $derived(
 		new Set<string>(
 			graph.nodes.filter((node) => !inScope.has(node.logicalName)).map((node) => node.id)
+		)
+	);
+
+	const excludedIds = $derived(
+		new Set<string>(
+			graph.nodes
+				.filter((node) => excluded.includes(node.logicalName) && !inScope.has(node.logicalName))
+				.map((node) => node.id)
 		)
 	);
 
@@ -212,6 +225,16 @@
 				></span>
 				read, not rebuilt
 			</span>
+			{#if excludedIds.size > 0}
+				<span class="flex items-center gap-1.5 font-mono text-[10px]">
+					<span
+						class="h-[9px] w-[9px] rounded-[2px] border border-dashed"
+						style:border-color="color-mix(in srgb, var(--sb-error) 55%, transparent)"
+						style:background="color-mix(in srgb, var(--sb-error) 7%, var(--card))"
+					></span>
+					excluded, kept as published
+				</span>
+			{/if}
 			<span class="bg-border h-[11px] w-px"></span>
 			<EdgeLegend compact />
 
@@ -248,7 +271,8 @@
 				{graph}
 				{mutedIds}
 				{emphasisIds}
-			{notes}
+				{excludedIds}
+				{notes}
 				groupMode="none"
 				compactNodes
 				embedded

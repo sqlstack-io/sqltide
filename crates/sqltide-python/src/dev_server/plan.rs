@@ -619,8 +619,21 @@ pub(crate) fn build_mode_aware_plan_payload<'py>(
     }
     if let Some(virtual_phase) = &virtual_phase {
         let mut warnings: Vec<Any<'py>> = existing_warnings(&payload)?;
-        let plan = get(&get(virtual_phase, "preview")?, "plan")?;
+        let preview = get(virtual_phase, "preview")?;
+        let plan = get(&preview, "plan")?;
         let names = model_name_by_object(&plan)?;
+        // A warning can name an object the plan leaves alone, such as an excluded model's table.
+        for object in get(&get(&preview, "desired_state")?, "objects")?.try_iter()? {
+            let object = object?;
+            if !object.hasattr("logical_model_name")? {
+                continue;
+            }
+            let model = get(&object, "logical_model_name")?;
+            let key = get(&object, "key")?;
+            if !model.is_none() && names.get_item(&key)?.is_none() {
+                names.set_item(key, model)?;
+            }
+        }
         for warning in get(&plan, "warnings")?.try_iter()? {
             let warning = warning?;
             warnings.push(

@@ -30,7 +30,12 @@ from sqltide.compiler.discovery.models import (
     TransformStep,
     ViewStep,
 )
-from sqltide.compiler.discovery.types import ReplayBoundaryMode, ReplayLineageMode, SourceKind
+from sqltide.compiler.discovery.types import (
+    PipelineMode,
+    ReplayBoundaryMode,
+    ReplayLineageMode,
+    SourceKind,
+)
 from sqltide.compiler.pipeline.models import RealizedProject
 from sqltide.compiler.sql_analysis.models import SqlModelAnalysis
 from tests.unit.src.sqltide.compiler.compile.helpers import build_realization_analyzer
@@ -68,6 +73,15 @@ def realize_selector_project(
         project=compiled_project,
         adapter_profile=adapter_profile,
         sql_analyzer=build_realization_analyzer(compiled_project),
+    )
+
+
+def realize_selector_project_in_mode(mode: PipelineMode) -> RealizedProject:
+    return realize_selector_project(
+        tuple(
+            replace(pipeline, pipeline=replace(pipeline.pipeline, mode=mode))
+            for pipeline in compile_selector_project_pipelines()
+        )
     )
 
 
