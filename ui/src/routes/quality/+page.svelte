@@ -39,7 +39,8 @@
 	type Filter = 'all' | 'failing' | 'passing';
 	let filter = $state<Filter>('all');
 	type QualityView = 'audits' | 'tests' | 'history';
-	let qualityView = $state<QualityView>('audits');
+	const linkedTab: string | null = new URL(window.location.href).searchParams.get('tab');
+	let qualityView = $state<QualityView>(linkedTab === 'tests' || linkedTab === 'history' ? linkedTab : 'audits');
 
 	// Collapsed by default — the list is far easier to scan, and the row already
 	// carries the outcome. Expand is opt-in.
