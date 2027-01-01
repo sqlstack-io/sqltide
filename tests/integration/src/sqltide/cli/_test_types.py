@@ -624,6 +624,8 @@ class InPlaceDeadLetterCleanupIntegrationTestCase:
 class VirtualAdoptedChainIntegrationTestCase:
     description: str
     expected_logical_view_count: int
+    expected_build_deployment_id: str | None
+    expected_deployment_count: int
 
 
 @dataclass(frozen=True)

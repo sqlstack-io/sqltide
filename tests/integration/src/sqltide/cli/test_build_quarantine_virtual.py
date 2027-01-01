@@ -872,8 +872,13 @@ def test_given_in_place_dead_letter_view_when_deployment_retires_then_janitor_dr
     "test_case",
     [
         VirtualAdoptedChainIntegrationTestCase(
-            description="a healthy chain over an adopted source plans and touches nothing",
+            description=(
+                "a healthy chain over an adopted source plans and touches nothing, "
+                "and its build stages no deployment"
+            ),
             expected_logical_view_count=0,
+            expected_build_deployment_id=None,
+            expected_deployment_count=1,
         )
     ],
     ids=lambda case: case.description,
@@ -926,6 +931,10 @@ def test_given_healthy_chain_on_adopted_source_when_planning_then_no_view_is_tou
         build_exit: int = run_virtual_environment_build(
             project_root=tmp_path, database=clickhouse_database, connection=connection
         )
+        build_payload: dict[str, object] = json.loads(capsys.readouterr().out)
+        deployment_count: int = len(
+            connection.load_deployment_inventory(clickhouse_database).deployments
+        )
         logical_views: tuple[str, ...] = relation_names_like(
             client=clickhouse_client,
             database=clickhouse_database,
@@ -948,6 +957,8 @@ def test_given_healthy_chain_on_adopted_source_when_planning_then_no_view_is_tou
     assert "row_error_policy_changes" not in plan_payload
     assert len(logical_views) == test_case.expected_logical_view_count
     assert f"{clickhouse_database}.mv__orders_enriched TO" not in statements
+    assert build_payload["deployment_id"] == test_case.expected_build_deployment_id
+    assert deployment_count == test_case.expected_deployment_count
 
 
 @pytest.mark.integration
