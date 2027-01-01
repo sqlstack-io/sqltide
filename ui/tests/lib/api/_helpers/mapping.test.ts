@@ -159,6 +159,15 @@ describe('project mapping', () => {
 		expect(project.models[0]?.status).toBe('unknown');
 	});
 
+	it('given a row that landed after the snapshot when mapped then its arrival is zero seconds ago', () => {
+		const project: Project = projectFromServer(
+			{ project: {}, sources: [{ name: 'orders' }, { name: 'returns' }], pipelines: [], models: [], audits: [], tests: [], macros: [] },
+			{ capturedAt: '2026-08-23T10:00:00Z', sources: { orders: { lastArrivalSeconds: -0.438 }, returns: { lastArrivalSeconds: 2.6 } }, models: {} }
+		);
+
+		expect(project.sources.map((source) => source.live.lastArrivalSeconds)).toEqual([0, 2.6]);
+	});
+
 	it('given consumer group drift when mapped then both groups and the warning stay intact', () => {
 		const drift: Source['live']['consumerGroupDrift'] = {
 			tableName: 'kafka__orders',

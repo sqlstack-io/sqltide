@@ -92,11 +92,11 @@ function daysBetween(from: string, to: string): number {
 	return millisBetween(from, to) / MS_PER_DAY;
 }
 
-/** "2s ago", "4h 12m ago". `null` renders as an em dash. */
+/** "2s ago", "4h 12m ago", and "just now" for an instant at or after `reference`. `null` renders as an em dash. */
 function formatAgo(instant: string | null, reference: string): string {
 	if (!instant) return '—';
 	const seconds: number = secondsBetween(instant, reference);
-	if (seconds < 0) return 'in the future';
+	// A check run from the page is newer than the snapshot the page compares against.
 	if (seconds < 1) return 'just now';
 	return `${formatDuration(seconds)} ago`;
 }

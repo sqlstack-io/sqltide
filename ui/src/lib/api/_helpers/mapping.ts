@@ -226,7 +226,8 @@ function sourceFromServer(source: Payload, live: Payload): Source {
 		live: {
 			rowsPerSecond: (live.rowsPerSecond as number) ?? 0,
 			freshness: (live.freshness as Source['live']['freshness']) ?? null,
-			lastArrivalSeconds: (live.lastArrivalSeconds as number | null) ?? null,
+			// A row can land after the snapshot was read; nothing arrives a negative time ago.
+			lastArrivalSeconds: typeof live.lastArrivalSeconds === 'number' ? Math.max(0, live.lastArrivalSeconds) : null,
 			kafkaLagMessages: (live.kafkaLagMessages as number | null) ?? null,
 			newestEventAt: (live.newestEventAt as string) ?? '',
 			oldestEventAt: (live.oldestEventAt as string) ?? '',

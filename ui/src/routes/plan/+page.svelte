@@ -21,7 +21,6 @@
 	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
 	import { demoPlanCommands } from '$lib/demo/main/demo-plan-commands';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
-	import { parseUtc } from '$lib/formatting/main/parse-utc';
 	import { PLAN_BINARY, PLAN_VERBS } from '$lib/plan-command/constants';
 	import { createPlanCore } from '$lib/plan-command/main/create-plan-core.svelte';
 	import { planCheckRows } from '$lib/plan-command/main/plan-check-rows';
@@ -154,10 +153,6 @@
 		withoutNodes: (command: string, keys: string[]) => `${command.trimEnd()} --exclude ${keys.join(' ')}`,
 		memberWillRun: () => null
 	};
-	/** How long ago a check ran. One that ran after the page last read the project reads "just now". */
-	function ranAgo(checkedAt: string): string {
-		return formatAgo(checkedAt, parseUtc(checkedAt) > parseUtc(project.capturedAt) ? checkedAt : project.capturedAt);
-	}
 	const checkColumns: TableColumn[] = [
 		{ id: 'check', label: 'Name', minWidth: 220 },
 		{ id: 'models', label: 'Attached to', width: '34%' },
@@ -220,7 +215,7 @@
 				<tr>
 					<td class="name">{check.name}</td>
 					<td class="faint">{#each check.models as model, index (model)}{index ? ', ' : ''}<a class="mono" href="{base}/catalog/{encodeURIComponent(model)}">{model}</a>{/each}</td>
-					<td><StatusLabel tone={checkResultTone[check.outcome]} label={checkResultLabel[check.outcome]} muted={check.outcome === 'not_run'} />{#if check.checkedAt}<span class="faint when">{ranAgo(check.checkedAt)}</span>{/if}</td>
+					<td><StatusLabel tone={checkResultTone[check.outcome]} label={checkResultLabel[check.outcome]} muted={check.outcome === 'not_run'} />{#if check.checkedAt}<span class="faint when">{formatAgo(check.checkedAt, project.capturedAt)}</span>{/if}</td>
 				</tr>
 			{/snippet}
 		</DataTable>
