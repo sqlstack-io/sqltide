@@ -940,11 +940,7 @@ fn render_virtual_build_result<'py>(
 }
 
 /// The result of a virtual build whose plan changes nothing: no deployment, no replays.
-pub(crate) fn render_empty_virtual_build(
-    py: Python<'_>,
-    json_output: bool,
-    elapsed_seconds: Option<f64>,
-) -> PyResult<String> {
+pub(crate) fn render_empty_virtual_build(py: Python<'_>, json_output: bool) -> PyResult<String> {
     if json_output {
         let payload: Value<'_> = dict(
             py,
@@ -957,17 +953,13 @@ pub(crate) fn render_empty_virtual_build(
         )?;
         return json_dumps(&payload, Some(2), false);
     }
-    let mut detail: Vec<String> = vec!["nothing to stage".to_owned()];
-    if let Some(elapsed) = elapsed_seconds {
-        detail.push(cli_text::seconds(elapsed));
-    }
     Ok(format!(
         "\n{}",
         cli_text::summary(
             terminal_style(py)?,
             true,
-            "Build complete",
-            &detail.join(", ")
+            "Nothing changed, so no deployment was staged",
+            ""
         )
     ))
 }

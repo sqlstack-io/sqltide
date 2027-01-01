@@ -1450,11 +1450,7 @@ fn execute_virtual_build_command<'py>(
         if !json_output && !options.getattr("events_output")?.is_truthy()? {
             print(py, &preparation.getattr("plan_text")?, false)?;
         }
-        let rendered: String = crate::build_cli::render_empty_virtual_build(
-            py,
-            json_output,
-            crate::cli::output::command_elapsed(),
-        )?;
+        let rendered: String = crate::build_cli::render_empty_virtual_build(py, json_output)?;
         print_text(py, &rendered, false)?;
         return Ok(0);
     }

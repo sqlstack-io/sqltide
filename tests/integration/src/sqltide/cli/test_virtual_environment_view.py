@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 from typing import cast
 
@@ -41,6 +40,10 @@ from tests.integration.src.sqltide.conftest import ClickHouseConnectionSettings
             expected_revised_rows=(("order-1", "Ada!"), ("order-2", "Grace!")),
             expected_final_rows=(("order-1", "Ada!!"), ("order-2", "Grace!!")),
             expected_initial_mapping_types=("materialized_view", "table", "view"),
+            expected_settled_output=(
+                "✓ Plan complete  nothing to change in {database}\n\n"
+                "✓ Nothing changed, so no deployment was staged\n"
+            ),
         )
     ],
     ids=lambda case: case.description,
@@ -92,9 +95,12 @@ def test_given_terminal_view_when_running_vde_lifecycle_then_publish_and_cleanup
             connection.load_deployment_inventory(clickhouse_database).deployments
         )
         settled_exit: int = run_virtual_environment_build(
-            project_root=tmp_path, database=clickhouse_database, connection=connection
+            project_root=tmp_path,
+            database=clickhouse_database,
+            connection=connection,
+            json_output=False,
         )
-        settled_payload: dict[str, object] = json.loads(capsys.readouterr().out)
+        settled_output: str = capsys.readouterr().out
         settled_deployment_count: int = len(
             connection.load_deployment_inventory(clickhouse_database).deployments
         )
@@ -177,7 +183,7 @@ def test_given_terminal_view_when_running_vde_lifecycle_then_publish_and_cleanup
     )
     assert initial_watermark_count == 1
     assert settled_exit == 0
-    assert settled_payload["deployment_id"] is None
+    assert test_case.expected_settled_output.format(database=clickhouse_database) in settled_output
     assert settled_deployment_count == deployment_count
     assert revised_deployment.selected_root_keys[0].object_type == "view"
     assert revised_deployment.deployment_id in janitor_result.deleted_deployment_ids
