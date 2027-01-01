@@ -7,6 +7,10 @@ The Runs view reads durable invocation, node-result, and statement-event metadat
 shows completed statements, total statements, and the current step. Open a run to inspect its exact
 command, scoped lineage, startup timings, outcome, and event timeline.
 
+The list opens on builds, because scheduled audits outnumber every other kind of run. Change
+**Kind** to see audits, tests, deployments, destruction, or maintenance runs, or clear it to see all
+history. The tabs filter by status, and the search box matches commands and run IDs.
+
 Builds emit a heartbeat every 10 seconds. A run without a terminal fact appears as:
 
 | State | Meaning |
