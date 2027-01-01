@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { plural } from '@sqlstack/ui-kit/counts';
+	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
@@ -223,6 +224,7 @@
 		<ListToolbar
 			bind:query={checks.query}
 			placeholder={qualityView === 'audits' ? 'Search audits' : 'Search tests'}
+			loading={!checks.resultsArrived}
 			total={qualityView === 'audits' ? `${audits.passing} of ${audits.total} passing` : `${tests.passing} of ${tests.total} passing`}
 			counts={qualityView === 'audits'
 				? [
@@ -258,7 +260,7 @@
 		{#if qualityView === 'audits'}
 			<!-- ── audits ──────────────────────────────────────────────────────── -->
 			<div>
-			<div class="overflow-hidden rounded-[var(--radius)] border border-border">
+			<div class="@container overflow-hidden rounded-[var(--radius)] border border-border">
 				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
 					<span class="w-[12px] shrink-0"></span>
 					<span class="w-1.5 shrink-0"></span>
@@ -266,7 +268,7 @@
 					<span class="hidden w-[70px] shrink-0 lg:block">Kind</span>
 					<span class="hidden w-[64px] shrink-0 md:block">Severity</span>
 					<span class="hidden w-[170px] shrink-0 xl:block">Model</span>
-					<span class="w-[108px] shrink-0 text-right sm:w-[138px]">Schedule</span>
+					<span class="w-[108px] shrink-0 text-right sm:w-[138px] @max-md:hidden">Schedule</span>
 					<span class="hidden w-[100px] shrink-0 text-right sm:block">Result</span>
 					<span class="hidden w-[96px] shrink-0 text-right lg:block">Last run</span>
 				</div>
@@ -280,7 +282,7 @@
 						class="border-b border-[var(--border-subtle)] last:border-b-0"
 					>
 						<div
-							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-3 px-3 py-2 text-left"
+							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-md:flex-wrap"
 						>
 							<button
 								aria-label="Expand audit {audit.name}"
@@ -301,7 +303,7 @@
 											? 'var(--sb-warning)'
 											: 'var(--sb-error)'}
 							></span>
-							<span class="code min-w-0 flex-1 text-[12px] [overflow-wrap:anywhere]">{audit.name}</span>
+							<span class="code min-w-0 flex-1 text-[12px] @max-md:basis-[calc(100%-48px)]"><BreakableName text={audit.name} /></span>
 							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block">
 								{audit.generic ? 'Generic' : 'Singular'}
 							</span>
@@ -327,7 +329,7 @@
 							/>
 							<span class="hidden w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] sm:block">
 								{#if !audit.result}
-									<span class="text-[var(--sb-text-faint)]">{checkResultLabel.not_run}</span>
+									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
 								{:else if audit.result.deferredUntil}
 									<span style:color={checkResultTone.warming_up}>{checkResultLabel.warming_up}</span>
 								{:else if failing}
@@ -466,7 +468,7 @@
 										? 'var(--sb-success)'
 										: 'var(--sb-error)'}
 							></span>
-							<span class="min-w-0 flex-1 text-[12px] [overflow-wrap:anywhere] @max-2xl:basis-[calc(100%-48px)]">{test.name}</span>
+							<span class="min-w-0 flex-1 text-[12px] @max-2xl:basis-[calc(100%-48px)]"><BreakableName text={test.name} /></span>
 							<span class="w-[200px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] @max-2xl:w-auto @max-2xl:min-w-0 @max-2xl:flex-1 @max-2xl:shrink @max-2xl:pl-[42px]">
 								{#each test.targets as target, index (target)}
 									<a href="{base}/catalog/{target}" class="text-primary hover:underline"
@@ -476,7 +478,7 @@
 							</span>
 							<span class="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:w-auto">
 								{#if !test.result}
-									<span class="text-[var(--sb-text-faint)]">{checkResultLabel.not_run}</span>
+									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
 								{:else if test.result.passed}
 									<span style:color={checkResultTone.passed}>{checkResultLabel.passed}</span>
 								{:else}

@@ -54,7 +54,7 @@ vi.mock('$lib/api/_resources/visibility.resource', () => ({
 }));
 
 import { createAppState } from '$lib/api/_state/app.state.svelte';
-import { projectFromServer } from '$lib/api/_helpers/mapping';
+import { applyRecordedCheckStatuses, projectFromServer } from '$lib/api/_helpers/mapping';
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 	let resolvePromise: (value: T) => void = () => undefined;
@@ -102,6 +102,25 @@ describe('application state', () => {
 		expect(requests.requestCheckStatuses).toHaveBeenCalledOnce();
 		deployments.resolve([]);
 		checks.resolve([]);
+	});
+
+	it('given check results that arrived when the project is read again then they stay arrived while the next read is held', async () => {
+		vi.mocked(projectFromServer).mockImplementation(() => ({ checkResultsArrived: false, audits: [], tests: [] }) as unknown as Project);
+		vi.mocked(applyRecordedCheckStatuses).mockImplementation((project: Project) => {
+			project.checkResultsArrived = true;
+		});
+		const controller: AppController = createAppState();
+		await controller.initialize();
+		await vi.waitFor(() => expect(controller.app.project?.checkResultsArrived).toBe(true));
+		const held = deferred<[]>();
+		requests.requestCheckStatuses.mockReturnValue(held.promise);
+
+		const refresh: Promise<void> = controller.refreshLiveState();
+		await vi.waitFor(() => expect(requests.requestCheckStatuses).toHaveBeenCalledTimes(2));
+
+		expect(controller.app.project?.checkResultsArrived).toBe(true);
+		held.resolve([]);
+		await refresh;
 	});
 
 	it('given an active deployment refresh when another starts then one request serves both callers', async () => {

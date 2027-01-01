@@ -295,6 +295,8 @@
 					<td>
 						{#if row.audits.total === 0}
 							<span class="muted">—</span>
+						{:else if !project.checkResultsArrived}
+							<span class="muted">{plural(row.audits.total, 'audit')}</span>
 						{:else}
 							<StatusLabel muted tone={auditTone(row.audits)} label={auditsPassing(row.audits)} />
 						{/if}

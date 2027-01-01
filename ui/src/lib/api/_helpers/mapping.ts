@@ -48,6 +48,7 @@ export function projectFromServer(definitions: Payload, state: Payload): Project
 	const timeZone: string = (ui.timezone as string) ?? 'UTC';
 	configureTimeZone(timeZone);
 	return {
+		checkResultsArrived: false,
 		name: (header.name as string) ?? 'project',
 		target: (header.target as string) ?? '',
 		database: (header.database as string) ?? '',
@@ -604,6 +605,7 @@ export function applyRecordedCheckStatuses(
 	project: Project,
 	statuses: CheckStatusRecord[]
 ): void {
+	project.checkResultsArrived = true;
 	for (const record of statuses) {
 		if (record.status === 'never_run' || record.completedAt === null) continue;
 		if (record.kind === 'audit') applyAuditStatus(project, record);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planFromServer, projectFromServer } from '$lib/api/_helpers/mapping';
+import { applyRecordedCheckStatuses, planFromServer, projectFromServer } from '$lib/api/_helpers/mapping';
 import type { Project, Source } from '$lib/domain/types';
 import type { Plan } from '$lib/planning/types';
 
@@ -320,5 +320,17 @@ describe('project mapping', () => {
 		);
 
 		expect(project.warehouseHealth).toBeNull();
+	});
+
+	it('given a mapped project when recorded check results are read then they count as arrived even with none recorded', () => {
+		const project: Project = projectFromServer(
+			{ project: {}, sources: [], pipelines: [], models: [], audits: [], tests: [], macros: [] },
+			{ capturedAt: '2026-08-23T10:00:00Z' }
+		);
+
+		expect(project.checkResultsArrived).toBe(false);
+		applyRecordedCheckStatuses(project, []);
+
+		expect(project.checkResultsArrived).toBe(true);
 	});
 });

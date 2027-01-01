@@ -68,5 +68,7 @@ export type CheckFilter = {
 	readonly audits: Audit[];
 	readonly tests: SqlTest[];
 	readonly models: { value: string; count: number }[];
-	readonly results: { value: CheckResultFilter; label: string; count: number }[];
+	readonly results: { value: CheckResultFilter; label: string; count?: number }[];
+	/** The recorded results have been read, so passing and failing can be counted. */
+	readonly resultsArrived: boolean;
 };

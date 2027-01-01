@@ -13,6 +13,7 @@ from playwright.sync_api import (
     Page,
     Request,
     Response,
+    Route,
     expect,
 )
 
@@ -176,3 +177,64 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
         ("/api/definitions", "net::ERR_ABORTED")
     }
     assert all(response.status < 400 for response in responses)
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        QualityBrowserE2ETestCase(
+            description="no count is drawn before the recorded results arrive",
+            expected_passing=1,
+            expected_warning=1,
+            expected_failing=1,
+            expected_sample_key="ord_001",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_held_check_results_when_pages_load_then_counts_wait_for_them(
+    test_case: QualityBrowserE2ETestCase,
+    running_quality_browser_server: tuple[str, str, tuple[str, str, str], Path],
+    page: Page,
+) -> None:
+    base_url, _database, audit_names, _log_path = running_quality_browser_server
+    total: int = len(audit_names)
+    held_routes: list[Route] = []
+    page.route("**/api/checks/status", lambda route: held_routes.append(route))
+    counted: re.Pattern[str] = re.compile(r"\d+ of \d+ passing|passing of \d+")
+
+    def load_held(path: str) -> None:
+        with page.expect_request(
+            lambda request: urlparse(request.url).path == "/api/checks/status"
+        ):
+            page.goto(f"{base_url}{path}", wait_until="domcontentloaded", timeout=30_000)
+
+    def release() -> None:
+        while held_routes:
+            held_routes.pop().continue_()
+
+    load_held("/quality")
+    expect(page.locator("[data-quality-name]")).to_have_count(total)
+    summary: Locator = page.locator(".list-summary")
+    expect(summary).to_be_hidden()
+    expect(page.get_by_role("tab", name="Passing", exact=True)).to_be_visible()
+    expect(page.get_by_role("tab", name="Failing", exact=True)).to_be_visible()
+    release()
+    expect(summary).to_be_visible()
+    expect(summary).to_contain_text(f"{test_case.expected_passing} of {total} passing")
+    expect(
+        page.get_by_role("tab", name=re.compile(rf"^Passing\s*{test_case.expected_passing}$"))
+    ).to_be_visible()
+
+    for path, waiting in (
+        ("/", f"{total} configured"),
+        ("/pipelines", f"{total} audits"),
+        ("/catalog", f"{total} audits"),
+    ):
+        load_held(path)
+        expect(page.get_by_text(waiting, exact=True).first).to_be_visible()
+        expect(page.get_by_text(counted)).to_have_count(0)
+        release()
+        expect(page.get_by_text(counted).first).to_be_visible()

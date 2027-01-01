@@ -313,7 +313,7 @@
 								>{model.name}</a
 							>
 							<span class="ml-auto shrink-0 font-mono text-[10px]">
-								{#if counts.total}
+								{#if counts.total && project.checkResultsArrived}
 									<span
 										style:color={counts.failing
 											? 'var(--sb-error)'

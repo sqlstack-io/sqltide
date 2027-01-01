@@ -167,6 +167,8 @@
 					<td>
 						{#if counts.total === 0}
 							<span class="text-[var(--sb-text-faint)] code text-[11px]">—</span>
+						{:else if !project.checkResultsArrived}
+							<span class="text-muted-foreground text-[12px]">{plural(counts.total, 'audit')}</span>
 						{:else}
 							<span
 								class="text-[12px]"

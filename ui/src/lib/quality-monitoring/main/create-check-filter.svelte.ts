@@ -47,7 +47,10 @@ export function createCheckFilter(project: Project, showsTests: () => boolean): 
 
 	const audits = $derived<Audit[]>(project.audits.filter((audit) => resultIs(audit.result, result) && listed(audit.name, audit.referencedModels)));
 	const tests = $derived<SqlTest[]>(project.tests.filter((test) => resultIs(test.result, result) && listed(test.name, test.targets)));
-	const results = $derived<CheckFilter['results']>(RESULTS.map((option) => ({ ...option, count: open.filter((check) => resultIs(check.outcome, option.value)).length })));
+	// "All" counts checks, which are known with the project; passing and failing wait for the recorded results.
+	const results = $derived<CheckFilter['results']>(
+		RESULTS.map((option) => ({ ...option, count: option.value === 'all' || project.checkResultsArrived ? open.filter((check) => resultIs(check.outcome, option.value)).length : undefined }))
+	);
 
 	return {
 		selection,
@@ -80,6 +83,9 @@ export function createCheckFilter(project: Project, showsTests: () => boolean): 
 		},
 		get results() {
 			return results;
+		},
+		get resultsArrived() {
+			return project.checkResultsArrived;
 		}
 	};
 }
