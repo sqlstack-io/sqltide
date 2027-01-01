@@ -173,6 +173,25 @@
 			...(detail?.promotionPreview?.replacements.map((item) => item.logicalName) ?? [])
 		])
 	);
+	/** The physical relations the models table names in its Live and Staged columns. */
+	const tableRelationNames: Set<string> = $derived.by((): Set<string> => {
+		const preview: DeploymentDetail['promotionPreview'] = detail?.promotionPreview ?? null;
+		const unchanged: DeploymentModel[] =
+			preview === null
+				? deploymentModels
+				: deploymentModels.filter((model) => !changedLogicalNames.has(model.logicalName));
+		const names: (string | null)[] = [
+			...unchanged.flatMap((model) => [model.liveRelation, model.stagedRelation]),
+			...(preview?.additions.map((item) => item.physicalName) ?? []),
+			...(preview?.replacements.flatMap((item) => [item.fromPhysicalName, item.toPhysicalName]) ?? []),
+			...(preview?.removals.map((item) => item.physicalName) ?? [])
+		];
+		return new Set(names.filter((name): name is string => name !== null));
+	});
+	/** This deployment's physical relations that are no model's table, such as its materialized views. */
+	const otherRelationNames: string[] = $derived(
+		(detail?.physicalRelationNames ?? []).filter((name) => !tableRelationNames.has(name))
+	);
 </script>
 
 <AppTopbar title={deploymentId} />
@@ -296,6 +315,20 @@
 
 			<div class="flex w-full shrink-0 flex-col gap-4 lg:w-[320px]">
 				<DeploymentFacts {detail} {newModelCount} {isInitialPublish} {totalStagedRows} {totalLiveRows} {rowDelta} {additionCount} />
+
+				<div class="rounded-[4px] border border-border" data-testid="deployment-roots">
+					<div class="text-muted-foreground flex items-baseline justify-between border-b border-border px-3 py-2 text-[12px] font-medium">
+						Roots
+						<span class="font-normal">{plural(detail.rootNames.length, 'root')}</span>
+					</div>
+					{#if detail.rootNames.length === 0}
+						<div class="text-muted-foreground px-3 py-2.5 text-[12px]">No recorded roots</div>
+					{:else}
+						<ul class="relation-names px-3 py-2">
+							{#each detail.rootNames as name (name)}<li>{name}</li>{/each}
+						</ul>
+					{/if}
+				</div>
 
 				{#if canRollBack}
 					<div class="rounded-[4px] border border-border">
@@ -482,5 +515,32 @@
 				{/if}
 			</tbody>
 		</table>
+
+		{#if otherRelationNames.length > 0}
+			<div class="mt-4 rounded-[4px] border border-border" data-testid="deployment-other-relations">
+				<div class="text-muted-foreground flex items-baseline justify-between border-b border-border px-3 py-2 text-[12px] font-medium">
+					Other relations
+					<span class="font-normal">{plural(otherRelationNames.length, 'relation')}</span>
+				</div>
+				<ul class="relation-names other px-3 py-2">
+					{#each otherRelationNames as name (name)}<li>{name}</li>{/each}
+				</ul>
+			</div>
+		{/if}
 	{/if}
 </div>
+
+<style>
+	/* Whole identifiers, broken anywhere rather than cut off when one is wider than its panel. */
+	.relation-names {
+		display: grid;
+		gap: 3px;
+		font-family: var(--font-mono);
+		font-size: 11.5px;
+		overflow-wrap: anywhere;
+	}
+	.relation-names.other {
+		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+		column-gap: 16px;
+	}
+</style>

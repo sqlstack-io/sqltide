@@ -1,0 +1,51 @@
+<script lang="ts">
+	import { plural } from '@sqlstack/ui-kit/counts';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import LayersIcon from '@lucide/svelte/icons/layers';
+	import { base } from '$app/paths';
+	import { formatBytes } from '$lib/formatting/main/format-bytes';
+	import { formatCompact } from '$lib/formatting/main/format-compact';
+	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
+	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/constants';
+	import type { Deployment } from '$lib/domain/types';
+
+	// One deployment in the deployments list: its ID and sizes, data, when it was built or published, and state.
+	let { deployment, invalid }: { deployment: Deployment; invalid: boolean } = $props();
+	const href: string = $derived(`${base}/deployments/${deployment.deploymentId}`);
+</script>
+
+<tr data-testid="deployment-row-{deployment.deploymentId}">
+	<td>
+		<div class="cell-name">
+			<LayersIcon size={15} strokeWidth={1.75} />
+			<div class="min-w-0">
+				<a class="code" {href}>{deployment.deploymentId}</a>
+				<div class="cell-desc">
+					{plural(deployment.rootNames.length, 'root')} · {plural(deployment.modelCount, 'model')} · {plural(deployment.relationCount, 'relation')}
+				</div>
+			</div>
+		</div>
+	</td>
+	<td>
+		{formatCompact(deployment.rows)} rows
+		<div class="cell-desc">{formatBytes(deployment.bytes)}</div>
+	</td>
+	<td class="muted">
+		{#if deployment.publishedAt}
+			Published {formatTimestamp(deployment.publishedAt)}
+		{:else if deployment.createdAt}
+			Built {formatTimestamp(deployment.createdAt)}
+		{:else}
+			—
+		{/if}
+	</td>
+	<td>
+		<StatusLabel
+			tone={deploymentStateTone[deployment.state]}
+			label={deploymentStateLabel[deployment.state] ?? deployment.state}
+		/>
+		{#if invalid}
+			<div class="cell-desc">{plural(deployment.missingRelationNames.length, 'relation')} missing</div>
+		{/if}
+	</td>
+</tr>
