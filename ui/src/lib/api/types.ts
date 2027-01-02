@@ -60,6 +60,8 @@ export type RunEventFeed = {
 	status: RunStatus | null;
 	lastSignalAt: string | null;
 	lastSignalAgeSeconds: number | null;
+	/** The deployment a virtual build staged; absent or null for a run that staged none. */
+	deploymentId?: string | null;
 	statementProgress: {
 		found: boolean;
 		queryId: string;
@@ -128,6 +130,8 @@ export type RunRecord = {
 	selectedNodeCount: number;
 	errorMessage: string | null;
 	toolVersion: string;
+	/** The deployment a virtual build staged; absent or null for a run that staged none. */
+	deploymentId?: string | null;
 	lastActivity: string | null;
 	completedOperationCount: number | null;
 	totalStatements: number | null;

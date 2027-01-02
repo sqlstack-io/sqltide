@@ -304,8 +304,8 @@ fn terminal_runs<'py>(
     let query: String = format!(
         "SELECT invocation_id, project_identity, command, mode, outcome, exit_code, \
          toString(started_at) AS started_at, toString(completed_at) AS completed_at, \
-         duration_ms, selected_node_count, error_message, summary_json, tool_version \
-         FROM `{database}`.`{INVOCATIONS_TABLE}`{where_clause} ORDER BY started_at DESC \
+         duration_ms, selected_node_count, error_message, summary_json, tool_version, \
+         deployment_id FROM `{database}`.`{INVOCATIONS_TABLE}`{where_clause} ORDER BY started_at DESC \
          LIMIT 1 BY invocation_id{limit_clause}"
     );
     for row in named_rows(connection, query)? {
@@ -337,6 +337,8 @@ fn terminal_runs<'py>(
             )?,
         )?;
         run.set_item("toolVersion", text(&field("tool_version")?)?)?;
+        // The deployment a virtual build staged; null for a run that staged none.
+        run.set_item("deploymentId", field("deployment_id")?)?;
         for name in [
             "lastActivity",
             "completedOperationCount",
@@ -697,6 +699,8 @@ fn active_run<'py>(
     run.set_item("errorMessage", from_completed("errorMessage")?)?;
     run.set_item("toolVersion", text(&get_or(&started, "toolVersion", "")?)?)?;
     run.set_item("projectIdentity", get(&started, "projectIdentity")?)?;
+    // A run's deployment is recorded when it ends, so a run still known only by its events has none.
+    run.set_item("deploymentId", none(py))?;
     run.set_item("lastActivity", last_activity(py, events)?)?;
     run.update(run_progress(py, events)?.as_mapping())?;
     if let Some(failure) = failure {
@@ -1323,6 +1327,7 @@ pub(crate) fn read_run_events<'py>(
         status = run_value("status")?,
         lastSignalAt = run_value("lastSignalAt")?,
         lastSignalAgeSeconds = run_value("lastSignalAgeSeconds")?,
+        deploymentId = run_value("deploymentId")?,
         statementProgress = statement_progress(connection.clone(), PyList::new(py, status_events)?.into_any(), warehouse_timestamp)?,
     )?
     .into_any())

@@ -33,6 +33,7 @@ export function createRunDetailState(
 		lastSignalAgeSeconds: null,
 		statementProgress: null,
 		record: null,
+		deploymentId: null,
 		commandLine: 'build',
 		loadError: null,
 		cancellationError: null,
@@ -83,6 +84,7 @@ export function createRunDetailState(
 			lastSignalAgeSeconds: null,
 			statementProgress: null,
 			record: null,
+			deploymentId: null,
 			commandLine: 'build',
 			loadError: null,
 			cancellationError: null,
@@ -158,6 +160,8 @@ export function createRunDetailState(
 			}
 			view.notFound = false;
 			view.record = loadedRecord;
+			// A run that ended before its events were readable is known only by its record.
+			view.deploymentId = feed.deploymentId ?? loadedRecord?.deploymentId ?? null;
 			if (view.record !== null) {
 				view.exitCode = view.record.exitCode;
 				view.status = feed.status ?? view.record.status;
