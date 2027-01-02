@@ -237,7 +237,7 @@
 	{#if showInactivePipelines && destruction.inactivePipelinesError}
 		<div class="notes"><PanelNote error>{destruction.inactivePipelinesError}</PanelNote></div>
 	{/if}
-	<DataTable
+	<DataTable phone={{ select: 'select', pipeline: 'title', source: 'wide', freshness: 'wide' }}
 		{columns}
 		rows={tableRows}
 		key={(entry) => entry.name}

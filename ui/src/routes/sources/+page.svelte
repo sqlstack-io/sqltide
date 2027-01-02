@@ -58,7 +58,7 @@
 	total="{filtered.length} of {plural(project.sources.length, 'source')}"
 />
 
-<DataTable
+<DataTable phone={{ source: 'title', origin: 'wide', horizon: 'wide' }}
 	{columns}
 	rows={filtered}
 	key={(source) => source.name}

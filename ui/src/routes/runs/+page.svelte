@@ -161,7 +161,7 @@
 	{#if visibleError && runs === null}
 		<div class="px-5 py-3"><PanelNote error>{visibleError}</PanelNote></div>
 	{:else}
-		<DataTable
+		<DataTable phone={{ run: 'title', status: 'status', what: 'wide' }}
 			{columns}
 			rows={visibleRuns}
 			key={(run) => run.invocationId}

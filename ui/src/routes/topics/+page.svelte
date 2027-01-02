@@ -99,7 +99,7 @@
 		</div>
 	{/if}
 
-	<DataTable
+	<DataTable phone={{ topic: 'title', source: 'wide' }}
 		{columns}
 		rows={visibleTopics}
 		key={(topic) => topic.name}

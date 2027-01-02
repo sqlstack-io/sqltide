@@ -185,7 +185,7 @@
 {/if}
 
 <div class="min-h-0 flex-1 overflow-y-auto">
-	<DataTable
+	<DataTable phone={{ deployment: 'title', state: 'status' }}
 		{columns}
 		rows={filtered}
 		key={(deployment) => deployment.deploymentId}
