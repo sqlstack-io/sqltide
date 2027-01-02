@@ -20,13 +20,13 @@ function source(name: string, oldestEventAt: string): Source {
 }
 
 describe('the line above a plan that says what is replayed', () => {
-	it('given every model replays the same source from one time when read then the replay and the retention are each said once, to the millisecond', () => {
+	it('given every model replays the same source from one time when read then the source is named once and the retention is said to the millisecond', () => {
 		const replay: string = 'replay orders_stream, from 2027-01-01 19:00:00.000';
 		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('orders', replay), row('order_facts', replay)] }), [source('orders_stream', '2026-12-31T18:00:00.271Z')], CAPTURED);
 
 		expect(facts).toEqual({
-			replays: 'source orders_stream, from 2027-01-01 19:00:00.000',
-			retains: 'Source orders_stream retains 1d 6h, since 2026-12-31 18:00:00.271 UTC'
+			replays: 'source orders_stream from 2027-01-01 19:00:00.000',
+			retains: 'It retains 1d 6h, since 2026-12-31 18:00:00.271 UTC'
 		});
 	});
 
@@ -35,6 +35,20 @@ describe('the line above a plan that says what is replayed', () => {
 		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('order_facts', replay)] }), [source('orders_stream', '2026-12-31T18:00:00Z')], CAPTURED);
 
 		expect(facts).toEqual({ replays: 'model orders, all retained history', retains: 'Source orders_stream retains 1d 6h, since 2026-12-31 18:00:00.000 UTC' });
+	});
+
+	it('given a source replayed whole when read then it is named once and the amount keeps its comma', () => {
+		const replay: string = 'replay orders_stream, all retained history';
+		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('orders', replay)] }), [source('orders_stream', '2026-12-31T18:00:00Z')], CAPTURED);
+
+		expect(facts).toEqual({ replays: 'source orders_stream, all retained history', retains: 'It retains 1d 6h, since 2026-12-31 18:00:00.000 UTC' });
+	});
+
+	it('given one of two sources replayed when read then the retention still speaks of both', () => {
+		const replay: string = 'replay orders_stream, from 2027-01-01 19:00:00.000';
+		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('orders', replay)] }), [source('orders_stream', '2027-01-01T12:00:00Z'), source('refunds_stream', '2026-12-30T00:00:00Z')], CAPTURED);
+
+		expect(facts).toEqual({ replays: 'source orders_stream from 2027-01-01 19:00:00.000', retains: 'The 2 sources retain up to 3d, since 2026-12-30 00:00:00.000 UTC' });
 	});
 
 	it('given models that replay differently when read then only the retention is said, from the source that reaches back furthest', () => {
