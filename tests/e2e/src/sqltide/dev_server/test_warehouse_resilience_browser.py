@@ -63,7 +63,11 @@ def test_given_unreachable_warehouse_when_using_ui_then_snapshot_and_definitions
     expect(page.get_by_text("Last attempt:", exact=True)).to_be_visible()
     expect(page.get_by_text("Next attempt:", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Copy full error", exact=True)).to_be_visible()
-    expect(page.get_by_text("Project compile", exact=True)).to_be_visible()
+    # The health table names every part of the server: the compile still works while the
+    # warehouse cannot be reached.
+    health_table: Locator = page.get_by_test_id("health-table")
+    expect(health_table.locator('[data-component="compile"]')).to_contain_text("Healthy")
+    expect(health_table.locator('[data-component="warehouse"]')).to_contain_text("Unavailable")
     refresh: Locator = page.get_by_role("button", name="Refresh", exact=True)
     expect(refresh).to_be_enabled()
 
@@ -90,7 +94,11 @@ def test_given_unreachable_warehouse_when_using_ui_then_snapshot_and_definitions
     expect(page.get_by_text("Diagnostics unavailable", exact=True)).to_be_visible()
     expect(page.get_by_text("Healthy", exact=True)).to_have_count(0)
     assert page_errors == []
-    assert failed_requests == []
+    # Leaving the Status page stops its reads of the two schedulers, whichever was under way.
+    assert {(urlparse(request.url).path, request.failure) for request in failed_requests} <= {
+        ("/api/audit-scheduler", "net::ERR_ABORTED"),
+        ("/api/sensors", "net::ERR_ABORTED"),
+    }
 
 
 if __name__ == "__main__":
