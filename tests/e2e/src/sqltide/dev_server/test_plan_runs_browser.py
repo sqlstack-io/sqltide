@@ -184,6 +184,23 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     plan_list_box: FloatRect | None = plan_list.bounding_box()
     assert plan_list_box is not None
     assert plan_list_box["y"] < 844
+    # The graph was drawn for the wide window. It fits its cards again at the new width, so
+    # none of them crosses its edge.
+    expect(page.get_by_test_id("plan-graph")).to_be_visible()
+    page.wait_for_function(
+        """() => {
+            const graph = document.querySelector('[data-testid="plan-graph"] .svelte-flow');
+            const cards = [...(graph?.querySelectorAll('.svelte-flow__node') ?? [])];
+            if (!graph || cards.length === 0) return false;
+            const frame = graph.getBoundingClientRect();
+            return cards.every((card) => {
+                const box = card.getBoundingClientRect();
+                return box.left >= frame.left && box.right <= frame.right
+                    && box.top >= frame.top && box.bottom <= frame.bottom;
+            });
+        }""",
+        timeout=10_000,
+    )
     plan_end: Locator = page.locator(
         '[data-testid="plan-browser"], [data-testid="plan-creation"]'
     ).last
