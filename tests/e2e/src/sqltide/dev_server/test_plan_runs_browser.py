@@ -117,13 +117,13 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
         command_line.press("Enter")
     expect(command_line).to_have_value(
         re.compile(
-            rf"^{re.escape(typed_command)} --start-time \d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ ?$"
+            rf"^{re.escape(typed_command)} --start-time "
+            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{3})?Z ?$"
         )
     )
     expect(run).to_be_enabled()
-    earliest: datetime = datetime.strptime(
-        command_line.input_value().split()[-1], "%Y-%m-%dT%H:%M:%SZ"
-    )
+    # The earliest time is the oldest retained row's own instant, to the millisecond.
+    earliest: datetime = datetime.fromisoformat(command_line.input_value().split()[-1])
 
     # A time typed whole is planned as typed, and Run waits for its plan.
     bounded_command: str = (

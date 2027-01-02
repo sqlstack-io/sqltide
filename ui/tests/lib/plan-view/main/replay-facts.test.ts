@@ -20,21 +20,21 @@ function source(name: string, oldestEventAt: string): Source {
 }
 
 describe('the line above a plan that says what is replayed', () => {
-	it('given every model replays the same source from one time when read then the replay and the retention are each said once', () => {
+	it('given every model replays the same source from one time when read then the replay and the retention are each said once, to the millisecond', () => {
 		const replay: string = 'replay orders_stream, from 2027-01-01 19:00:00.000';
-		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('orders', replay), row('order_facts', replay)] }), [source('orders_stream', '2026-12-31T18:00:00Z')], CAPTURED);
+		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('orders', replay), row('order_facts', replay)] }), [source('orders_stream', '2026-12-31T18:00:00.271Z')], CAPTURED);
 
 		expect(facts).toEqual({
-			replays: 'orders_stream, from 2027-01-01 19:00:00.000',
-			retains: 'It retains 1d 6h, since 2026-12-31 18:00:00 UTC'
+			replays: 'source orders_stream, from 2027-01-01 19:00:00.000',
+			retains: 'Source orders_stream retains 1d 6h, since 2026-12-31 18:00:00.271 UTC'
 		});
 	});
 
-	it('given every model replays from a model when read then the retention names the source', () => {
+	it('given every model replays from a model when read then the sentences keep their shape and say which is the model and which the source', () => {
 		const replay: string = 'replay orders, all retained history';
 		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('order_facts', replay)] }), [source('orders_stream', '2026-12-31T18:00:00Z')], CAPTURED);
 
-		expect(facts).toEqual({ replays: 'orders, all retained history', retains: 'Source orders_stream retains 1d 6h, since 2026-12-31 18:00:00 UTC' });
+		expect(facts).toEqual({ replays: 'model orders, all retained history', retains: 'Source orders_stream retains 1d 6h, since 2026-12-31 18:00:00.000 UTC' });
 	});
 
 	it('given models that replay differently when read then only the retention is said, from the source that reaches back furthest', () => {
@@ -44,13 +44,13 @@ describe('the line above a plan that says what is replayed', () => {
 			CAPTURED
 		);
 
-		expect(facts).toEqual({ replays: null, retains: 'The 2 sources retain up to 3d, since 2026-12-30 00:00:00 UTC' });
+		expect(facts).toEqual({ replays: null, retains: 'The 2 sources retain up to 3d, since 2026-12-30 00:00:00.000 UTC' });
 	});
 
 	it('given a source that holds no rows yet when read then nothing is said of retention', () => {
 		const facts: ReplayFacts = replayFacts(planWith({ rebuild: [row('orders', 'replay orders_stream, all retained history')] }), [source('orders_stream', '')], CAPTURED);
 
-		expect(facts).toEqual({ replays: 'orders_stream, all retained history', retains: null });
+		expect(facts).toEqual({ replays: 'source orders_stream, all retained history', retains: null });
 	});
 
 	it('given rows that are not replays when read then no replay is said', () => {
