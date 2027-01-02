@@ -896,5 +896,6 @@ export const domainDerivations = {
 	truncatingCoverage,
 	pipelineFreshness,
 	anchorCount,
-	rootSourcesFor
+	rootSourcesFor,
+	logicalRelationName
 };
