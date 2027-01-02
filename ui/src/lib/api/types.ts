@@ -239,6 +239,12 @@ export type ServerStatus = {
 	warehouseState: string;
 	warehouseLastAttemptAt: string | null;
 	warehouseNextAttemptAt: string | null;
+	/** When the server started, and since when and when last each part worked; null from a server that does not report them. */
+	startedAt: string | null;
+	compileSince: string | null;
+	compileLastSuccessAt: string | null;
+	warehouseSince: string | null;
+	warehouseLastSuccessAt: string | null;
 };
 
 export type AppPhase = 'loading' | 'ready' | 'compile_failing' | 'unreachable';
