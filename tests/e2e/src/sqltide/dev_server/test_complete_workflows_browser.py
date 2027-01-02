@@ -146,7 +146,7 @@ def test_given_real_kafka_message_when_models_land_then_lineage_renders_exact_ac
     expect(activity_panel).to_have_attribute("data-source", test_case.expected_activity_source)
     expect(activity_panel).to_contain_text("1 rows were written in the last 120s.")
     page.get_by_role("button", name="Close inspector").click()
-    page.get_by_role("button", name="Physical", exact=True).click()
+    page.get_by_role("tab", name="Physical", exact=True).click()
     expect(page.get_by_text("7 nodes · 6 edges", exact=True)).to_be_visible()
     for relation_name in (
         "kafka__order_events",

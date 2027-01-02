@@ -3,7 +3,9 @@
 	import { goto } from '$app/navigation';
 	import MaximizeIcon from '@lucide/svelte/icons/maximize';
 	import PlayIcon from '@lucide/svelte/icons/play';
-	import RotateIcon from '@lucide/svelte/icons/rotate-ccw';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import GraphToolbar from '@sqlstack/ui-kit/graph/graph-toolbar.svelte';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import { getApp } from '$lib/api/main/project/get-app';
 	import NodeFieldsPopover from '$lib/presentation/components/lineage/node-fields-popover.svelte';
@@ -107,84 +109,52 @@
 	}
 </script>
 
-<AppTopbar title="Lineage" />
+<AppTopbar title="Lineage">
+	<Button variant="default" onclick={() => (runOpen = true)}><PlayIcon class="size-3.5 fill-current stroke-none" />Execute</Button>
+</AppTopbar>
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<!-- toolbar -->
-	<div class="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-border px-3 py-2.5 sm:px-[18px]">
-		<!-- The flagship control. Logical is the authored graph; Physical is what
-		     actually exists in ClickHouse and is what you debug. -->
-		<div class="flex overflow-hidden rounded-[4px] border border-border">
-			<button
-				class="px-3 py-1.5 font-mono text-[11px] transition-colors {mode === 'logical'
-					? 'bg-[var(--sb-hover)] text-foreground'
-					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => setMode('logical')}
-				title="Authored sources, models and typed reference edges"
-			>
-				Logical
-			</button>
-			<button
-				class="border-l border-border px-3 py-1.5 font-mono text-[11px] transition-colors {mode ===
-				'physical'
-					? 'bg-[var(--sb-hover)] text-foreground'
-					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => setMode('physical')}
-				title="Every ClickHouse object: kafka__ → mv__ → raw__ → mv__model → tbl__model"
-			>
-				Physical
-			</button>
-		</div>
-
-		{#if mode === 'physical' && app.deployments.length > 0}
-			<button
-				class="rounded-[4px] border border-border px-3 py-1.5 font-mono text-[11px] transition-colors {showDeployments
-					? 'bg-[var(--sb-hover)] text-foreground'
-					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => setShowDeployments(!showDeployments)}
-				title="Show deployment-suffixed relations, including orphans nothing points at"
-			>
-				Deployments
-			</button>
-		{/if}
-
-		<div class="flex w-full flex-wrap items-center gap-2.5 sm:w-auto xl:ml-auto">
-			<div class="hidden xl:block"><EdgeLegend /></div>
-			<div class="flex overflow-hidden rounded-[4px] border border-border">
-				{#each [['none', 'Flat'], ['boxes', 'Boxes'], ['lanes', 'Lanes']] as [value, label] (value)}
-					<button
-						class="border-l border-border px-2.5 py-1.5 font-mono text-[11px] transition-colors first:border-l-0 {groupMode ===
-						value
-							? 'bg-[var(--sb-hover)] text-foreground'
-							: 'text-muted-foreground hover:text-foreground'}"
-						onclick={() => setGroupMode(value as 'none' | 'boxes' | 'lanes')}
-					>
-						{label}
-					</button>
-				{/each}
-			</div>
+	<!-- Logical is the authored graph; Physical is what exists in ClickHouse and is what you debug. -->
+	<GraphToolbar onreset={resetLayout}>
+		{#snippet start()}
+			<SegmentedFilter
+				label="Graph"
+				value={mode}
+				options={[
+					{ value: 'logical', label: 'Logical', title: 'Authored sources, models and typed reference edges' },
+					{ value: 'physical', label: 'Physical', title: 'Every ClickHouse object: kafka__ → mv__ → raw__ → mv__model → tbl__model' }
+				]}
+				onselect={setMode}
+			/>
+			{#if mode === 'physical' && app.deployments.length > 0}
+				<Button
+					variant="ghost"
+					aria-pressed={showDeployments}
+					onclick={() => setShowDeployments(!showDeployments)}
+					title="Show deployment-suffixed relations, including orphans nothing points at"
+				>
+					Deployments
+				</Button>
+			{/if}
+		{/snippet}
+		{#snippet middle()}
+			<SegmentedFilter
+				label="Grouping"
+				value={groupMode}
+				options={[
+					{ value: 'none', label: 'Flat' },
+					{ value: 'boxes', label: 'Boxes' },
+					{ value: 'lanes', label: 'Lanes' }
+				]}
+				onselect={setGroupMode}
+			/>
 			<NodeFieldsPopover />
-			<button
-				class="text-muted-foreground hover:text-foreground hover:bg-[var(--sb-hover)] flex items-center gap-1.5 rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11px]"
-				onclick={resetLayout}
-			>
-				<RotateIcon size={12} /> Reset layout
-			</button>
-			<button
-				class="text-muted-foreground hover:text-foreground hover:bg-[var(--sb-hover)] grid h-[30px] w-[30px] place-items-center rounded-[4px] border border-border"
-				aria-label="Fit view"
-				onclick={() => fitView?.(DEFAULT_FIT)}
-			>
-				<MaximizeIcon size={13} />
-			</button>
-			<button
-				class="bg-primary flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 font-mono text-[11px] font-medium text-white"
-				onclick={() => (runOpen = true)}
-			>
-				<PlayIcon size={12} /> Execute
-			</button>
-		</div>
-	</div>
+		{/snippet}
+		{#snippet end()}
+			<div class="hidden xl:block"><EdgeLegend /></div>
+			<Button variant="ghost" size="icon-bar" aria-label="Fit view" title="Fit view" onclick={() => fitView?.(DEFAULT_FIT)}><MaximizeIcon /></Button>
+		{/snippet}
+	</GraphToolbar>
 
 	<!-- filters -->
 	<div class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 sm:px-[18px]">

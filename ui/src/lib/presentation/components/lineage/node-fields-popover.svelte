@@ -1,6 +1,7 @@
 <script lang="ts">
 	import SlidersIcon from '@lucide/svelte/icons/sliders-horizontal';
 	import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
+	import { buttonVariants } from '@sqlstack/ui-kit/button/button.svelte';
 	import * as Popover from '@sqlstack/ui-kit/popover';
 	import { NODE_FIELD_LABELS } from '$lib/lineage/constants';
 	import { getNodeFields } from '$lib/lineage/main/get-node-fields';
@@ -12,12 +13,10 @@
 </script>
 
 <Popover.Root>
-	<Popover.Trigger
-		class="text-muted-foreground hover:text-foreground hover:bg-[var(--sb-hover)] flex items-center gap-1.5 rounded-[4px] border border-border px-2.5 py-1.5 font-mono text-[11px]"
-	>
-		<SlidersIcon size={12} /> Node fields
+	<Popover.Trigger class={buttonVariants({ variant: 'ghost', size: 'bar' })}>
+		<SlidersIcon /> Node fields
 		<span class="text-[var(--sb-text-faint)]">{activeCount}</span>
-		<ChevronDownIcon size={12} />
+		<ChevronDownIcon />
 	</Popover.Trigger>
 	<Popover.Content class="w-56 p-2" align="start">
 		<div

@@ -201,15 +201,15 @@ def test_given_logged_activity_when_using_lineage_then_live_semantics_remain_tru
     )
     page.get_by_role("button", name="Fit view", exact=True).click()
 
-    page.get_by_role("button", name="Boxes", exact=True).click()
+    page.get_by_role("tab", name="Boxes", exact=True).click()
     expect(page).to_have_url(re.compile(r"/lineage\?group=boxes$"))
     page.goto(f"{base_url}/lineage?group=none&q=moving", wait_until="domcontentloaded")
-    page.get_by_role("button", name="Physical", exact=True).click()
+    page.get_by_role("tab", name="Physical", exact=True).click()
     expect(page).to_have_url(
         re.compile(r"group=none.*q=moving.*mode=physical|mode=physical.*group=none.*q=moving")
     )
     expect(page.get_by_text(test_case.expected_physical_counts, exact=True)).to_be_visible()
-    page.get_by_role("button", name="Logical", exact=True).click()
+    page.get_by_role("tab", name="Logical", exact=True).click()
     expect(page).to_have_url(re.compile(r"/lineage\?group=none&q=moving$"))
     page.goto(f"{base_url}/lineage?group=none", wait_until="domcontentloaded")
 
@@ -260,7 +260,7 @@ def test_given_logged_activity_when_using_lineage_then_live_semantics_remain_tru
     run_dialog.get_by_role("button", name="Close", exact=True).click()
     page.get_by_role("button", name="Close inspector").click()
 
-    page.get_by_role("button", name="Physical", exact=True).click()
+    page.get_by_role("tab", name="Physical", exact=True).click()
     canvas: Locator = page.get_by_test_id("lineage-canvas")
     expect(canvas).to_have_attribute("data-compact", "true")
     page.goto(f"{base_url}/lineage?mode=physical", wait_until="domcontentloaded")
@@ -268,7 +268,7 @@ def test_given_logged_activity_when_using_lineage_then_live_semantics_remain_tru
         test_case.expected_collapsed_pipelines
     )
     expect(page.locator('.svelte-flow__node[data-id="rel:mv__moving_orders"]')).to_have_count(0)
-    page.get_by_role("button", name="Flat", exact=True).click()
+    page.get_by_role("tab", name="Flat", exact=True).click()
     physical_mv: Locator = page.locator('.svelte-flow__node[data-id="rel:mv__moving_orders"]')
     physical_table: Locator = page.locator('.svelte-flow__node[data-id="rel:tbl__moving_orders"]')
     physical_mv.click(position={"x": 20, "y": 20})
@@ -281,7 +281,7 @@ def test_given_logged_activity_when_using_lineage_then_live_semantics_remain_tru
     )
     run_dialog.get_by_role("button", name="Close", exact=True).click()
     page.get_by_role("button", name="Close inspector").click()
-    page.get_by_role("button", name="Logical", exact=True).click()
+    page.get_by_role("tab", name="Logical", exact=True).click()
 
     moving_node = page.locator('.svelte-flow__node[data-id="model:moving_orders"]')
     moving_node.click(position={"x": 20, "y": 20})
