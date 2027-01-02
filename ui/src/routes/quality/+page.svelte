@@ -24,6 +24,7 @@
 	import QualityAutomation from '$lib/quality-monitoring/components/quality-automation.svelte';
 	import SchedulerStatus from '$lib/quality-monitoring/components/scheduler-status.svelte';
 	import { createAuditSchedulerState } from '$lib/quality-monitoring/main/create-audit-scheduler-state.svelte';
+	import { longestCheckResult } from '$lib/quality-monitoring/main/longest-check-result';
 	import { createCheckFilter } from '$lib/quality-monitoring/main/create-check-filter.svelte';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { runCheck } from '$lib/api/main/quality/run-check';
@@ -53,6 +54,7 @@
 	const linkedTab: string | null = new URL(window.location.href).searchParams.get('tab');
 	let qualityView = $state<QualityView>(linkedTab === 'tests' || linkedTab === 'history' ? linkedTab : 'audits');
 	const checks = createCheckFilter(project, () => qualityView === 'tests');
+	const longestTestResult = $derived<string>(longestCheckResult(checks.tests.map((test) => test.result)));
 
 	const AUDIT_DETAIL_COLUMNS: TableColumn[] = [
 		{ id: 'node', label: 'Attached to', width: '17%', truncate: false },
@@ -316,7 +318,7 @@
 					<span class="w-1.5 shrink-0"></span>
 					<span class="min-w-0 flex-1">Test</span>
 					<span class="w-[200px] shrink-0 @max-2xl:hidden">Models</span>
-					<span class="w-[90px] shrink-0 text-right @max-2xl:hidden">Result</span>
+					<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[90px] shrink-0 whitespace-nowrap text-right @max-2xl:hidden" data-longest={longestTestResult}><span>Result</span></span>
 					<span class="w-[74px] shrink-0 text-right @max-2xl:hidden">Last run</span>
 				</div>
 				{#each checks.tests as test, testIndex (test.name)}
@@ -352,7 +354,8 @@
 									>{#if index < test.targets.length - 1}, {/if}
 								{/each}
 							</span>
-							<span class="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:w-auto">
+							<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:block @max-2xl:min-w-0 @max-2xl:before:hidden" data-longest={longestTestResult}>
+								<span>
 								{#if !test.result}
 									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
 								{:else if test.result.passed}
@@ -365,6 +368,7 @@
 										>· changed</span
 									>
 								{/if}
+								</span>
 							</span>
 							<span class="text-[var(--sb-text-faint)] w-[74px] shrink-0 text-right font-mono text-[10.5px] @max-2xl:w-auto"
 								>{formatAgo(test.result?.checkedAt ?? null, project.capturedAt)}</span
