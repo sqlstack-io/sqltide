@@ -12,6 +12,12 @@
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
+	import CheckList from '@sqlstack/dagnet-ui/check-list.svelte';
+	import type { Resource } from '@sqlstack/ui-kit/list/resource';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import AuditPanel from '$lib/quality-monitoring/components/audit-panel.svelte';
+	import { auditCheckRows, type AuditCheckRow } from '$lib/quality-monitoring/main/audit-check-rows';
+	import { auditOutcomeLabel } from '$lib/quality-monitoring/main/audit-outcome-label';
 	import SqlBlock from '$lib/presentation/components/sql-block.svelte';
 	import AuditPolicySummary from '$lib/quality-monitoring/components/audit-policy-summary.svelte';
 	import AuditScheduleCell from '$lib/quality-monitoring/components/audit-schedule-cell.svelte';
@@ -48,20 +54,26 @@
 	let qualityView = $state<QualityView>(linkedTab === 'tests' || linkedTab === 'history' ? linkedTab : 'audits');
 	const checks = createCheckFilter(project, () => qualityView === 'tests');
 
-	// Collapsed by default — the list is far easier to scan, and the row already
-	// carries the outcome. Expand is opt-in.
-	let expandedAudit = $state<string | null>(null);
+	const AUDIT_DETAIL_COLUMNS: TableColumn[] = [
+		{ id: 'node', label: 'Attached to', width: '17%', truncate: false },
+		{ id: 'severity', label: 'Severity', width: '92px' },
+		{ id: 'schedule', label: 'Schedule', width: '150px', truncate: false }
+	];
+	const auditRows = $derived<AuditCheckRow[]>(auditCheckRows(checks.audits));
+	const allAuditRows = $derived<AuditCheckRow[]>(auditCheckRows(project.audits));
+	// The list waits for the recorded results, so no audit reads as never run before they arrive.
+	const auditResource: Resource<AuditCheckRow[]> = {
+		get data(): AuditCheckRow[] | undefined {
+			return checks.resultsArrived ? allAuditRows : undefined;
+		},
+		error: null,
+		loading: false,
+		refresh: (): void => {}
+	};
 	let expandedTest = $state<string | null>(null);
 	let revealedAudit = $state<string | null>(null);
 
-	function revealAudit(name: string): void {
-		requestAnimationFrame(() => {
-			const row: HTMLElement | null = document.querySelector<HTMLElement>(`[data-quality-name="${CSS.escape(name)}"]`);
-			row?.scrollIntoView({ block: 'center' });
-			row?.focus({ preventScroll: true });
-		});
-	}
-
+	// A link to one audit opens it: the shared list scrolls to the audit and shows its panel.
 	$effect(() => {
 		const auditName: string | null = new URL(window.location.href).searchParams.get('audit');
 		if (auditName === null || revealedAudit === auditName) return;
@@ -69,8 +81,6 @@
 		revealedAudit = auditName;
 		qualityView = 'audits';
 		checks.result = 'all';
-		expandedAudit = auditName;
-		revealAudit(auditName);
 	});
 
 	function cell(value: CellValue): string {
@@ -252,6 +262,37 @@
 			{/snippet}
 		</ListToolbar>
 	{/if}
+{#if qualityView === 'audits'}
+	<!-- Trial: the audits drawn by the shared check list, which scrolls itself; the scheduler line sits above it. -->
+	<div class="flex shrink-0 flex-col gap-3 px-[18px] py-3">
+		<SchedulerStatus payload={scheduler.payload} loading={scheduler.loading} error={scheduler.error} />
+		<QualityAutomation view="current" capturedAt={project.capturedAt} />
+	</div>
+	<CheckList
+		checks={auditResource}
+		filtered={auditRows}
+		now={Date.now()}
+		opensCheck={() => true}
+		openRow={() => {}}
+		to={(path: string) => `${base}${path}`}
+		detailColumns={AUDIT_DETAIL_COLUMNS}
+		openCheck={revealedAudit}
+		outcomeLabel={(row: AuditCheckRow) => auditOutcomeLabel(row.audit)}
+	>
+		{#snippet details(row: AuditCheckRow)}
+			<td>
+				{#each row.audit.referencedModels as model, index (model)}
+					<a href="{base}/catalog/{model}" class="text-primary hover:underline"><BreakableName text={model} /></a>{#if index < row.audit.referencedModels.length - 1}, {/if}
+				{/each}
+			</td>
+			<td class="muted">{row.audit.severity === 'warning' ? 'Warning' : 'Error'}</td>
+			<td><AuditScheduleCell scheduled={row.audit.policy.scheduled} schedule={auditScheduleByName.get(row.audit.name)} payload={scheduler.payload} error={scheduler.error} /></td>
+		{/snippet}
+		{#snippet panel(row: AuditCheckRow)}
+			<AuditPanel audit={row.audit} allowed={auditsAllowed} busy={runningCheck !== null} running={runningCheck === row.audit.name} error={runError} onrun={() => void executeAudit(row.audit.name)} />
+		{/snippet}
+	</CheckList>
+{:else}
 <div class="min-h-0 flex-1 overflow-y-auto">
 	{#if import.meta.env.VITE_SQLTIDE_DEMO === '1' && project.audits.length === 0 && project.tests.length === 0}
 		<p class="text-muted-foreground mx-[18px] mt-[18px] rounded-[4px] border border-border p-3.5 text-[12px]" data-testid="demo-no-audits">
@@ -266,182 +307,7 @@
 	<div class="flex flex-col gap-6 p-[18px]">
 		<QualityAutomation view={qualityView === 'history' ? 'history' : 'current'} capturedAt={project.capturedAt} />
 
-		{#if qualityView === 'audits'}
-			<!-- ── audits ──────────────────────────────────────────────────────── -->
-			<div>
-			<div class="@container overflow-hidden rounded-[var(--radius)] border border-border">
-				<div class="text-muted-foreground flex h-9 items-center gap-3 border-b border-border px-3 text-[12px] font-medium" aria-hidden="true">
-					<span class="w-[12px] shrink-0"></span>
-					<span class="w-1.5 shrink-0"></span>
-					<span class="min-w-0 flex-1">Audit</span>
-					<span class="hidden w-[70px] shrink-0 lg:block">Kind</span>
-					<span class="hidden w-[64px] shrink-0 md:block">Severity</span>
-					<span class="hidden w-[170px] shrink-0 xl:block">Model</span>
-					<span class="w-[108px] shrink-0 text-right sm:w-[138px] @max-md:hidden">Schedule</span>
-					<span class="hidden w-[100px] shrink-0 text-right sm:block">Result</span>
-					<span class="hidden w-[96px] shrink-0 text-right lg:block">Last run</span>
-				</div>
-				{#each checks.audits as audit, auditIndex (audit.name)}
-					{@const failing = audit.result && !audit.result.passed}
-					{@const schedule = auditScheduleByName.get(audit.name)}
-					<div
-						id="quality-audit-{auditIndex}"
-						data-quality-name={audit.name}
-						tabindex="-1"
-						class="border-b border-[var(--border-subtle)] last:border-b-0"
-					>
-						<div
-							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-md:flex-wrap"
-						>
-							<button
-								aria-label="Expand audit {audit.name}"
-								aria-expanded={expandedAudit === audit.name}
-								aria-controls="audit-panel-{auditIndex}"
-								class="shrink-0 transition-transform"
-								style:transform={expandedAudit === audit.name ? 'rotate(90deg)' : 'none'}
-								onclick={() => (expandedAudit = expandedAudit === audit.name ? null : audit.name)}
-								><ChevronRightIcon size={12} class="text-muted-foreground" /></button
-							>
-							<span
-								class="h-1.5 w-1.5 shrink-0 rounded-[2px]"
-								style:background={!audit.result
-									? 'var(--border)'
-									: audit.result.passed
-										? 'var(--sb-success)'
-										: audit.severity === 'warning'
-											? 'var(--sb-warning)'
-											: 'var(--sb-error)'}
-							></span>
-							<span class="code min-w-0 flex-1 text-[12px] @max-md:basis-[calc(100%-48px)]"><BreakableName text={audit.name} /></span>
-							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block">
-								{audit.generic ? 'Generic' : 'Singular'}
-							</span>
-							<span class="hidden w-[64px] shrink-0 text-[12px] md:block">
-								{#if failing}
-									<span style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
-										{audit.severity === 'warning' ? 'Warning' : 'Error'}
-									</span>
-								{/if}
-							</span>
-							<span class="hidden w-[170px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] xl:block">
-								{#each audit.referencedModels as model, index (model)}
-									<a href="{base}/catalog/{model}" class="text-primary hover:underline"
-										>{model}</a
-									>{#if index < audit.referencedModels.length - 1}, {/if}
-								{/each}
-							</span>
-							<AuditScheduleCell
-								scheduled={audit.policy.scheduled}
-								{schedule}
-								payload={scheduler.payload}
-								error={scheduler.error}
-							/>
-							<span class="hidden w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] sm:block">
-								{#if !audit.result}
-									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
-								{:else if audit.result.deferredUntil}
-									<span style:color={checkResultTone.warming_up}>{checkResultLabel.warming_up}</span>
-								{:else if failing}
-									<span style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}
-										>{plural(audit.result.failingRowCount, 'row')}</span
-									>
-								{:else}
-									<span style:color={checkResultTone.passed}>{checkResultLabel.passed}</span>
-								{/if}
-								{#if audit.result?.driftReasons.length}
-									<span class="text-[var(--sb-text-faint)]" title={driftSummary(audit.result.driftReasons)}
-										>· changed</span
-									>
-								{/if}
-							</span>
-							<span class="text-[var(--sb-text-faint)] hidden w-[96px] shrink-0 whitespace-nowrap text-right text-[12px] lg:block"
-								>{formatAgo(audit.result?.checkedAt ?? null, project.capturedAt)}</span
-							>
-						</div>
-
-						{#if expandedAudit === audit.name}
-							<div
-								id="audit-panel-{auditIndex}"
-								class="flex flex-col gap-3 border-t border-[var(--border-subtle)] px-3 py-3"
-							>
-								<AuditPolicySummary
-									severity={audit.severity}
-									scheduled={audit.policy.scheduled}
-									cadenceSeconds={audit.policy.cadenceSeconds}
-									warmupSeconds={audit.policy.warmupSeconds}
-								/>
-								<div class="flex items-center gap-2">
-									<span class="inline-flex" title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}>
-										<Button
-											size="sm"
-											disabled={runningCheck !== null || !auditsAllowed}
-											onclick={() => void executeAudit(audit.name)}
-										>
-											{runningCheck === audit.name ? 'Running…' : 'Run audit'}
-										</Button>
-									</span>
-									{#if runError && runningCheck === null}
-										<span class="font-mono text-[11px]" style:color="var(--sb-error)">{runError}</span>
-									{/if}
-								</div>
-								{#if audit.description}
-									<p class="text-muted-foreground text-[12px] leading-relaxed">
-										{audit.description}
-									</p>
-								{/if}
-
-								<!-- Sample violating rows: the payoff the CLI can only print once. -->
-								{#if audit.result && !audit.result.passed && audit.result.sampleRows.length}
-									<div>
-										<div
-											class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-										>
-											Violating rows — sample of {audit.result.failingRowCount.toLocaleString()}
-										</div>
-										<div class="overflow-x-auto rounded-[3px] border border-border">
-											<table class="w-full text-left">
-												<thead>
-													<tr class="bg-[var(--sb-surface-low)]">
-														{#each audit.result.sampleColumns as column (column)}
-															<th
-																class="text-[var(--sb-text-faint)] border-b border-border px-2.5 py-1.5 font-mono text-[10px] font-medium"
-																>{column}</th
-															>
-														{/each}
-													</tr>
-												</thead>
-												<tbody>
-													{#each audit.result.sampleRows as row, rowIndex (rowIndex)}
-														<tr>
-															{#each row as value, colIndex (colIndex)}
-																<td
-																	class="border-b border-[var(--border-subtle)] px-2.5 py-1.5 font-mono text-[11px]"
-																	style:color={value === null || value === ''
-																		? 'var(--sb-mono-err)'
-																		: 'var(--foreground)'}>{cell(value)}</td
-																>
-															{/each}
-														</tr>
-													{/each}
-												</tbody>
-											</table>
-										</div>
-									</div>
-								{/if}
-
-								<SqlBlock
-									artifacts={[{ label: 'Audit SQL', code: audit.sql }]}
-									maxHeight="200px"
-									caption={audit.file}
-								/>
-							</div>
-						{/if}
-					</div>
-				{/each}
-			</div>
-		</div>
-
-		{:else if qualityView === 'tests'}
+		{#if qualityView === 'tests'}
 			<!-- ── tests ───────────────────────────────────────────────────────── -->
 			<div>
 			<div class="@container overflow-hidden rounded-[var(--radius)] border border-border">
@@ -624,4 +490,5 @@
 		{/if}
 	</div>
 </div>
+{/if}
 </div>
