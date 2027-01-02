@@ -1,5 +1,7 @@
 <script lang="ts">
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { plural } from '@sqlstack/ui-kit/counts';
+	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { base } from '$app/paths';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import ErrorPreview from '$lib/presentation/components/error-preview.svelte';
@@ -227,22 +229,17 @@
 		<div class="flex flex-col gap-4 lg:flex-row">
 			<div class="min-w-0 flex-1 overflow-hidden rounded-[4px] border border-border">
 				<div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5">
-					<div class="flex shrink-0 overflow-hidden rounded-[3px] border border-border">
-						<button
-							aria-pressed={tab === 'graph'}
-							class="px-2.5 py-1 font-mono text-[10.5px] {tab === 'graph'
-								? 'bg-[var(--sb-hover)] text-foreground'
-								: 'text-muted-foreground hover:text-foreground'}"
-							onclick={() => (tab = 'graph')}>Graph</button
-						>
-						<button
-							aria-pressed={tab === 'diff'}
-							class="border-l border-border px-2.5 py-1 font-mono text-[10.5px] {tab === 'diff'
-								? 'bg-[var(--sb-hover)] text-foreground'
-								: 'text-muted-foreground hover:text-foreground'}"
-							onclick={() => loadDiff()}>Diff</button
-						>
-					</div>
+					<SegmentedFilter
+						label="View"
+						bind:value={tab}
+						options={[
+							{ value: 'graph', label: 'Graph' },
+							{ value: 'diff', label: 'Diff' }
+						]}
+						onselect={(view) => {
+							if (view === 'diff') loadDiff();
+						}}
+					/>
 					{#if tab === 'graph'}
 						<EdgeLegend compact />
 						<span class="text-[var(--sb-text-faint)] ml-auto whitespace-nowrap font-mono text-[10px]">
@@ -343,14 +340,16 @@
 								until the janitor removes them. Rolling back makes it live again; bindings change
 								one at a time, not all together.
 							</div>
-							<button
-								class="bg-primary text-primary-foreground w-full rounded-[3px] px-3 py-1.5 text-[12px] font-medium disabled:opacity-50"
-								onclick={() => void rollback()}
-								disabled={rollingBack || !promoteAllowed}
-								title={promoteAllowed ? undefined : 'Requires the deployment.promote permission'}
-							>
-								{rollingBack ? 'rolling back…' : 'Roll back'}
-							</button>
+							<span class="flex w-full" title={promoteAllowed ? undefined : 'Requires the deployment.promote permission'}>
+								<Button
+									variant="default"
+									class="w-full"
+									onclick={() => void rollback()}
+									disabled={rollingBack || !promoteAllowed}
+								>
+									{rollingBack ? 'rolling back…' : 'Roll back'}
+								</Button>
+							</span>
 							{#if rollbackError !== null}
 								<div class="pt-2">
 									<ErrorPreview text={rollbackError} title="Rollback failed" clamp="line-clamp-3" class="max-w-full" />
@@ -391,22 +390,24 @@
 									style:color="var(--sb-error)"
 								>{detail.promotionPreview.blockedReason}</div>
 							{/if}
-							<button
-								class="bg-primary text-primary-foreground w-full rounded-[3px] px-3 py-1.5 text-[12px] font-medium disabled:opacity-50"
-								onclick={() => void promote()}
-								disabled={promoting || !promoteAllowed || detail.promotionPreview.blockedReason !== null}
-								title={promoteAllowed ? undefined : 'Requires the deployment.promote permission'}
-							>
-								{promoting
-									? isInitialPublish
-										? 'Publishing…'
-										: 'Promoting…'
-									: isInitialPublish
-										? 'Publish'
-										: isPartialPromotion
-											? 'Resume promotion'
-											: 'Promote'}
-							</button>
+							<span class="flex w-full" title={promoteAllowed ? undefined : 'Requires the deployment.promote permission'}>
+								<Button
+									variant="default"
+									class="w-full"
+									onclick={() => void promote()}
+									disabled={promoting || !promoteAllowed || detail.promotionPreview.blockedReason !== null}
+								>
+									{promoting
+										? isInitialPublish
+											? 'Publishing…'
+											: 'Promoting…'
+										: isInitialPublish
+											? 'Publish'
+											: isPartialPromotion
+												? 'Resume promotion'
+												: 'Promote'}
+								</Button>
+							</span>
 							{#if promoteError !== null}
 								<div class="pt-2">
 									<ErrorPreview text={promoteError} title="Promote failed" clamp="line-clamp-3" class="max-w-full" />

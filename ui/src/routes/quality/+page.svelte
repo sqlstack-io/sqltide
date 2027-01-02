@@ -188,26 +188,35 @@
 	}
 </script>
 
-<!-- Both buttons run every audit or every test, whatever the list is filtered to. A narrow top bar has room for one, so it shows the open tab's. -->
+<!-- Both buttons run every audit or every test, whatever the list is filtered to. The one for the list on screen is the
+	primary action; the other stays beside it. A narrow top bar has room for one, so it shows the open tab's. -->
 <AppTopbar title="Quality">
-	<Button
-		class={qualityView === 'tests' ? 'max-md:hidden' : ''}
-		disabled={runningAll !== null || runningCheck !== null || !auditsAllowed}
+	<span
+		class={qualityView === 'tests' ? 'inline-flex max-md:hidden' : 'inline-flex'}
 		title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}
-		onclick={() => void executeAllAudits()}
 	>
-		<PlayIcon />
-		{runningAll === 'audits' ? `Running ${project.audits.length} audits…` : 'Run all audits'}
-	</Button>
-	<Button
-		class={qualityView === 'tests' ? '' : 'max-md:hidden'}
-		disabled={runningAll !== null || runningCheck !== null || !testsAllowed}
+		<Button
+			variant={qualityView === 'tests' ? 'outline' : 'default'}
+			disabled={runningAll !== null || runningCheck !== null || !auditsAllowed}
+			onclick={() => void executeAllAudits()}
+		>
+			<PlayIcon class="size-3.5 fill-current stroke-none" />
+			{runningAll === 'audits' ? `Running ${project.audits.length} audits…` : 'Run all audits'}
+		</Button>
+	</span>
+	<span
+		class={qualityView === 'tests' ? 'inline-flex' : 'inline-flex max-md:hidden'}
 		title={testsAllowed ? undefined : 'Requires the quality.test.run permission'}
-		onclick={() => void executeAllTests()}
 	>
-		<PlayIcon />
-		{runningAll === 'tests' ? `Running ${runAllProgress + 1} of ${project.tests.length}…` : 'Run all tests'}
-	</Button>
+		<Button
+			variant={qualityView === 'tests' ? 'default' : 'outline'}
+			disabled={runningAll !== null || runningCheck !== null || !testsAllowed}
+			onclick={() => void executeAllTests()}
+		>
+			<PlayIcon class="size-3.5 fill-current stroke-none" />
+			{runningAll === 'tests' ? `Running ${runAllProgress + 1} of ${project.tests.length}…` : 'Run all tests'}
+		</Button>
+	</span>
 </AppTopbar>
 
 <div class="flex min-h-0 flex-1 flex-col">
@@ -362,14 +371,15 @@
 									warmupSeconds={audit.policy.warmupSeconds}
 								/>
 								<div class="flex items-center gap-2">
-									<button
-										class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px] disabled:opacity-60"
-										disabled={runningCheck !== null || !auditsAllowed}
-										title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}
-										onclick={() => void executeAudit(audit.name)}
-									>
-										{runningCheck === audit.name ? 'Running…' : 'Run audit'}
-									</button>
+									<span class="inline-flex" title={auditsAllowed ? undefined : 'Requires the quality.audit.run permission'}>
+										<Button
+											size="sm"
+											disabled={runningCheck !== null || !auditsAllowed}
+											onclick={() => void executeAudit(audit.name)}
+										>
+											{runningCheck === audit.name ? 'Running…' : 'Run audit'}
+										</Button>
+									</span>
 									{#if runError && runningCheck === null}
 										<span class="font-mono text-[11px]" style:color="var(--sb-error)">{runError}</span>
 									{/if}
@@ -501,14 +511,15 @@
 								class="flex flex-col gap-3 border-t border-[var(--border-subtle)] px-3 py-3"
 							>
 								<div class="flex items-center gap-2">
-									<button
-										class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px] disabled:opacity-60"
-										disabled={runningCheck !== null || !testsAllowed}
-										title={testsAllowed ? undefined : 'Requires the quality.test.run permission'}
-										onclick={() => void executeTest(test.name)}
-									>
-										{runningCheck === test.name ? 'Running…' : 'Run test'}
-									</button>
+									<span class="inline-flex" title={testsAllowed ? undefined : 'Requires the quality.test.run permission'}>
+										<Button
+											size="sm"
+											disabled={runningCheck !== null || !testsAllowed}
+											onclick={() => void executeTest(test.name)}
+										>
+											{runningCheck === test.name ? 'Running…' : 'Run test'}
+										</Button>
+									</span>
 								</div>
 								{#if test.result && !test.result.passed}
 									{#if test.result.errorMessage}

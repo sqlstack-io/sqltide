@@ -150,7 +150,6 @@
 			<span class="reclaim">
 				<span>{formatBytes(supersededBytes)} reclaimable</span>
 				<Button
-					size="sm"
 					onclick={() => void cleanup()}
 					disabled={cleaning || !cleanupAllowed}
 					title={cleanupAllowed

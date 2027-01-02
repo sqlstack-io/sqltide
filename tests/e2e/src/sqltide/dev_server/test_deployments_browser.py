@@ -94,7 +94,7 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     with page.expect_response(
         lambda response: urlparse(response.url).path == f"/api/deployments/{staged_id}/diff"
     ) as diff_info:
-        page.get_by_role("button", name="Diff", exact=True).click()
+        page.get_by_role("tab", name="Diff", exact=True).click()
     diff_payload: dict[str, object] = diff_info.value.json()
     assert diff_payload["fromEndpoint"] == "active"
     assert diff_payload["toEndpoint"] == staged_id
@@ -136,8 +136,8 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     )
     assert active_values[0] == test_case.expected_active_value
     assert staged_values[0] == test_case.expected_staged_value
-    expect(page.get_by_role("button", name="Diff", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
+    expect(page.get_by_role("tab", name="Diff", exact=True)).to_have_attribute(
+        "aria-selected", "true"
     )
     expect(
         page.get_by_role("table").filter(
@@ -156,8 +156,8 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     assert active_detail["state"] == "active"
     assert active_detail["activeBindingNames"]
     expect(page).to_have_url(f"{base_url}/deployments/{active_id}")
-    expect(page.get_by_role("button", name="Graph", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
+    expect(page.get_by_role("tab", name="Graph", exact=True)).to_have_attribute(
+        "aria-selected", "true"
     )
     expect(page.get_by_role("columnheader", name="Status", exact=True)).to_have_count(0)
     expect(page.get_by_text(staged_id, exact=True)).to_have_count(0)

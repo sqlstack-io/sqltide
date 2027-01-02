@@ -42,11 +42,7 @@
 	}
 </script>
 
-<AppTopbar {title} breadcrumb={plan === null ? 'Frozen warehouse impact' : `${plan.target} / ${plan.database}`}>
-	<Button variant="outline" size="sm" class="font-mono text-[10.5px]" onclick={() => void goto(`${base}/pipelines`)}>
-		<ArrowLeftIcon size={12} /> Pipelines
-	</Button>
-</AppTopbar>
+<AppTopbar {title} breadcrumb={plan === null ? 'Frozen warehouse impact' : `${plan.target} / ${plan.database}`} />
 
 <div class="min-h-0 flex-1 overflow-y-auto bg-background">
 	{#if destruction.loading}
@@ -59,6 +55,9 @@
 		</div>
 	{:else if plan !== null}
 		<div class="grid min-h-full w-full content-start gap-4 p-4 sm:p-5" data-testid="destruction-plan-content">
+			<a href="{base}/pipelines" class="text-muted-foreground hover:text-foreground flex w-fit items-center gap-1.5 text-[12.5px]">
+				<ArrowLeftIcon size={12} /> Pipelines
+			</a>
 			<section class="flex items-start gap-3 rounded-md border border-border bg-[var(--sb-surface-low)] p-4">
 				<div class="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-destructive/10 text-destructive">
 					<ShieldAlertIcon size={17} />
