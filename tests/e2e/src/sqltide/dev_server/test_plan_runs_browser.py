@@ -23,7 +23,9 @@ from tests.e2e.src.sqltide.dev_server._test_types import (
     BuildRunBrowserE2ETestCase,
     PlanBrowserE2ETestCase,
     ReplayProgressBrowserE2ETestCase,
+    StalledRunBrowserE2ETestCase,
 )
+from tests.e2e.src.sqltide.dev_server.helpers import white_space_when_one_line_rule_loads_last
 
 
 @pytest.mark.e2e
@@ -452,3 +454,55 @@ def test_given_active_replay_when_viewing_run_then_frontier_progress_or_fallback
     expect(progress).to_contain_text(test_case.expected_progress_text, timeout=15_000)
     expect(progress).to_contain_text("16.7M")
     expect(progress.get_by_text("ETA 20s", exact=True)).to_have_count(test_case.expected_eta_count)
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StalledRunBrowserE2ETestCase(
+            description="a run presumed failed keeps its note on as many lines as it needs",
+            served_status="presumed_failed",
+            expected_note="The process may have been killed. Rerunning is safe.",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_run_presumed_failed_when_listing_runs_then_its_note_wraps(
+    test_case: StalledRunBrowserE2ETestCase,
+    running_plan_server: tuple[str, dict[str, object], Path, Client, str],
+    page: Page,
+) -> None:
+    base_url: str = running_plan_server[0]
+    run_payload: dict[str, object] = {
+        "invocationId": "mock-presumed-failed",
+        "projectIdentity": "lineage_browser_project",
+        "command": "build",
+        "displayCommand": "sqt build --select moving_orders",
+        "mode": "direct",
+        "status": test_case.served_status,
+        "outcome": None,
+        "exitCode": None,
+        "startedAt": "2026-08-27 20:00:00.000",
+        "completedAt": None,
+        "lastSignalAt": "2026-08-27 20:00:09.000",
+        "lastSignalAgeSeconds": 900,
+        "durationMs": None,
+        "selectedNodeCount": 1,
+        "errorMessage": None,
+        "summary": None,
+        "auditSummary": None,
+        "toolVersion": "0.78.0",
+        "lastActivity": "Replay source data",
+        "completedOperationCount": 3,
+        "totalStatements": 6,
+        "currentStep": None,
+    }
+    page.route("**/api/runs", lambda route: route.fulfill(json=[run_payload]))
+
+    page.goto(f"{base_url}/runs", wait_until="domcontentloaded")
+
+    assert white_space_when_one_line_rule_loads_last(
+        page=page, lines=page.get_by_text(test_case.expected_note, exact=True)
+    ) == ["normal"]

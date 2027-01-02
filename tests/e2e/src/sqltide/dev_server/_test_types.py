@@ -134,6 +134,13 @@ class ReplayProgressBrowserE2ETestCase:
 
 
 @dataclass(frozen=True)
+class StalledRunBrowserE2ETestCase:
+    description: str
+    served_status: str
+    expected_note: str
+
+
+@dataclass(frozen=True)
 class SourceTopicBrowserE2ETestCase:
     description: str
     source_name: str
@@ -181,6 +188,7 @@ class DeploymentBrowserE2ETestCase:
 class SensorsBrowserE2ETestCase:
     description: str
     expected_running_sensor: str
+    expected_running_description: str
     expected_paused_sensor: str
     expected_dead_letter_fragment: str
     expected_tick_statuses: tuple[str, ...]
