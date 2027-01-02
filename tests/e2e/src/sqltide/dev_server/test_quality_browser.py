@@ -90,6 +90,15 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     expect(failing_row).to_contain_text("Error")
     expect(failing_row).to_contain_text("1 row")
 
+    # On a phone the closed row still says how an audit went and when it last ran.
+    page.set_viewport_size({"width": 390, "height": 844})
+    last_run: re.Pattern[str] = re.compile(r"^(just now|\d.*ago)$")
+    expect(failing_row.get_by_text("1 row", exact=True).first).to_be_visible()
+    expect(failing_row.get_by_text(last_run).first).to_be_visible()
+    expect(passing_row.get_by_text("Passed", exact=True).first).to_be_visible()
+    expect(passing_row.get_by_text(last_run).first).to_be_visible()
+    page.set_viewport_size({"width": 1280, "height": 720})
+
     warning_expand: Locator = page.get_by_role(
         "button", name=f"Expand audit {warning_name}", exact=True
     )

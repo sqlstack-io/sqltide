@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from tests.e2e.src.sqltide.dev_server._test_types import SensorsBrowserE2ETestCase
+from tests.e2e.src.sqltide.dev_server.helpers import white_space_when_one_line_rule_loads_last
 
 
 @pytest.mark.e2e
@@ -14,6 +15,9 @@ from tests.e2e.src.sqltide.dev_server._test_types import SensorsBrowserE2ETestCa
         SensorsBrowserE2ETestCase(
             description="sensors list, toggle, failed ticks, and dead letters are operable",
             expected_running_sensor="flaky_alerts",
+            expected_running_description=(
+                "Alert on audit completions; the demo webhook always fails."
+            ),
             expected_paused_sensor="paused_watch",
             expected_dead_letter_fragment="simulated alert delivery failure",
             expected_tick_statuses=("Dead-lettered", "Failed"),
@@ -33,6 +37,10 @@ def test_given_authored_sensors_when_browsing_then_lifecycle_is_visible_and_oper
     running_row: Locator = page.get_by_test_id(f"sensor-row-{test_case.expected_running_sensor}")
     expect(running_row).to_be_visible()
     expect(running_row).to_contain_text("Running")
+    assert white_space_when_one_line_rule_loads_last(
+        page=page,
+        lines=running_row.get_by_text(test_case.expected_running_description, exact=True),
+    ) == ["normal"]
 
     paused_row: Locator = page.get_by_test_id(f"sensor-row-{test_case.expected_paused_sensor}")
     expect(paused_row).to_contain_text("Stopped")
