@@ -208,6 +208,7 @@ class AuditResultColumnBrowserE2ETestCase:
     description: str
     served_failing_rows: int
     expected_count: str
+    served_short_model: str
     viewport_widths: tuple[int, ...]
     stacked_width: int
     table_width: int
