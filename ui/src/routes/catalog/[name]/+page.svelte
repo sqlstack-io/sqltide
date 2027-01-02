@@ -12,7 +12,10 @@
 	import AnchorBadge from '$lib/presentation/components/anchor-badge.svelte';
 	import FactRow from '$lib/presentation/components/fact-row.svelte';
 	import SpanTrack from '$lib/presentation/components/span-track.svelte';
+	import { getApp } from '$lib/api/main/project/get-app';
 	import { getProject } from '$lib/api/main/project/get-project';
+	import { modelBacking } from '$lib/catalog-view/main/model-backing';
+	import { plural } from '@sqlstack/ui-kit/counts';
 	import { createCatalogView } from '$lib/catalog-view/main/create-catalog-view';
 	import ModelDrift from '$lib/catalog-view/components/model-drift.svelte';
 	import type { Project } from '$lib/domain/types';
@@ -29,6 +32,9 @@
 	const artifacts = $derived(view.artifacts);
 	const upstream = $derived(view.upstream);
 	const downstream = $derived(view.downstream);
+	const app = getApp();
+	/** The deployment readers of this model see; null for a model built directly. */
+	const backing = $derived(model ? modelBacking(app.deployments, model.relationName) : null);
 </script>
 
 <AppTopbar title={modelName}>
@@ -229,6 +235,12 @@
 					</div>
 					<FactRow label="Kind" value={model.kind} />
 					<FactRow label="Relation" value={model.relationName} mono />
+					{#if backing}
+						<FactRow label="Backed by" value={backing.shortId} href="{base}/deployments/{backing.deploymentId}" title="Deployment {backing.deploymentId}" mono />
+						{#if backing.otherCopies}
+							<FactRow label="Also retained in" value={plural(backing.otherCopies, 'other deployment')} />
+						{/if}
+					{/if}
 					{#if model.mvRelationName}
 						<FactRow label="Writing MV" value={model.mvRelationName} mono />
 					{/if}
