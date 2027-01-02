@@ -26,6 +26,7 @@ class WarehouseHealthBrowserE2ETestCase:
 class WarehouseReadingBrowserE2ETestCase:
     description: str
     served_table_rows: int
+    served_version: str
     expected_table_rows: str
     expected_unknown_reading: str
     viewport_widths: tuple[int, ...]

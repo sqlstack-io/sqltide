@@ -116,7 +116,8 @@ def test_given_available_warehouse_health_when_navigating_ui_then_summary_and_de
             served_table_rows=123_456_789_012,
             expected_table_rows="123,456,789,012",
             expected_unknown_reading="— used of —",
-            viewport_widths=(2000, 1280, 390),
+            served_version="25.8.33.6 with a long build label",
+            viewport_widths=(2560, 2000, 1690, 1440, 1372, 1280, 390),
         )
     ],
     ids=lambda case: case.description,
@@ -138,6 +139,7 @@ def test_given_unknown_disk_size_and_a_huge_table_when_viewing_then_nothing_is_i
         disk.update({"totalBytes": None, "freeBytes": None, "unreservedBytes": None})
         for table in cast(list[dict[str, object]], health["tables"]):
             table["rows"] = test_case.served_table_rows
+        health["version"] = test_case.served_version
         route.fulfill(response=response, json=payload)
 
     page.route("**/api/state", withhold_disk_sizes)
@@ -158,6 +160,14 @@ def test_given_unknown_disk_size_and_a_huge_table_when_viewing_then_nothing_is_i
             ),
         )
         assert cut and not any(cut), f"a row total is cut at {width}px"
+        expect(page.get_by_text(test_case.served_version, exact=False)).to_be_visible()
+        facts_cut: list[bool] = cast(
+            list[bool],
+            page.locator("dl.key-values dd").evaluate_all(
+                "values => values.map((value) => value.scrollWidth > value.clientWidth)"
+            ),
+        )
+        assert facts_cut and not any(facts_cut), f"a server fact is cut at {width}px"
     assert page_errors == []
 
 

@@ -17,6 +17,7 @@
 	import { warehouseHealthNotes } from '$lib/warehouse-health/main/warehouse-health-notes';
 	import { warehouseServerFacts } from '$lib/warehouse-health/main/warehouse-server-facts';
 	import { warehouseTableGroups } from '$lib/warehouse-health/main/warehouse-table-groups';
+	import { wrappingFactRows } from '$lib/warehouse-health/main/wrapping-fact-rows';
 
 	const project: Project = getProject();
 	const health = $derived<WarehouseHealth | null>(project.warehouseHealth);
@@ -45,8 +46,8 @@
 						{/each}
 						<WarehouseCapacityTable rows={warehouseCapacityRows(health)} />
 					</Panel>
-					<Panel title="Server"><KeyValues rows={facts.server} /></Panel>
-					<Panel title="Activity now"><KeyValues rows={facts.activity} /></Panel>
+					<Panel title="Server"><KeyValues rows={wrappingFactRows(facts.server)} /></Panel>
+					<Panel title="Activity now"><KeyValues rows={wrappingFactRows(facts.activity)} /></Panel>
 				</div>
 
 				<div class="tables" class:single={tables.internal.length === 0}>
@@ -85,15 +86,18 @@
 		}
 	}
 	@container (min-width: 1100px) {
+		.tables:not(.single) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	/* Three across only where a fact list keeps a version or a memory reading on one line. */
+	@container (min-width: 1400px) {
 		/* Four equal columns, Capacity over two, so its edge lines up with the first table's under it. */
 		.top {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 		}
 		.top > :global(:first-child) {
 			grid-column: span 2;
-		}
-		.tables:not(.single) {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 	.note {
