@@ -18,6 +18,7 @@
 	import QualityAutomation from '$lib/quality-monitoring/components/quality-automation.svelte';
 	import SchedulerStatus from '$lib/quality-monitoring/components/scheduler-status.svelte';
 	import { createAuditSchedulerState } from '$lib/quality-monitoring/main/create-audit-scheduler-state.svelte';
+	import { longestCheckResult } from '$lib/quality-monitoring/main/longest-check-result';
 	import { createCheckFilter } from '$lib/quality-monitoring/main/create-check-filter.svelte';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { runCheck } from '$lib/api/main/quality/run-check';
@@ -47,6 +48,8 @@
 	const linkedTab: string | null = new URL(window.location.href).searchParams.get('tab');
 	let qualityView = $state<QualityView>(linkedTab === 'tests' || linkedTab === 'history' ? linkedTab : 'audits');
 	const checks = createCheckFilter(project, () => qualityView === 'tests');
+	const longestAuditResult = $derived<string>(longestCheckResult(checks.audits.map((audit) => audit.result)));
+	const longestTestResult = $derived<string>(longestCheckResult(checks.tests.map((test) => test.result)));
 
 	// Collapsed by default — the list is far easier to scan, and the row already
 	// carries the outcome. Expand is opt-in.
@@ -275,11 +278,11 @@
 					<span class="w-1.5 shrink-0"></span>
 					<span class="min-w-0 flex-1">Audit</span>
 					<span class="hidden w-[70px] shrink-0 lg:block @max-2xl:hidden">Kind</span>
-					<span class="hidden w-[64px] shrink-0 md:block @max-2xl:hidden">Severity</span>
+					<span class="w-[64px] shrink-0 @max-2xl:hidden">Severity</span>
 					<span class="hidden w-[170px] shrink-0 xl:block @max-2xl:hidden">Model</span>
 					<span class="w-[108px] shrink-0 text-right sm:w-[138px] @max-2xl:hidden">Schedule</span>
-					<span class="hidden w-[100px] shrink-0 text-right sm:block @max-2xl:hidden">Result</span>
-					<span class="hidden w-[96px] shrink-0 text-right lg:block @max-2xl:hidden">Last run</span>
+					<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[100px] shrink-0 whitespace-nowrap text-right @max-2xl:hidden" data-longest={longestAuditResult}><span>Result</span></span>
+					<span class="w-[96px] shrink-0 text-right @max-2xl:hidden">Last run</span>
 				</div>
 				{#each checks.audits as audit, auditIndex (audit.name)}
 					{@const failing = audit.result && !audit.result.passed}
@@ -316,7 +319,7 @@
 							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block @max-2xl:hidden">
 								{audit.generic ? 'Generic' : 'Singular'}
 							</span>
-							<span class="hidden w-[64px] shrink-0 text-[12px] md:block @max-2xl:hidden">
+							<span class="w-[64px] shrink-0 text-[12px] @max-2xl:hidden">
 								{#if failing}
 									<span style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
 										{audit.severity === 'warning' ? 'Warning' : 'Error'}
@@ -336,9 +339,17 @@
 								payload={scheduler.payload}
 								error={scheduler.error}
 							/>
-							<!-- Stacked, the result and the last run stay together: if they cannot share the schedule's line they move down as one, still at the right edge. -->
-							<span class="contents @max-2xl:ml-auto @max-2xl:flex @max-2xl:shrink-0 @max-2xl:items-center @max-2xl:gap-3">
-							<span class="hidden w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] sm:block @max-2xl:block @max-2xl:w-auto">
+							<!-- Stacked, the severity word, the result and the last run stay together: if they cannot share the schedule's line they move down as one, still at the right edge. -->
+							<span class="contents @max-2xl:ml-auto @max-2xl:flex @max-2xl:max-w-full @max-2xl:shrink-0 @max-2xl:flex-wrap @max-2xl:items-center @max-2xl:justify-end @max-2xl:gap-x-3">
+							{#if failing}
+								<!-- The Severity column is not drawn stacked, and colour alone does not tell an error from a warning. -->
+								<span class="hidden text-[12px] @max-2xl:block" style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
+									{audit.severity === 'warning' ? 'Warning' : 'Error'}
+								</span>
+							{/if}
+							<!-- Unstacked, every Result cell also holds the list's longest result, unseen, so the column is as wide as its widest result. -->
+							<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:block @max-2xl:min-w-0 @max-2xl:before:hidden" data-longest={longestAuditResult}>
+								<span>
 								{#if !audit.result}
 									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
 								{:else if audit.result.deferredUntil}
@@ -355,8 +366,9 @@
 										>· changed</span
 									>
 								{/if}
+								</span>
 							</span>
-							<span class="text-[var(--sb-text-faint)] hidden w-[96px] shrink-0 whitespace-nowrap text-right text-[12px] lg:block @max-2xl:block @max-2xl:w-auto @max-2xl:font-mono @max-2xl:text-[10.5px]"
+							<span class="text-[var(--sb-text-faint)] w-[96px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:w-auto @max-2xl:font-mono @max-2xl:text-[10.5px]"
 								>{formatAgo(audit.result?.checkedAt ?? null, project.capturedAt)}</span
 							>
 							</span>
@@ -453,7 +465,7 @@
 					<span class="w-1.5 shrink-0"></span>
 					<span class="min-w-0 flex-1">Test</span>
 					<span class="w-[200px] shrink-0 @max-2xl:hidden">Models</span>
-					<span class="w-[90px] shrink-0 text-right @max-2xl:hidden">Result</span>
+					<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[90px] shrink-0 whitespace-nowrap text-right @max-2xl:hidden" data-longest={longestTestResult}><span>Result</span></span>
 					<span class="w-[74px] shrink-0 text-right @max-2xl:hidden">Last run</span>
 				</div>
 				{#each checks.tests as test, testIndex (test.name)}
@@ -489,7 +501,8 @@
 									>{#if index < test.targets.length - 1}, {/if}
 								{/each}
 							</span>
-							<span class="w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:w-auto">
+							<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:block @max-2xl:min-w-0 @max-2xl:before:hidden" data-longest={longestTestResult}>
+								<span>
 								{#if !test.result}
 									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
 								{:else if test.result.passed}
@@ -502,6 +515,7 @@
 										>· changed</span
 									>
 								{/if}
+								</span>
 							</span>
 							<span class="text-[var(--sb-text-faint)] w-[74px] shrink-0 text-right font-mono text-[10.5px] @max-2xl:w-auto"
 								>{formatAgo(test.result?.checkedAt ?? null, project.capturedAt)}</span

@@ -9,6 +9,7 @@ from playwright.sync_api import (
     APIResponse,
     ConsoleMessage,
     Error,
+    FloatRect,
     Locator,
     Page,
     Request,
@@ -17,7 +18,10 @@ from playwright.sync_api import (
     expect,
 )
 
-from tests.e2e.src.sqltide.dev_server._test_types import QualityBrowserE2ETestCase
+from tests.e2e.src.sqltide.dev_server._test_types import (
+    AuditResultColumnBrowserE2ETestCase,
+    QualityBrowserE2ETestCase,
+)
 
 
 @pytest.mark.e2e
@@ -90,9 +94,14 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     expect(failing_row).to_contain_text("Error")
     expect(failing_row).to_contain_text("1 row")
 
-    # On a phone the closed row still says how an audit went and when it last ran.
+    # On a phone the closed row still says how an audit went and when it last ran. An error and a
+    # warning with the same count differ by a word, not only by colour.
     page.set_viewport_size({"width": 390, "height": 844})
     last_run: re.Pattern[str] = re.compile(r"^(just now|\d.*ago)$")
+    shown: str = "visible=true"
+    expect(failing_row.get_by_text("Error", exact=True).locator(shown).first).to_be_visible()
+    expect(warning_row.get_by_text("Warning", exact=True).locator(shown).first).to_be_visible()
+    expect(warning_row.get_by_text("1 row", exact=True).first).to_be_visible()
     expect(failing_row.get_by_text("1 row", exact=True).first).to_be_visible()
     expect(failing_row.get_by_text(last_run).first).to_be_visible()
     expect(passing_row.get_by_text("Passed", exact=True).first).to_be_visible()
@@ -256,3 +265,61 @@ def test_given_held_check_results_when_pages_load_then_counts_wait_for_them(
     release()
     expect(page.get_by_role("columnheader", name="Checks", exact=True)).to_be_visible()
     expect(page.get_by_text(catalog_count).first).to_be_visible()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        AuditResultColumnBrowserE2ETestCase(
+            description="a failing count in the millions on a changed audit clears Last run",
+            served_failing_rows=1_234_567,
+            expected_count="1,234,567 rows",
+            viewport_widths=(1024, 1280, 2000),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_huge_failing_count_on_changed_audit_when_viewing_then_result_clears_last_run(
+    test_case: AuditResultColumnBrowserE2ETestCase,
+    running_quality_browser_server: tuple[str, str, tuple[str, str, str], Path],
+    page: Page,
+) -> None:
+    base_url, _database, audit_names, _log_path = running_quality_browser_server
+    failing_name: str = audit_names[2]
+
+    def serve_huge_count(route: Route) -> None:
+        # A conditional request is answered with an empty 304, so ask for the whole answer.
+        headers: dict[str, str] = dict(route.request.headers)
+        headers.pop("if-none-match", None)
+        headers.pop("if-modified-since", None)
+        response: APIResponse = route.fetch(headers=headers)
+        records: list[dict[str, object]] = response.json()
+        by_name: dict[str, dict[str, object]] = {str(record["name"]): record for record in records}
+        by_name[failing_name].update(
+            failureCount=test_case.served_failing_rows, driftReasons=["definition_changed"]
+        )
+        route.fulfill(response=response, json=records)
+
+    page.route("**/api/checks/status", serve_huge_count)
+    page.set_viewport_size({"width": test_case.viewport_widths[0], "height": 900})
+    page.goto(f"{base_url}/quality", wait_until="domcontentloaded", timeout=30_000)
+
+    failing_row: Locator = page.locator(f'[data-quality-name="{failing_name}"]')
+    count: Locator = failing_row.get_by_text(test_case.expected_count, exact=True)
+    changed: Locator = failing_row.get_by_text("· changed", exact=True)
+    last_run: Locator = failing_row.get_by_text(re.compile(r"^(just now|\d.*ago)$"))
+    expect(count).to_be_visible()
+    for width in test_case.viewport_widths:
+        page.set_viewport_size({"width": width, "height": 900})
+        count_box: FloatRect | None = count.bounding_box()
+        changed_box: FloatRect | None = changed.bounding_box()
+        last_run_box: FloatRect | None = last_run.bounding_box()
+        assert count_box is not None
+        assert changed_box is not None
+        assert last_run_box is not None
+        # The count and its unit share one line with the mark, which ends before Last run starts.
+        assert count_box["height"] == changed_box["height"], width
+        assert abs(count_box["y"] - changed_box["y"]) < 1, width
+        assert changed_box["x"] + changed_box["width"] <= last_run_box["x"], width
