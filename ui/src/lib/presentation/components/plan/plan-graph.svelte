@@ -38,6 +38,7 @@
 	/** The zoom buttons stand in a column at the canvas's corner; a shorter canvas would have them cover a card. */
 	const CONTROLS_ROOM: number = 240;
 	let width = $state<number>(0);
+	let boxHeight = $state<number>(0);
 
 	/**
 	 * The lineage graph cut down to the plan.
@@ -186,11 +187,17 @@
 	// attribute only fires on init. Without this the graph keeps the previous
 	// selection's pan and zoom, so a narrower plan lands off-screen.
 	//
+	// The box's own size is part of the key. A one-row graph is as tall at a phone's
+	// width as on a desktop, so a window made narrower would otherwise keep the wide
+	// window's zoom and push its last cards past the edge.
+	//
 	// A plain variable, not $state: comparing against it inside the effect would
 	// otherwise make the effect depend on its own write.
 	let fittedSalt: string | null = null;
 	$effect(() => {
-		const key: string = `${salt}:${height}:${readable}`;
+		// Until the box is measured there is no size to fit to.
+		if (!width) return;
+		const key: string = `${salt}:${width}:${boxHeight}:${height}:${readable}`;
 		if (key === fittedSalt) return;
 		const first: boolean = fittedSalt === null;
 		fittedSalt = key;
@@ -204,7 +211,7 @@
 	});
 </script>
 
-<div class="w-full" class:h-full={fill} bind:clientWidth={width}>
+<div class="w-full" class:h-full={fill} bind:clientWidth={width} bind:clientHeight={boxHeight}>
 <div class={fill ? 'flex h-full flex-col' : 'framed flex flex-col'} class:short={!fill && height < CONTROLS_ROOM} style:display={readable ? undefined : 'none'} data-testid="plan-graph">
 	{#if graph.nodes.length === 0}
 		<div class="text-muted-foreground grid place-items-center py-6 font-mono text-[11.5px]">
