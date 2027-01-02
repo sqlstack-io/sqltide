@@ -1721,6 +1721,7 @@ RUN_INVOCATION_COLUMNS: tuple[str, ...] = (
     "error_message",
     "summary_json",
     "tool_version",
+    "deployment_id",
 )
 RUN_EVENT_COLUMNS: str = (
     "invocation_id, sequence, toString(emitted_at) AS emitted_at, event_kind, "
@@ -1768,7 +1769,8 @@ def terminal_runs_query(*, limit: int | None, scheduled: bool) -> str:
     return (
         "SELECT invocation_id, project_identity, command, mode, outcome, exit_code, "
         "toString(started_at) AS started_at, toString(completed_at) AS completed_at, "
-        "duration_ms, selected_node_count, error_message, summary_json, tool_version "
+        "duration_ms, selected_node_count, error_message, summary_json, tool_version, "
+        "deployment_id "
         f"FROM `analytics`.`_sqltide_invocations` WHERE {_TERMINAL_RUN_SCOPES[scheduled]} "
         f"ORDER BY started_at DESC LIMIT 1 BY invocation_id LIMIT {limit}"
     )
@@ -1793,6 +1795,7 @@ def terminal_run_result(
                 None,
                 "{}",
                 "0.26.4",
+                None,
             ),
         ),
         column_names=RUN_INVOCATION_COLUMNS,

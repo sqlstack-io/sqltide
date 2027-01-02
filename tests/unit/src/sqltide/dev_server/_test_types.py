@@ -486,6 +486,8 @@ class RunDurationDerivationTestCase:
 class RunDetailHistoryTestCase:
     description: str
     invocation_id: str
+    mode: str
+    deployment_id: str | None
     expected_status: str
     expected_found: bool
 

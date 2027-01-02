@@ -16,8 +16,8 @@
 	import { buildRunPresentation } from '$lib/run-presentation/main/build-run-presentation';
 	import { labelRunStepId } from '$lib/run-presentation/main/label-run-step-id';
 	import { createRunDetail } from '$lib/run-presentation/main/create-run-detail';
-	import type { RunPresentation } from '$lib/run-presentation/types';
 	import DestructionRecoveryAction from './destruction-recovery-action.svelte';
+	import RunDeployment from './run-deployment.svelte';
 	import RunTitle from './run-title.svelte';
 
 	const project: Project = getProject();
@@ -36,7 +36,7 @@
 		return (): void => detail.stop();
 	});
 
-	const presentation = $derived<RunPresentation>(
+	const presentation = $derived<ReturnType<typeof buildRunPresentation>>(
 		buildRunPresentation({
 			project,
 			events: detail.view.events,
@@ -176,6 +176,7 @@
 			</span>
 		{/if}
 	</div>
+	<RunDeployment deploymentId={detail.view.deploymentId} />
 	{#if status === 'unresponsive' || status === 'presumed_failed'}
 		<div class="border-b border-border px-[18px] py-2 font-mono text-[11px]" style:color="var(--sb-warning)">
 			{status === 'presumed_failed' ? 'Presumed failed' : 'Unresponsive'} — no signal for

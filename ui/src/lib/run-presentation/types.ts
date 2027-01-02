@@ -39,6 +39,8 @@ export type RunDetailView = {
 	lastSignalAgeSeconds: number | null;
 	statementProgress: RunEventFeed['statementProgress'];
 	record: RunRecord | null;
+	/** The deployment the run staged, once the run has ended and recorded it. */
+	deploymentId: string | null;
 	commandLine: string;
 	loadError: string | null;
 	cancellationError: string | null;

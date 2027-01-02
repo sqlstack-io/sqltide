@@ -216,8 +216,8 @@ def test_given_old_failed_destruction_when_reading_exact_run_then_complete_summa
     invocation_query: str = (
         "SELECT invocation_id, project_identity, command, mode, outcome, exit_code, "
         "toString(started_at) AS started_at, toString(completed_at) AS completed_at, "
-        "duration_ms, selected_node_count, error_message, summary_json, tool_version "
-        "FROM `analytics`.`_sqltide_invocations` "
+        "duration_ms, selected_node_count, error_message, summary_json, tool_version, "
+        "deployment_id FROM `analytics`.`_sqltide_invocations` "
         f"WHERE invocation_id = '{test_case.invocation_id}' ORDER BY started_at DESC "
         "LIMIT 1 BY invocation_id"
     )
@@ -243,6 +243,7 @@ def test_given_old_failed_destruction_when_reading_exact_run_then_complete_summa
                         '{"operationKind":"destroy_pipelines","originalSelection":["orders"],'
                         '"includedDependentPipelines":[]}',
                         "0.28.3",
+                        None,
                     ),
                 ),
                 column_names=(
@@ -259,6 +260,7 @@ def test_given_old_failed_destruction_when_reading_exact_run_then_complete_summa
                     "error_message",
                     "summary_json",
                     "tool_version",
+                    "deployment_id",
                 ),
             ),
         },
@@ -927,9 +929,19 @@ def test_given_event_stream_timestamps_when_deriving_duration_then_uses_correct_
         RunDetailHistoryTestCase(
             description="terminal detail remains available outside the run-list window",
             invocation_id="old-invocation",
+            mode="direct",
+            deployment_id=None,
             expected_status="succeeded",
             expected_found=True,
-        )
+        ),
+        RunDetailHistoryTestCase(
+            description="a virtual build's detail names the deployment it staged",
+            invocation_id="old-virtual-invocation",
+            mode="virtual_environment",
+            deployment_id="20260101T000000Z_0a1b2c",
+            expected_status="succeeded",
+            expected_found=True,
+        ),
     ],
     ids=lambda case: case.description,
 )
@@ -943,8 +955,8 @@ def test_given_old_terminal_run_when_reading_detail_then_status_is_not_limited_b
     invocation_query: str = (
         "SELECT invocation_id, project_identity, command, mode, outcome, exit_code, "
         "toString(started_at) AS started_at, toString(completed_at) AS completed_at, "
-        "duration_ms, selected_node_count, error_message, summary_json, tool_version "
-        "FROM `analytics`.`_sqltide_invocations` "
+        "duration_ms, selected_node_count, error_message, summary_json, tool_version, "
+        "deployment_id FROM `analytics`.`_sqltide_invocations` "
         f"WHERE invocation_id = '{test_case.invocation_id}' ORDER BY started_at DESC "
         "LIMIT 1 BY invocation_id"
     )
@@ -963,7 +975,7 @@ def test_given_old_terminal_run_when_reading_detail_then_status_is_not_limited_b
                         test_case.invocation_id,
                         "project",
                         "build",
-                        "direct",
+                        test_case.mode,
                         "succeeded",
                         0,
                         "2026-01-01 00:00:00.000",
@@ -973,6 +985,7 @@ def test_given_old_terminal_run_when_reading_detail_then_status_is_not_limited_b
                         None,
                         "{}",
                         "0.7.0",
+                        test_case.deployment_id,
                     ),
                 ),
                 column_names=(
@@ -989,6 +1002,7 @@ def test_given_old_terminal_run_when_reading_detail_then_status_is_not_limited_b
                     "error_message",
                     "summary_json",
                     "tool_version",
+                    "deployment_id",
                 ),
             ),
             event_table_query: AdapterQueryResult(rows=((0,),), column_names=("present",)),
@@ -1003,6 +1017,7 @@ def test_given_old_terminal_run_when_reading_detail_then_status_is_not_limited_b
 
     assert payload["status"] == test_case.expected_status
     assert payload["found"] is test_case.expected_found
+    assert payload["deploymentId"] == test_case.deployment_id
 
 
 @pytest.mark.parametrize(
