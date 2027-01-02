@@ -204,6 +204,14 @@ class QualityBrowserE2ETestCase:
 
 
 @dataclass(frozen=True)
+class AuditResultColumnBrowserE2ETestCase:
+    description: str
+    served_failing_rows: int
+    expected_count: str
+    viewport_widths: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class CompleteStreamingBrowserE2ETestCase:
     description: str
     message_key: str
