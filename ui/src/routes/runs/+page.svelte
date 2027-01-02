@@ -230,7 +230,8 @@
 	.command {
 		overflow-wrap: anywhere;
 	}
-	.wraps {
+	/* Two classes, so this beats the shared list's one-line rule whichever stylesheet loads last. */
+	.cell-desc.wraps {
 		white-space: normal;
 	}
 </style>

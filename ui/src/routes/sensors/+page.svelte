@@ -165,7 +165,8 @@
 
 <style>
 	/* A sensor's description is shown nowhere else, so it wraps rather than ending in an ellipsis. */
-	.description {
+	/* Two classes, so this beats the shared list's one-line rule whichever stylesheet loads last. */
+	.cell-desc.description {
 		white-space: normal;
 	}
 	.notes {
