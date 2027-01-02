@@ -9,10 +9,16 @@ function projectOf(pipelines: Record<string, Model['status'][]>): Project {
 }
 
 describe('pipelineStatusRows', () => {
-	it('given models in every state, when a pipeline is counted, then each state has its count and unmonitored models count in the total only', () => {
+	it('given models in every state, when a pipeline is counted, then each state has its count and unmonitored models are named outside the total', () => {
 		const rows: FolderRows = pipelineStatusRows(projectOf({ orders: ['fresh', 'fresh', 'fresh', 'drift', 'lagging', 'lagging', 'stalled', 'unknown', 'unknown'] }));
 
-		expect(rows.rows).toEqual([{ group: 'orders', total: 9, current: 3, changed: 1, behind: 2, failed: 1, href: '/pipelines/orders' }]);
+		expect(rows.rows).toEqual([{ group: 'orders', total: 7, current: 3, changed: 1, behind: 2, failed: 1, excluded: { count: 2, label: 'not monitored' }, href: '/pipelines/orders' }]);
+	});
+
+	it('given a pipeline whose monitored models are all fresh, when it is counted, then fresh equals the total', () => {
+		const [row] = pipelineStatusRows(projectOf({ orders: ['fresh', 'fresh', 'unknown'] })).rows;
+
+		expect([row.current, row.total, row.excluded?.count]).toEqual([2, 2, 1]);
 	});
 
 	it('given some pipelines with late or changed models, when they are listed, then those come first, worst first, and the rest by name', () => {
@@ -41,6 +47,8 @@ describe('pipelineStatusRows', () => {
 		const rows: FolderRows = pipelineStatusRows(projectOf({ orders: ['fresh'] }));
 
 		expect(rows.by).toBe('Pipeline');
+		expect(rows.headingLink).toEqual({ href: '/pipelines', label: 'Open pipelines' });
+		expect(rows.rowTitle?.(rows.rows[0])).toBe('Open orders');
 		expect([rows.statuses?.current.label, rows.statuses?.changed.label, rows.statuses?.behind.label, rows.statuses?.failed.label]).toEqual(['Fresh', 'Drift', 'Lagging', 'Stalled']);
 	});
 });

@@ -2,7 +2,6 @@
 	// Ingest, source by source: what is not moving first. Stuck consumers and dead letters sit above the sources.
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import { base } from '$app/paths';
 	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import type { projectHealthSummary } from '$lib/domain/main/summaries/project-health-summary';
@@ -28,10 +27,8 @@
 	const ingestTone = $derived(INGEST_STATE_TONE[ingest.state]);
 </script>
 
-<section data-testid="ingest-by-source">
-<Panel title="Ingest by source">
-	{#snippet actions()}
-		<span class="text-muted-foreground flex flex-wrap items-center justify-end gap-x-2 text-[12px]">
+<div data-testid="ingest-by-source">
+		<div class="text-muted-foreground flex flex-wrap items-center gap-x-2 border-b border-[var(--border-subtle)] px-4 py-2.5 text-[12px]">
 		<strong class="font-medium" style:color={ingestTone}>{ingestLabel}</strong>
 		<span>{formatRate(totalThroughput)}</span>
 		{#if ingest.polling !== null}<span>{ingest.polling}/{ingest.materialized} live polling</span>{/if}
@@ -45,10 +42,9 @@
 		{:else if deadLetters.state === 'present'}
 			<span>{deadLetters.total} dead letters 24h</span>
 		{/if}
-		</span>
-	{/snippet}
+		</div>
 	{#if deadLetters.state === 'present'}
-		<ul class="mb-2 space-y-1 text-[12px]" data-testid="dead-letters">
+		<ul class="space-y-1 px-4 pt-3 text-[12px]" data-testid="dead-letters">
 			{#each deadLetters.models as model (model.modelName)}
 				<li class="flex flex-col gap-0.5">
 					<span>
@@ -62,7 +58,7 @@
 	{/if}
 
 	{#if ingest.stuckConsumers.length}
-		<div class="mb-2 overflow-hidden rounded-[4px] border border-[var(--sb-error)]">
+		<div class="mx-4 mt-3 overflow-hidden rounded-[4px] border border-[var(--sb-error)]">
 			{#each ingest.stuckConsumers as consumer (consumer.table)}
 				<div class="border-b border-[var(--border-subtle)] px-3.5 py-2 last:border-b-0">
 					<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px]">
@@ -84,10 +80,10 @@
 
 	<!-- Sorted oldest-arrival-first and capped, so this holds up at 20+ sources:
 	     the question is "what is not moving", not "list everything". -->
-	<div class="@container overflow-hidden rounded-[4px] border border-border">
+	<div class="@container">
 		{#each visibleSources as source (source.name)}
 			<div
-				class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border-subtle)] px-3.5 py-2 last:border-b-0"
+				class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border-subtle)] px-4 py-2.5 last:border-b-0"
 			>
 				<div class="w-[168px] shrink-0">
 					<a
@@ -185,5 +181,4 @@
 			</div>
 		{/if}
 	</div>
-</Panel>
-</section>
+</div>

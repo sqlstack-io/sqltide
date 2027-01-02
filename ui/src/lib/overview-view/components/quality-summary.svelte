@@ -1,6 +1,5 @@
 <script lang="ts">
 	// Audits and tests as counts, with the audit that fails on the most rows.
-	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import { base } from '$app/paths';
 	import { auditCounts } from '$lib/domain/main/quality/audit-counts';
 	import { testCounts } from '$lib/domain/main/quality/test-counts';
@@ -17,9 +16,7 @@
 	);
 </script>
 
-<Panel title="Quality" note={checkedAt ? `Audits checked ${formatAgo(checkedAt, project.capturedAt)}` : undefined}>
-	{#snippet actions()}<a href="{base}/quality" class="text-primary text-[12.5px] font-medium whitespace-nowrap hover:underline">Open Quality →</a>{/snippet}
-	<div class="rounded-[4px] border border-border p-3.5">
+	<div class="px-4 py-3.5">
 		<div class="grid grid-cols-2 gap-4">
 			<div>
 				<div class="text-muted-foreground pb-1 text-[12px] font-medium">Audits</div>
@@ -87,5 +84,8 @@
 				</div>
 			</div>
 		{/if}
+		<div class="mt-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[12px]">
+			<a href="{base}/quality" class="text-primary text-[12.5px] font-medium whitespace-nowrap hover:underline">Open Quality →</a>
+			{#if checkedAt}<span class="text-muted-foreground">Audits checked {formatAgo(checkedAt, project.capturedAt)}</span>{/if}
+		</div>
 	</div>
-</Panel>

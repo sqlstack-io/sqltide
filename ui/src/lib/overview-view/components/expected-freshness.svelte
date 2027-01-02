@@ -1,7 +1,6 @@
 <script lang="ts">
 	// How many models meet their freshness policy, and the ones that do not.
 	import { plural } from '@sqlstack/ui-kit/counts';
-	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import { base } from '$app/paths';
 	import type { projectHealthSummary } from '$lib/domain/main/summaries/project-health-summary';
 	import type { Project } from '$lib/domain/types';
@@ -21,8 +20,7 @@
 	]);
 </script>
 
-<Panel title="Expected freshness" note={plural(freshness.total, 'model')}>
-	<div class="rounded-[4px] border border-border p-3.5">
+	<div class="px-4 py-3.5">
 		{#if freshness.monitored === 0}
 			<div class="text-[13px] font-medium">Not configured</div>
 			<div class="text-muted-foreground mt-1 text-[12px]">
@@ -43,6 +41,7 @@
 			{#each segments as segment (segment.label)}
 				<span class="flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-[2px]" style:background={segment.tone}></span>{segment.count} {segment.label}</span>
 			{/each}
+			<span class="text-muted-foreground ml-auto">{plural(freshness.total, 'model')}</span>
 		</div>
 
 		{#if freshness.offenders.length}
@@ -71,4 +70,3 @@
 		{/if}
 		{/if}
 	</div>
-</Panel>

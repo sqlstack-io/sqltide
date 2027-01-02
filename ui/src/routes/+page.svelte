@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The Overview on DagNet's shared view: what needs attention, four figures and each pipeline's state. SQLTide's own
 	// sections follow the pipelines: ingest by source, the warehouse, expected freshness and quality.
+	import type { Snippet } from 'svelte';
 	import Overview from '@sqlstack/dagnet-ui/overview.svelte';
 	import type { AttentionRow, FolderRows } from '@sqlstack/dagnet-ui/overview';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
@@ -55,7 +56,7 @@
 	{#snippet metrics()}
 		<OverviewMetrics {project} {summary} />
 	{/snippet}
-	{#snippet afterFolders()}
-		<OverviewSections {project} {summary} />
+	{#snippet afterFolders(panel: Snippet<[string, Snippet]>)}
+		<OverviewSections {project} {summary} {panel} />
 	{/snippet}
 </Overview>
