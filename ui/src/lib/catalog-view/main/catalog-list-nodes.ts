@@ -2,6 +2,7 @@ import type { CatalogNode } from '@sqlstack/dagnet-ui/catalog/types';
 import { auditCounts } from '$lib/domain/main/quality/audit-counts';
 import { auditsForModel } from '$lib/domain/main/quality/audits-for-model';
 import type { AnchorState, Model, Project } from '$lib/domain/types';
+import { parseUtc } from '$lib/formatting/main/parse-utc';
 
 /** A model as the shared catalog list draws it, with the replay state the page's own filter reads. */
 export type CatalogListNode = CatalogNode & { anchor: AnchorState };
@@ -40,7 +41,8 @@ export function catalogListNodes(project: Project): CatalogListNode[] {
 			sourceFreshness: null,
 			checks: project.checkResultsArrived ? { total: counts.total, passing: counts.passing, warning: counts.warning, failing: counts.failing } : null,
 			status: null,
-			statusAt: model.live.newestRowAt,
+			// The warehouse writes its clock without a zone; the shared list reads ISO instants.
+			statusAt: model.live.newestRowAt ? parseUtc(model.live.newestRowAt).toISOString() : null,
 			anchor: model.anchor
 		};
 	});

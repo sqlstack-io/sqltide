@@ -241,7 +241,7 @@ def test_given_held_check_results_when_pages_load_then_counts_wait_for_them(
     # The Catalog list has no Checks column until the results arrive; then a row reads "1 / 3".
     catalog_count: re.Pattern[str] = re.compile(r"^\d+ / \d+$")
     load_held("/catalog")
-    expect(page.get_by_role("link", name=re.compile(r".+")).first).to_be_visible()
+    expect(page.get_by_role("columnheader", name="Name", exact=True)).to_be_visible()
     expect(page.get_by_role("columnheader", name="Checks", exact=True)).to_have_count(0)
     expect(page.get_by_text(catalog_count)).to_have_count(0)
     release()

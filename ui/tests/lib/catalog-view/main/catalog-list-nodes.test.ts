@@ -14,7 +14,7 @@ function model(name: string, kind: string, isAggregate: boolean): unknown {
 		refs: [{ name: 'order_events', type: 'driving_input', isSource: false }],
 		columns: [{ name: 'order_id' }, { name: 'quantity' }],
 		anchor: isAggregate ? 'aggregate' : 'eligible',
-		live: { newestRowAt: '2027-01-01T10:00:00Z' }
+		live: { newestRowAt: '2027-01-01 10:00:00.250' }
 	};
 }
 
@@ -37,7 +37,7 @@ describe('catalogListNodes', () => {
 			['orders_daily', 'aggregate', 'Aggregate'],
 			['orders_report', 'view', 'Terminal view']
 		]);
-		expect(nodes[0]).toMatchObject({ group: 'pl__orders', statusAt: '2027-01-01T10:00:00Z', columnCount: 2, upstream: ['order_events'], anchor: 'eligible' });
+		expect(nodes[0]).toMatchObject({ group: 'pl__orders', statusAt: '2027-01-01T10:00:00.250Z', columnCount: 2, upstream: ['order_events'], anchor: 'eligible' });
 	});
 
 	it('given a model, when it is listed, then the search can find it by its relation, pipeline and engine', () => {

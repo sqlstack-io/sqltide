@@ -13,6 +13,7 @@
 	import { CATALOG_REPLAY_LABEL, CATALOG_STATUS_CHOICES } from '$lib/catalog-view/constants';
 	import { catalogListHost } from '$lib/catalog-view/main/catalog-list-host';
 	import { catalogListNodes, type CatalogListNode } from '$lib/catalog-view/main/catalog-list-nodes';
+	import { catalogPlanLink } from '$lib/catalog-view/main/catalog-plan-link';
 	import type { AnchorState, Project } from '$lib/domain/types';
 	import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
@@ -47,7 +48,7 @@
 			if ((event.target as HTMLElement).closest('a, button')) return;
 			void goto(`${base}${path}`);
 		},
-		now: () => Date.parse(project.capturedAt),
+		capturedAt: () => project.capturedAt,
 		catalog,
 		statusOf: (name: string) => {
 			const status: string | undefined = statusByModel.get(name);
@@ -63,11 +64,12 @@
 {/snippet}
 
 <CatalogList {host}>
-	{#snippet topbar({ shown, narrowed })}
+	{#snippet topbar({ selection, shown, narrowed })}
 		<AppTopbar title="Catalog">
 			{#if canBuild}
-				<!-- The plan of exactly the models listed, as SQLBuild's Execute; with nothing narrowed, of the whole project. -->
-				<Button variant="default" href={planCommandHref({ select: narrowed ? shown.map((node) => `model:${node.key}`) : [] })}>
+				<!-- The plan for the models listed, as SQLBuild's Execute; with nothing narrowed, for the selection or the whole project. -->
+				{@const link = catalogPlanLink(selection, shown, narrowed)}
+				<Button variant="default" disabled={link === null} href={link ? planCommandHref(link) : '#'}>
 					<PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${shown.length}` : ''}
 				</Button>
 			{/if}
