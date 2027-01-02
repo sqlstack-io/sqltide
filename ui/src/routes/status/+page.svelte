@@ -1,5 +1,4 @@
 <script lang="ts">
-	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { fallbackLabel } from '$lib/status/main/fallback-label';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { formatTimestamp } from '$lib/formatting/main/format-timestamp';
@@ -9,11 +8,25 @@
 	import { getApp } from '$lib/api/main/project/get-app';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { formatClock } from '$lib/formatting/main/format-clock';
+	import HealthTable from '@sqlstack/dagnet-ui/health-table.svelte';
+	import { healthParts } from '$lib/status/main/health-parts';
+	import { createAuditSchedulerState } from '$lib/quality-monitoring/main/create-audit-scheduler-state.svelte';
+	import { createSensorsState } from '$lib/sensor-automation/main/create-sensors-state.svelte';
 
 	const app = getApp();
 	const project = getProject();
 	const status = $derived(app.status);
 	const timingEntries = $derived(Object.entries(status?.timings ?? {}));
+	const scheduler = createAuditSchedulerState();
+	const sensors = createSensorsState();
+	$effect(() => scheduler.start());
+	$effect(() => sensors.start());
+	let now = $state<number>(Date.now());
+	$effect(() => {
+		const timer: ReturnType<typeof setInterval> = setInterval(() => (now = Date.now()), 15_000);
+		return () => clearInterval(timer);
+	});
+	const parts = $derived(status ? healthParts(status, scheduler.payload, sensors.payload?.health ?? null) : []);
 	/** A timing's API name in words: `compileInputsMs` reads "Compile inputs". */
 	const timingLabel = (name: string) =>
 		fallbackLabel(name.replace(/Ms$/, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`));
@@ -22,16 +35,15 @@
 <AppTopbar title="Status" />
 
 <div class="min-h-0 flex-1 overflow-y-auto px-[18px] py-4">
+	{#if status}
+		<div class="mb-4">
+			<HealthTable {now} report={{ server: { version: status.toolVersion, startedAt: status.startedAt ?? '' }, components: parts }} />
+		</div>
+	{/if}
 	<div class="grid max-w-[1040px] grid-cols-1 gap-4 md:grid-cols-2">
 		<div class="rounded-[4px] border border-border p-4">
 			<div class="text-muted-foreground pb-2 text-[12px] font-medium">
 				Project compile
-			</div>
-			<div class="pb-3">
-				<StatusLabel
-					tone={status?.state === 'ok' ? 'var(--sb-success)' : 'var(--sb-error)'}
-					label={status?.state === 'ok' ? 'Compiled' : fallbackLabel(status?.state ?? 'unknown')}
-				/>
 			</div>
 			<FactRow label="Version" value={status?.toolVersion ?? '—'} />
 			<FactRow label="Compiled at" value={formatTimestamp(status?.compiledAt ?? null)} />
@@ -44,12 +56,6 @@
 		<div class="rounded-[4px] border border-border p-4">
 			<div class="text-muted-foreground pb-2 text-[12px] font-medium">
 				Warehouse
-			</div>
-			<div class="pb-3">
-				<StatusLabel
-					tone={status?.warehouseConnected ? 'var(--sb-success)' : 'var(--sb-error)'}
-					label={status?.warehouseConnected ? 'Connected' : 'Unreachable'}
-				/>
 			</div>
 			<FactRow label="Adapter" value={project.adapter} />
 			<FactRow label="Database" value={project.database} />

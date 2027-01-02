@@ -27,8 +27,10 @@ from tests.unit.src.sqltide.dev_server._test_types import (
     SnapshotRefreshPerformanceTestCase,
     StateRouteErrorTestCase,
     StatusEndpointTestCase,
+    StatusSinceTestCase,
 )
 from tests.unit.src.sqltide.dev_server.helpers import (
+    SettableClock,
     break_project_compile,
     build_assigned_proxy_message_client,
     build_assigned_proxy_quality_client,
@@ -420,6 +422,92 @@ def test_given_broken_project_when_reloading_then_reports_failure_location(
     retained_definitions: NativeResponse = client.get("/api/definitions")
     assert retained_definitions.status_code == 200
     assert retained_definitions.json()["versionKey"] == first_version
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        StatusSinceTestCase(
+            description="since moves with the compile's state; last success and start time hold",
+            expected_started_at="2027-03-01T09:00:00+00:00",
+            expected_compiles=(
+                (
+                    "ok",
+                    "2027-03-01T08:55:00+00:00",
+                    "2027-03-01T08:55:00+00:00",
+                    "2027-03-01T08:55:00+00:00",
+                ),
+                (
+                    "ok",
+                    "2027-03-01T08:55:00+00:00",
+                    "2027-03-01T09:02:00+00:00",
+                    "2027-03-01T09:02:00+00:00",
+                ),
+                (
+                    "failing",
+                    "2027-03-01T09:05:00+00:00",
+                    "2027-03-01T09:02:00+00:00",
+                    "2027-03-01T09:05:00+00:00",
+                ),
+                (
+                    "failing",
+                    "2027-03-01T09:05:00+00:00",
+                    "2027-03-01T09:02:00+00:00",
+                    "2027-03-01T09:06:00+00:00",
+                ),
+                (
+                    "ok",
+                    "2027-03-01T09:10:00+00:00",
+                    "2027-03-01T09:10:00+00:00",
+                    "2027-03-01T09:10:00+00:00",
+                ),
+            ),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_compile_that_fails_then_recovers_when_reading_status_then_since_follows_its_state(
+    test_case: StatusSinceTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    statuses: list[dict] = []
+
+    with patch("datetime.datetime", SettableClock):
+        SettableClock.moment = "2027-03-01T08:55:00+00:00"
+        state: DevServerState = DevServerState(
+            run_compile=build_compile_callable(project_dir=tmp_path)
+        )
+        state.current()
+        SettableClock.moment = "2027-03-01T09:00:00+00:00"
+        client: NativeTestClient = NativeTestClient(
+            create_dev_app(state=state, project_dir=tmp_path)
+        )
+        statuses.append(client.get("/api/status").json())
+        SettableClock.moment = "2027-03-01T09:02:00+00:00"
+        statuses.append(client.post("/api/reload").json())
+        break_project_compile(project_dir=tmp_path)
+        SettableClock.moment = "2027-03-01T09:05:00+00:00"
+        statuses.append(client.post("/api/reload").json())
+        SettableClock.moment = "2027-03-01T09:06:00+00:00"
+        statuses.append(client.post("/api/reload").json())
+        (tmp_path / "pipelines" / "order_events" / "broken.sql").unlink()
+        SettableClock.moment = "2027-03-01T09:10:00+00:00"
+        statuses.append(client.post("/api/reload").json())
+
+    assert {status["server"]["startedAt"] for status in statuses} == {test_case.expected_started_at}
+    assert (
+        tuple(
+            (
+                status["compile"]["state"],
+                status["compile"]["since"],
+                status["compile"]["lastSuccessAt"],
+                status["compile"]["compiledAt"],
+            )
+            for status in statuses
+        )
+        == test_case.expected_compiles
+    )
 
 
 @pytest.mark.parametrize(

@@ -3,7 +3,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
+from typing import ClassVar, cast
 from unittest.mock import MagicMock
 
 import sqltide._native as _native
@@ -96,6 +96,16 @@ from tests.unit.src.sqltide.compiler.discovery._helpers.load.helpers import (
     write_project_configuration_and_source,
 )
 from tests.unit.src.sqltide.dev_server._helpers.server.helpers import NativeTestClient
+
+
+class SettableClock(datetime):
+    """A `datetime` whose `now` is the moment a test last set. Patch it over `datetime.datetime`."""
+
+    moment: ClassVar[str] = "2027-03-01T09:00:00+00:00"
+
+    @classmethod
+    def now(cls, tz: object = None) -> "SettableClock":
+        return cls.fromisoformat(cls.moment)
 
 
 def changed_storage_identity(identity: dict[str, object]) -> str:

@@ -188,27 +188,25 @@ fn status_payload<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let py: Python<'py> = call.py;
     let warehouse_status = warehouse(call).call_method0("status")?;
+    let compile_health = state(call).call_method0("health")?;
     invoke(
         py,
         COMPILE_RUNNER,
         "build_status_payload",
-        py_kwargs!(py; outcome = outcome, warehouse_status = warehouse_status)?,
+        py_kwargs!(py;
+            outcome = outcome,
+            warehouse_status = warehouse_status,
+            compile_health = compile_health,
+            server_started_at = call.app.services.started_at.as_str(),
+        )?,
     )
 }
 
 // Status, state and project routes.
 
 fn read_status(call: &Call<'_, '_>) -> Outcome<HttpReply> {
-    let py: Python<'_> = call.py;
-    let warehouse_status = warehouse(call).call_method0("status")?;
     let outcome = state(call).call_method0("current")?;
-    let payload = invoke(
-        py,
-        COMPILE_RUNNER,
-        "build_status_payload",
-        py_kwargs!(py; outcome = outcome, warehouse_status = warehouse_status)?,
-    )?;
-    call.payload(&payload)
+    call.payload(&status_payload(call, &outcome)?)
 }
 
 fn refresh_warehouse(call: &Call<'_, '_>) -> Outcome<HttpReply> {

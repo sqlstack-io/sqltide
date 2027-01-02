@@ -190,6 +190,13 @@ class StatusEndpointTestCase:
 
 
 @dataclass(frozen=True)
+class StatusSinceTestCase:
+    description: str
+    expected_started_at: str
+    expected_compiles: tuple[tuple[str, str, str, str], ...]
+
+
+@dataclass(frozen=True)
 class SnapshotRefreshPerformanceTestCase:
     description: str
     expected_status: int

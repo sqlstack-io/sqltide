@@ -44,6 +44,8 @@ export type SensorSchedulerHealth = {
 	backoffSeconds: number;
 	nextTickSeconds: number;
 	lastSuccessfulTick: string | null;
+	/** Since when the scheduler has been working, backing off, blocked or off; absent from a server that does not report it. */
+	since?: string | null;
 	lastEvaluatedCount: number | null;
 	leaseHeld: boolean | null;
 };

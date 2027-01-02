@@ -257,7 +257,12 @@ export function createAppState(): AppController {
 			warehouseError: (warehouse.error as string | null) ?? null,
 			warehouseState: String(warehouse.state ?? 'retrying'),
 			warehouseLastAttemptAt: (warehouse.lastAttemptAt as string | null) ?? null,
-			warehouseNextAttemptAt: (warehouse.nextAttemptAt as string | null) ?? null
+			warehouseNextAttemptAt: (warehouse.nextAttemptAt as string | null) ?? null,
+			startedAt: ((payload.server as Record<string, unknown> | undefined)?.startedAt as string | null) ?? null,
+			compileSince: (compile.since as string | null) ?? null,
+			compileLastSuccessAt: (compile.lastSuccessAt as string | null) ?? null,
+			warehouseSince: (warehouse.since as string | null) ?? null,
+			warehouseLastSuccessAt: (warehouse.lastSuccessAt as string | null) ?? null
 		};
 	}
 

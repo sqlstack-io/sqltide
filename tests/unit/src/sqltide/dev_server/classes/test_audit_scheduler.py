@@ -14,6 +14,7 @@ from tests.unit.src.sqltide.dev_server.classes._test_types import (
     AuditSchedulerBackoffTestCase,
     AuditSchedulerLocalRaceTestCase,
 )
+from tests.unit.src.sqltide.dev_server.helpers import SettableClock
 
 
 @pytest.mark.parametrize(
@@ -171,6 +172,9 @@ def test_given_build_starts_during_lock_wait_when_ticking_then_guard_is_rechecke
             error_message="warehouse unavailable",
             expected_initial_backoff_seconds=10.0,
             expected_result_count_after_recovery=1,
+            expected_failed_since="2027-03-01T12:00:00+00:00",
+            expected_recovered_since="2027-03-01T12:05:00+00:00",
+            expected_blocked_since="2027-03-01T12:15:00+00:00",
         )
     ],
     ids=lambda case: case.description,
@@ -206,7 +210,20 @@ def test_given_scheduler_read_error_when_warehouse_recovers_then_backoff_is_clea
             }
         ],
     }
+    blocked_payload: dict[str, object] = {
+        "enabled": True,
+        "state": "blocked",
+        "warehouseNow": "2026-08-08 12:00:00.000",
+        "audits": [],
+    }
+    healths_while_running: list[dict[str, object]] = []
+
+    def execute_and_read_health(**_arguments: object) -> int:
+        healths_while_running.append(scheduler.health())
+        return test_case.expected_result_count_after_recovery
+
     with (
+        patch("datetime.datetime", SettableClock),
         patch("time.monotonic", clock),
         patch(
             "sqltide._native.scheduler_enabled",
@@ -222,27 +239,56 @@ def test_given_scheduler_read_error_when_warehouse_recovers_then_backoff_is_clea
         ),
         patch(
             "sqltide._native.build_audit_scheduler_payload",
-            side_effect=[AdapterWarehouseError(test_case.error_message), recovered_payload],
+            side_effect=[
+                AdapterWarehouseError(test_case.error_message),
+                recovered_payload,
+                recovered_payload,
+                blocked_payload,
+                blocked_payload,
+            ],
         ) as build_payload,
         patch(
             "sqltide._native.execute_due_audits",
-            return_value=test_case.expected_result_count_after_recovery,
+            side_effect=execute_and_read_health,
         ),
     ):
+        SettableClock.moment = test_case.expected_failed_since
         with pytest.raises(AdapterWarehouseError, match=test_case.error_message):
             scheduler.tick()
         failed_health: dict[str, object] = scheduler.health()
         skipped_result: int = scheduler.tick()
         clock.return_value = test_case.expected_initial_backoff_seconds + 1
+        SettableClock.moment = test_case.expected_recovered_since
         recovered_result: int = scheduler.tick()
         recovered_health: dict[str, object] = scheduler.health()
+        SettableClock.moment = "2027-03-01T12:10:00+00:00"
+        scheduler.tick()
+        later_health: dict[str, object] = scheduler.health()
+        SettableClock.moment = test_case.expected_blocked_since
+        scheduler.tick()
+        blocked_health: dict[str, object] = scheduler.health()
+        SettableClock.moment = "2027-03-01T12:20:00+00:00"
+        scheduler.tick()
+        still_blocked_health: dict[str, object] = scheduler.health()
 
     assert failed_health["state"] == "backing_off"
+    assert failed_health["since"] == test_case.expected_failed_since
+    assert recovered_health["since"] == test_case.expected_recovered_since
+    assert later_health["since"] == test_case.expected_recovered_since
+    assert (healths_while_running[0]["state"], healths_while_running[0]["since"]) == (
+        "running",
+        test_case.expected_failed_since,
+    )
+    assert (blocked_health["state"], blocked_health["since"]) == (
+        "blocked",
+        test_case.expected_blocked_since,
+    )
+    assert still_blocked_health["since"] == test_case.expected_blocked_since
     assert failed_health["consecutiveErrors"] == 1
     assert failed_health["latestError"] == test_case.error_message
     assert failed_health["backoffSeconds"] == test_case.expected_initial_backoff_seconds
     assert skipped_result == 0
-    assert build_payload.call_count == 2
+    assert build_payload.call_count == 5
     assert recovered_result == test_case.expected_result_count_after_recovery
     assert recovered_health["consecutiveErrors"] == 0
     assert recovered_health["latestError"] is None
