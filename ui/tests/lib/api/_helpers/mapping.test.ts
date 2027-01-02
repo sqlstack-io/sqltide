@@ -194,6 +194,38 @@ describe('project mapping', () => {
 		expect(project.sources.map((source) => source.live.consumerGroupDrift)).toEqual([drift, null]);
 	});
 
+	it('given a changed model when mapped then its one status is drift, whatever its freshness', () => {
+		const project: Project = projectFromServer(
+			{
+				project: {},
+				sources: [],
+				pipelines: [],
+				models: [{ name: 'changed_view' }, { name: 'changed_and_stalled' }, { name: 'stalled' }, { name: 'plain_view' }, { name: 'fresh' }],
+				audits: [],
+				tests: [],
+				macros: []
+			},
+			{
+				capturedAt: '2026-08-23T10:00:00Z',
+				models: {
+					changed_view: { drift: true, freshness: null },
+					changed_and_stalled: { drift: true, freshness: 'stalled' },
+					stalled: { drift: false, freshness: 'stalled' },
+					plain_view: { drift: false, freshness: null },
+					fresh: { freshness: 'fresh' }
+				}
+			}
+		);
+
+		expect(project.models.map((model) => [model.name, model.status, model.live.freshness])).toEqual([
+			['changed_view', 'drift', null],
+			['changed_and_stalled', 'drift', 'stalled'],
+			['stalled', 'stalled', 'stalled'],
+			['plain_view', 'unknown', null],
+			['fresh', 'fresh', 'fresh']
+		]);
+	});
+
 	it('given warehouse health when mapped then zero and unknown measurements remain distinct', () => {
 		const project: Project = projectFromServer(
 			{
