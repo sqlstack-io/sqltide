@@ -29,11 +29,9 @@
 		</div>
 		<div class="text-muted-foreground mt-1">
 			{#if status.warehouseNextAttemptAt}
-				Next scheduled connection check: {nextAttempt}. Retry delays are capped at 30 seconds;
-				connection attempts can take longer.
+				Next connection check: {nextAttempt}.
 			{:else if status.warehouseState === 'retrying'}
-				SQLTide will keep trying in the background. Retry delays are capped at 30 seconds;
-				connection attempts can take longer.
+				Retrying in the background.
 			{:else}
 				Automatic reconnection is unavailable for this server configuration.
 			{/if}
@@ -54,6 +52,9 @@
 				<div class="mt-2 grid gap-1 rounded-[4px] border border-border bg-[var(--sb-inset)] p-2">
 					<div><span class="text-muted-foreground">Last attempt:</span> {lastAttempt}</div>
 					<div><span class="text-muted-foreground">Next attempt:</span> {nextAttempt}</div>
+					{#if status.warehouseNextAttemptAt || status.warehouseState === 'retrying'}
+						<div class="text-muted-foreground">Retry delays are capped at 30 seconds; a connection attempt can take longer.</div>
+					{/if}
 					<div class="mt-1"><ErrorView text={error} maxHeight="9rem" /></div>
 				</div>
 			</details>

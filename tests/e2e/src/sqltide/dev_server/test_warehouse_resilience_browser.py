@@ -57,9 +57,11 @@ def test_given_unreachable_warehouse_when_using_ui_then_snapshot_and_definitions
             exact=False,
         )
     ).to_be_visible()
-    expect(page.get_by_text("Retry delays are capped at 30 seconds", exact=False)).to_be_visible()
+    # How retries are paced is detail: the band says when the next check is, or that one is coming.
+    expect(page.get_by_text("Retry delays are capped at 30 seconds", exact=False)).to_be_hidden()
     technical_details: Locator = page.get_by_text("Technical details", exact=True)
     technical_details.click()
+    expect(page.get_by_text("Retry delays are capped at 30 seconds", exact=False)).to_be_visible()
     expect(page.get_by_text("Last attempt:", exact=True)).to_be_visible()
     expect(page.get_by_text("Next attempt:", exact=True)).to_be_visible()
     expect(page.get_by_role("button", name="Copy full error", exact=True)).to_be_visible()
