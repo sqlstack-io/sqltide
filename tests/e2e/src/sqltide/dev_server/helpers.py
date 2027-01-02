@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from clickhouse_connect.driver.client import Client
-from playwright.sync_api import Page
+from playwright.sync_api import Locator, Page
 
 from sqltide._native import ControlStore, DevApplication, DevServerState, create_dev_app
 from sqltide.auth.models import UserAccount
@@ -465,6 +465,21 @@ def browser_post_reload(*, page: Page) -> dict[str, object]:
         "}"
     )
     return cast(dict[str, object], page.evaluate(script))
+
+
+def white_space_when_one_line_rule_loads_last(*, page: Page, lines: Locator) -> list[str]:
+    """Read each line's white-space once the shared list's one-line rule is the last stylesheet.
+
+    A second line that must wrap has to outrank that rule. If it only ties, the stylesheet
+    that loads last decides, and the line ends in an ellipsis on some builds.
+    """
+
+    lines.first.wait_for()
+    _ = page.add_style_tag(content=".sb-list .cell-desc { white-space: nowrap; }")
+    return cast(
+        list[str],
+        lines.evaluate_all("lines => lines.map((line) => getComputedStyle(line).whiteSpace)"),
+    )
 
 
 def wait_for_scheduled_result(

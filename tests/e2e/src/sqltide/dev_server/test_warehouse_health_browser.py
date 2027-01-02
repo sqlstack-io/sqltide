@@ -20,6 +20,7 @@ from tests.e2e.src.sqltide.dev_server._test_types import (
     WarehouseHealthBrowserE2ETestCase,
     WarehouseReadingBrowserE2ETestCase,
 )
+from tests.e2e.src.sqltide.dev_server.helpers import white_space_when_one_line_rule_loads_last
 
 
 @pytest.mark.e2e
@@ -80,6 +81,10 @@ def test_given_available_warehouse_health_when_navigating_ui_then_summary_and_de
         page.get_by_label("SQLTide's own tables", exact=True).get_by_text("_sqltide_").first
     ).to_be_visible()
     expect(page.get_by_test_id("warehouse-capacity-row").first.get_by_role("meter")).to_be_visible()
+    second_lines: list[str] = white_space_when_one_line_rule_loads_last(
+        page=page, lines=page.locator("td:first-child .cell-desc")
+    )
+    assert set(second_lines) == {"normal"}
     header_style: dict[str, str] = cast(
         dict[str, str],
         largest.get_by_role("columnheader", name="Table", exact=True).evaluate(
