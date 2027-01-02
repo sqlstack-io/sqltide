@@ -420,8 +420,8 @@
 }
 
 /* ── measurement tracks ───────────────────────────────────────────────────
-   Shared by the source retention bar, reconstruction coverage and the Plan
-   replay-window control, so the same geometry reads the same everywhere. */
+   Shared by the source retention bar and reconstruction coverage, so the
+   same geometry reads the same everywhere. */
 .sb-track {
 	position: relative;
 	height: 20px;

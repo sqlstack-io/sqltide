@@ -2,7 +2,7 @@ import type { CommonPlanSection, PlanEntry as BrowsedEntry, PlanSummary as Brows
 import type { BrowsedPage, PlanBrowserHost } from '@sqlstack/dagnet-ui/plan-browser';
 import type { DiffLine } from '@sqlstack/dagnet-ui/plan-index';
 import type { Project, Source } from '$lib/domain/types';
-import type { Plan, ReplayWindow } from '$lib/planning/types';
+import type { Plan } from '$lib/planning/types';
 
 export type PlanSummary = {
 	readonly plannedModelNames: string[];
@@ -12,8 +12,10 @@ export type PlanSummary = {
 	readonly sourceRecreations: Plan['sourceRecreations'];
 };
 
+/** The one line above a plan's list: what every model replays, and how much the sources hold. Null for a part there is nothing to say of. */
+export type ReplayFacts = { readonly replays: string | null; readonly retains: string | null };
+
 export type PlanViewFacade = {
-	replayStartToken(replayWindow: ReplayWindow): string | null;
 	summary(plan: Plan | null): PlanSummary;
 	boundaryColumns(root: Plan['replayRoots'][number]): string | null;
 	rootSources(project: Project, modelNames: string[]): Source[];

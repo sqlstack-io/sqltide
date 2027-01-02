@@ -16,7 +16,7 @@ suggests commands, options, pipelines, model kinds and model names. Buttons on o
 
 | Command | What the page shows | What **Run** does |
 | --- | --- | --- |
-| `sqt build` | The plan: the models it creates and rebuilds with the reason for each, where the replay starts, and each phase | Starts the build and opens its run |
+| `sqt build` | The plan: what it replays, its graph, and the models it creates and rebuilds with the reason for each | Starts the build and opens its run |
 | `sqt test` | The tests of the selected models, with their last result | Runs those tests and opens Quality |
 | `sqt audit` | The audits of the selected models, with their last result | Runs those audits and opens Quality |
 
@@ -28,10 +28,15 @@ suggests commands, options, pipelines, model kinds and model names. Buttons on o
 The page plans a build with the same project analysis and warehouse inspection as `sqt plan`, and
 **Run** starts it the way `sqt build` does. Virtual work stays staged until you promote it.
 
-- **Plan** lists the models the build creates and rebuilds, with the action and reason `sqt plan`
-  prints for each. **diff** on a row opens its SQL change. Warnings about a model show under it.
-- **Graph** shows the plan on the lineage, with the models the command leaves out marked.
-- **Replay window** sets where the replay starts. It writes `--start-time` into the command.
+- One line above the plan says what the build replays and how much history the source retains.
+- The graph shows the plan on the lineage, with the models the command leaves out marked. It
+  sits above the list when its cards fit the page at a readable size. On a narrow screen, or for
+  a long pipeline, open **Graph** instead.
+- The list names the models the build creates and rebuilds, with the reason `sqt plan` prints for
+  each. **diff** on a row opens its SQL change. Warnings about a model show under it.
+- To replay from a time, add `--start-time`. After the option the page suggests the earliest
+  retained time and 1h, 6h, 1d, 3d and 7d ago, each as a timestamp, and leaves out any the source
+  no longer retains. You can also type a time, such as `2027-01-01T00:00:00Z`.
 - A protected pipeline asks you to type its confirmation before **Run** is enabled.
 - A build of virtual and direct pipelines together needs `--mixed`.
 - When the project changes after you reviewed a plan, **Run** is refused. Plan again and review

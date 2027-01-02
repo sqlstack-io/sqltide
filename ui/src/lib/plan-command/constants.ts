@@ -61,6 +61,9 @@ export const PLAN_VERBS: VerbSpec<PlanVerb, PlanAction>[] = [
 	}
 ];
 
+/** The heading of the times `--start-time` suggests. */
+export const START_TIME_TITLE = 'Start time';
+
 /** What the page says of an option written without its value. */
 export const PLAN_VALUE_NEEDED: Readonly<Record<string, string>> = {
 	'--select': '--select needs a model name, pipeline: or kind: after it',

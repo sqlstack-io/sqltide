@@ -28,11 +28,14 @@ export function planCommandClient(reads: PlanCommandReads): PlanPageClient<PlanV
 			const allowed: boolean = reads.allowed();
 			const asked: PlanCommandRequest | PlanCommandProblem = planCommandRequest(request.command);
 			const verb: PlanVerb | null = 'verb' in asked ? asked.verb : null;
+			// The options the command sets, which the page shows as chips beside the plan's views.
+			const options: Record<string, unknown> = 'verb' in asked ? { all: asked.allModels, changed: asked.changed, mixed: asked.mixed, include_missing_upstream: asked.includeMissingUpstream, start_time: asked.startTime, deployment_id: asked.deploymentId } : {};
+			const settings: Record<string, unknown> = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== false && value !== null));
 			const check: CheckOf = (selection, error, word = null) => ({
 				verb,
 				selection,
 				writeSet: verb === 'build' ? selection : [],
-				settings: {},
+				settings,
 				variables: [],
 				permissions: [{ action: 'run.adhoc', allowed, reason: allowed ? null : reads.refusal }],
 				error,
