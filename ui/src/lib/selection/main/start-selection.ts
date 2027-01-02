@@ -7,8 +7,14 @@ import { useSelectionHost } from '@sqlstack/dagnet-ui/selection/host';
 import { setSelectorKinds } from '@sqlstack/dagnet-ui/selection/selector-syntax';
 import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
 import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
+import { planGrammar } from '$lib/plan-command/main/plan-grammar';
 import { requestSelection, requestSelectionVocabulary } from '$lib/selection/_api/selection';
 import { PROJECT_SCOPE, SELECTOR_ICONS, SELECTOR_KINDS, SELECTORS } from '$lib/selection/constants';
+
+/** A selection's two texts as the terms a command takes. */
+function termsOf(selection: { select: string; exclude: string }): { select: string[]; exclude: string[] } {
+	return { select: selection.select.split(/\s+/).filter(Boolean), exclude: selection.exclude.split(/\s+/).filter(Boolean) };
+}
 
 /** Called once as the app starts, before a page creates a selection. */
 export function startSelection(): void {
@@ -27,12 +33,17 @@ export function startSelection(): void {
 		suggestions: SELECTORS,
 		icons: SELECTOR_ICONS,
 		cli: 'sqt',
+		nodeNoun: 'model',
+		copyCommand: {
+			label: 'sqt build --select …',
+			format: (selection) => planGrammar().buildCommand({ verb: 'build', ...termsOf(selection), flags: {} })
+		},
 		get canLaunch() {
 			return canAnyPipeline('build.direct.run') || canAnyPipeline('deployment.create');
 		},
 		launchRefusal: () => null,
 		plan: (selection) => {
-			void goto(planCommandHref({ select: selection.select.split(/\s+/).filter(Boolean) }));
+			void goto(planCommandHref(termsOf(selection)));
 		},
 		to: (path) => `${base}${path}`
 	});
