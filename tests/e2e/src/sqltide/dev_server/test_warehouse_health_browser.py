@@ -205,8 +205,9 @@ def test_given_unbuilt_kafka_source_when_viewing_overview_then_ingest_is_not_an_
         "stuckConsumers": [],
     }
     assert page.goto(base_url, wait_until="networkidle") is not None
-    expect(page.get_by_text(test_case.expected_not_built_text, exact=True)).to_be_visible()
-    expect(page.get_by_text(test_case.expected_live_polling_text, exact=True)).to_be_visible()
+    ingest: Locator = page.get_by_test_id("ingest-by-source")
+    expect(ingest.get_by_text(test_case.expected_not_built_text, exact=True)).to_be_visible()
+    expect(ingest.get_by_text(test_case.expected_live_polling_text, exact=True)).to_be_visible()
     expect(page.get_by_text(test_case.excluded_error_text, exact=True)).to_have_count(0)
     assert page_errors == []
     assert failed_requests == []

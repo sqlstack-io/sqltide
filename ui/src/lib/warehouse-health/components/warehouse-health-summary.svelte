@@ -1,6 +1,6 @@
 <script lang="ts">
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
 	import { base } from '$app/paths';
-	import ArrowUpRightIcon from '@lucide/svelte/icons/arrow-up-right';
 	import type { WarehouseHealth } from '$lib/warehouse-health/types';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
 	import { formatInteger } from '$lib/formatting/main/format-integer';
@@ -27,14 +27,8 @@
 </script>
 
 <section data-testid="warehouse-health-summary">
-	<div class="text-muted-foreground flex items-baseline pb-2 text-[12px] font-medium">
-		Warehouse
-		{#if health}
-			<span class="ml-auto normal-case tracking-normal">
-				{health.adapter}{health.version ? ` ${health.version}` : ''} · {formatAgo(health.measuredAt, referenceTime)}
-			</span>
-		{/if}
-	</div>
+	<Panel title="Warehouse" note={health ? `${health.adapter}${health.version ? ` ${health.version}` : ''} · ${formatAgo(health.measuredAt, referenceTime)}` : undefined}>
+	{#snippet actions()}<a href="{base}/warehouse-health" class="text-primary text-[12.5px] font-medium whitespace-nowrap hover:underline">Open warehouse →</a>{/snippet}
 	<div class="rounded-[4px] border border-border">
 		<div class="flex items-center gap-3 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
 			{#if health}
@@ -47,9 +41,6 @@
 			{:else}
 				<span class="text-muted-foreground text-[11.5px]">No warehouse diagnostics in this snapshot.</span>
 			{/if}
-			<a href="{base}/warehouse-health" class="text-primary ml-auto inline-flex items-center gap-1 font-mono text-[10.5px] hover:underline">
-				Inspect <ArrowUpRightIcon size={11} />
-			</a>
 		</div>
 
 		{#if health}
@@ -77,4 +68,5 @@
 			</div>
 		{/if}
 	</div>
+	</Panel>
 </section>
