@@ -30,7 +30,7 @@
 	import type { CommandPlan, PlanCheckRow, PlanCommandProblem, PlanCommandRequest } from '$lib/plan-command/types';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import PlanChips from '$lib/presentation/components/plan/plan-chips.svelte';
-	import PlanWidthTrial from '$lib/trial/plan-width-trial.svelte';
+	import PlanTrialSwitches from '$lib/trial/plan-trial-switches.svelte';
 	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
 	import PlanResult from '$lib/presentation/components/plan/plan-result.svelte';
 	import { SELECTOR_ICONS } from '$lib/selection/constants';
@@ -161,7 +161,7 @@
 	{#snippet notice()}{/snippet}
 	{#snippet notes()}
 		{#if core.shown?.verb === 'build' && shownPlan}<PlanChips plan={shownPlan} startTime={asked?.startTime ?? null} />{/if}
-		{#if core.shown?.verb === 'build'}<PlanWidthTrial />{/if}
+		{#if core.shown?.verb === 'build'}<PlanTrialSwitches />{/if}
 	{/snippet}
 	{#snippet notInDemo()}
 		<div class="not-in-demo" data-testid="plan-not-in-demo">

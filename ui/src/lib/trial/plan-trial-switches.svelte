@@ -1,33 +1,42 @@
 <script lang="ts" module>
-	export type PlanWidth = 'today' | 'fill' | 'centred';
-	const KEY: string = 'sqltide-trial-plan-width';
-	const STYLES: { value: PlanWidth; label: string; title: string }[] = [
-		{ value: 'today', label: 'Today', title: 'Capped at 1,354px and held left' },
+	import type { PlanGraphMode, PlanWidth } from './plan-trial.svelte';
+
+	const WIDTHS: { value: PlanWidth; label: string; title: string }[] = [
 		{ value: 'fill', label: 'Fill', title: 'The page’s full width; columns as wide as their content' },
+		{ value: 'today', label: 'Today', title: 'Capped at 1,354px and held left' },
 		{ value: 'centred', label: 'Centred', title: 'Capped at 1,354px and centred' }
+	];
+	const GRAPHS: { value: PlanGraphMode; label: string; title: string }[] = [
+		{ value: 'short', label: 'Short only', title: 'Shown when every name draws at 8px or more in a block at most 280px tall; otherwise the Graph tab carries it' },
+		{ value: 'always', label: 'Always', title: 'A 260px block on every plan: fitted when readable, otherwise at readable size on the first models; drag to pan' },
+		{ value: 'never', label: 'Never', title: 'No graph above the list; the Graph tab carries it' }
 	];
 </script>
 
 <script lang="ts">
-	// TRIAL ONLY, not for merging: a switch between widths for the Plan page, remembered in this browser.
-	// The rules below restyle the shared plan parts from outside, which a real change would do in the parts.
+	// TRIAL ONLY, not for merging: switches between widths for the Plan page and between rules for the graph
+	// above its list, remembered in this browser. The width rules below restyle the shared plan parts from
+	// outside, which a real change would do in the parts.
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
 	import { onMount } from 'svelte';
+	import { choosePlanGraph, choosePlanWidth, loadPlanTrial, planTrial } from './plan-trial.svelte';
 
-	let width = $state<PlanWidth>('today');
 	onMount(() => {
-		const kept: string | null = localStorage.getItem(KEY);
-		if (STYLES.some((style) => style.value === kept)) width = kept as PlanWidth;
+		loadPlanTrial();
 		return () => document.documentElement.removeAttribute('data-plan-width');
 	});
 	$effect(() => {
-		document.documentElement.setAttribute('data-plan-width', width);
+		document.documentElement.setAttribute('data-plan-width', planTrial.width);
 	});
 </script>
 
 <span class="try" data-testid="plan-width-trial">
 	<span class="label">Try width</span>
-	<SegmentedFilter label="Try a width for the plan" value={width} options={STYLES} onselect={(next: PlanWidth) => ((width = next), localStorage.setItem(KEY, next))} />
+	<SegmentedFilter label="Try a width for the plan" value={planTrial.width} options={WIDTHS} onselect={(next: PlanWidth) => choosePlanWidth(next)} />
+</span>
+<span class="try" data-testid="plan-graph-trial">
+	<span class="label">Try graph</span>
+	<SegmentedFilter label="Try a rule for the graph above the list" value={planTrial.graph} options={GRAPHS} onselect={(next: PlanGraphMode) => choosePlanGraph(next)} />
 </span>
 
 <style>
