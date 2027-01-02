@@ -37,7 +37,7 @@ export function planAssistAt(text: string, caret: number, page: PlanAssistPage):
 			unsure: true,
 			typed: '',
 			miss: null,
-			notes: early ? [{ tone: 'warn', text: `Nothing is retained before \`${startTimeToken(Math.ceil((retained ?? 0) / 1000) * 1000)}\`` }, ...assist.notes] : assist.notes
+			notes: early ? [{ tone: 'warn', text: `Nothing is retained before \`${startTimeToken(retained ?? 0)}\`` }, ...assist.notes] : assist.notes
 		};
 	}
 	// `sqt` takes models only after `--select`, so a name picked for a word that follows no option brings the option with it.

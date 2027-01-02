@@ -107,6 +107,14 @@
 		)
 	);
 
+	/** The kinds of card this graph draws, which the row above it names. */
+	const used = $derived({
+		selected: graph.nodes.some((node) => selectedNames.has(node.logicalName)),
+		downstream: graph.nodes.some((node) => inScope.has(node.logicalName) && !selectedNames.has(node.logicalName)),
+		read: graph.nodes.some((node) => !inScope.has(node.logicalName) && !excluded.includes(node.logicalName)),
+		excluded: graph.nodes.some((node) => excluded.includes(node.logicalName) && !inScope.has(node.logicalName))
+	});
+
 	const emphasisIds = $derived(
 		new Set<string>(
 			graph.nodes.filter((node) => selectedNames.has(node.logicalName)).map((node) => node.id)
@@ -204,61 +212,57 @@
 		</div>
 	{:else}
 		<!--
-			A real row rather than two absolutely positioned overlays. As overlays the
-			legend and the controls were laid out independently of each other, so on a
-			narrower window they simply collided.
+			Above the plan's list the row names only the kinds of card this graph draws. The edge kinds,
+			the zoom hint and Reset layout are in the Graph view, which has the room for them.
 		-->
-		<div
-			class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] px-2 py-1.5"
-		>
-			<span class="flex items-center gap-1.5 font-mono text-[10px]">
-				<span
-					class="ring-primary/70 h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)] ring-2"
-					style:background="var(--card)"
-				></span>
-				selected
-			</span>
-			<span class="flex items-center gap-1.5 font-mono text-[10px]">
-				<span
-					class="h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)]"
-					style:background="var(--card)"
-				></span>
-				downstream
-			</span>
-			<span class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
-				<span
-					class="h-[9px] w-[9px] rounded-[2px] border border-dashed border-[var(--border-strong)] opacity-45"
-				></span>
-				read, not rebuilt
-			</span>
-			{#if excludedIds.size > 0}
-				<span class="flex items-center gap-1.5 font-mono text-[10px]">
-					<span
-						class="h-[9px] w-[9px] rounded-[2px] border border-dashed"
-						style:border-color="color-mix(in srgb, var(--sb-error) 55%, transparent)"
-						style:background="color-mix(in srgb, var(--sb-error) 7%, var(--card))"
-					></span>
-					excluded, kept as published
-				</span>
-			{/if}
-			<span class="bg-border h-[11px] w-px"></span>
-			<EdgeLegend compact />
-
-			<div class="ml-auto flex items-center gap-1.5">
-				<span class="text-[var(--sb-text-faint)] hidden font-mono text-[10px] lg:inline">
-					ctrl + scroll to zoom
-				</span>
-				<button
-					class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10px]"
-					onclick={() => {
-						canvas?.relayout();
-						setTimeout(() => fitView?.(FIT), 80);
-					}}
-				>
-					<RotateIcon size={11} /> Reset layout
-				</button>
+		{#if fill || used.selected || used.downstream || used.read || used.excluded}
+			<div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] px-2 py-1.5">
+				{#if fill || used.selected}
+					<span class="flex items-center gap-1.5 font-mono text-[10px]">
+						<span class="ring-primary/70 h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)] ring-2" style:background="var(--card)"></span>
+						selected
+					</span>
+				{/if}
+				{#if fill || used.downstream}
+					<span class="flex items-center gap-1.5 font-mono text-[10px]">
+						<span class="h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)]" style:background="var(--card)"></span>
+						downstream
+					</span>
+				{/if}
+				{#if fill || used.read}
+					<span class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
+						<span class="h-[9px] w-[9px] rounded-[2px] border border-dashed border-[var(--border-strong)] opacity-45"></span>
+						read, not rebuilt
+					</span>
+				{/if}
+				{#if used.excluded}
+					<span class="flex items-center gap-1.5 font-mono text-[10px]">
+						<span
+							class="h-[9px] w-[9px] rounded-[2px] border border-dashed"
+							style:border-color="color-mix(in srgb, var(--sb-error) 55%, transparent)"
+							style:background="color-mix(in srgb, var(--sb-error) 7%, var(--card))"
+						></span>
+						excluded, kept as published
+					</span>
+				{/if}
+				{#if fill}
+					<span class="bg-border h-[11px] w-px"></span>
+					<EdgeLegend compact />
+					<div class="ml-auto flex items-center gap-1.5">
+						<span class="text-[var(--sb-text-faint)] hidden font-mono text-[10px] lg:inline">ctrl + scroll to zoom</span>
+						<button
+							class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10px]"
+							onclick={() => {
+								canvas?.relayout();
+								setTimeout(() => fitView?.(FIT), 80);
+							}}
+						>
+							<RotateIcon size={11} /> Reset layout
+						</button>
+					</div>
+				{/if}
 			</div>
-		</div>
+		{/if}
 
 		<div class={fill ? 'min-h-0 flex-1' : ''} style:height={fill ? undefined : `${height}px`}>
 			<LineageCanvas
