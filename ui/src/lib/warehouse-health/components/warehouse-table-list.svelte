@@ -8,9 +8,12 @@
 
 	let { rows, label, empty }: { rows: WarehouseTableRow[]; label: string; empty: string } = $props();
 
-	const columns = $derived(warehouseTableColumns(rows));
+	// The list's own width decides its columns: numbers beside the names on a wide list, names flexing on a narrow one.
+	let available = $state<number>(0);
+	const columns = $derived(warehouseTableColumns(rows, available));
 </script>
 
+<div bind:clientWidth={available}>
 <DataTable {columns} {rows} key={(table: WarehouseTableRow) => table.key} {empty} {label} embedded class="static compact framed">
 	{#snippet row(table: WarehouseTableRow)}
 		<tr>
@@ -23,9 +26,11 @@
 				{table.size}
 				{#if table.parts}<div class="cell-desc">{table.parts}</div>{/if}
 			</td>
+			{#if columns.length > 3}<td></td>{/if}
 		</tr>
 	{/snippet}
 </DataTable>
+</div>
 
 <style>
 	/* A name breaks onto the next line; it is never cut. */

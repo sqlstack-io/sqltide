@@ -22,7 +22,7 @@
 <AppTopbar title="Status" />
 
 <div class="min-h-0 flex-1 overflow-y-auto px-[18px] py-4">
-	<div class="grid max-w-[880px] grid-cols-1 gap-4 md:grid-cols-2">
+	<div class="grid max-w-[1040px] grid-cols-1 gap-4 md:grid-cols-2">
 		<div class="rounded-[4px] border border-border p-4">
 			<div class="text-muted-foreground pb-2 text-[12px] font-medium">
 				Project compile

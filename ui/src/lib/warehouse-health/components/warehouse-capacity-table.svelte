@@ -46,9 +46,9 @@
 		margin-right: 10px;
 		font-weight: 500;
 	}
+	/* The bar is as wide as its column, so it ends where the reading under it may end. */
 	.bar {
 		height: 6px;
-		max-width: 360px;
 		margin: 3px 0 5px;
 		overflow: hidden;
 		border-radius: 2px;

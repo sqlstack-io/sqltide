@@ -37,42 +37,64 @@
 		{:else}
 			{@const facts = warehouseServerFacts(health)}
 			<div class="page">
-				<Panel title="Capacity" note="Measured {formatAgo(health.measuredAt, project.capturedAt)} · {health.collectionDurationMs} ms" help={warehouseCapacityHelp(health)}>
-					{#snippet actions()}<WarehouseHealthStatus status={health.status} />{/snippet}
-					{#each warehouseHealthNotes(health) as note (note)}
-						<div class="note"><PanelNote>{note}</PanelNote></div>
-					{/each}
-					<WarehouseCapacityTable rows={warehouseCapacityRows(health)} />
-				</Panel>
-
-				<div class="pair">
+				<div class="top">
+					<Panel title="Capacity" note="Measured {formatAgo(health.measuredAt, project.capturedAt)} · {health.collectionDurationMs} ms" help={warehouseCapacityHelp(health)}>
+						{#snippet actions()}<WarehouseHealthStatus status={health.status} />{/snippet}
+						{#each warehouseHealthNotes(health) as note (note)}
+							<div class="note"><PanelNote>{note}</PanelNote></div>
+						{/each}
+						<WarehouseCapacityTable rows={warehouseCapacityRows(health)} />
+					</Panel>
 					<Panel title="Server"><KeyValues rows={facts.server} /></Panel>
 					<Panel title="Activity now"><KeyValues rows={facts.activity} /></Panel>
 				</div>
 
-				<Panel title="Largest tables" note="Among the 10 largest on disk">
-					<WarehouseTableList rows={tables.project} label="Largest tables" empty={health.tables === null ? 'The warehouse did not report table sizes.' : 'No project table is among the largest.'} />
-				</Panel>
-
-				{#if tables.internal.length > 0}
-					<Panel title="SQLTide's own tables" note="Run history, check results, sensor state">
-						<WarehouseTableList rows={tables.internal} label="SQLTide's own tables" empty="" />
+				<div class="tables" class:single={tables.internal.length === 0}>
+					<Panel title="Largest tables" note="Among the 10 largest on disk">
+						<WarehouseTableList rows={tables.project} label="Largest tables" empty={health.tables === null ? 'The warehouse did not report table sizes.' : 'No project table is among the largest.'} />
 					</Panel>
-				{/if}
+					{#if tables.internal.length > 0}
+						<Panel title="SQLTide's own tables" note="Run history, check results, sensor state">
+							<WarehouseTableList rows={tables.internal} label="SQLTide's own tables" empty="" />
+						</Panel>
+					{/if}
+				</div>
 			</div>
 		{/if}
 	</PageBody>
 </div>
 
 <style>
-	/* The page keeps a reading width, so a number stays near the name it belongs to on a wide screen. */
+	/* The page is as wide as the window gives it, like the list pages. Its blocks sit side by side where they fit
+	   and stack as the page narrows, by the page's own width. */
 	.page {
-		max-width: 820px;
+		container-type: inline-size;
 	}
-	.pair {
+	.top,
+	.tables {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0 48px;
+	}
+	.top > :global(:first-child) {
+		grid-column: 1 / -1;
+	}
+	@container (min-width: 720px) {
+		.top {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@container (min-width: 1100px) {
+		/* Four equal columns, Capacity over two, so its edge lines up with the first table's under it. */
+		.top {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		.top > :global(:first-child) {
+			grid-column: span 2;
+		}
+		.tables:not(.single) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 	.note {
 		margin-bottom: 8px;
