@@ -209,6 +209,17 @@ class AuditResultColumnBrowserE2ETestCase:
     served_failing_rows: int
     expected_count: str
     viewport_widths: tuple[int, ...]
+    stacked_width: int
+    table_width: int
+
+
+@dataclass(frozen=True)
+class DeferredAuditBrowserE2ETestCase:
+    description: str
+    served_eligible_at: str
+    expected_result: str
+    expected_severity_words: int
+    viewport_widths: tuple[int, ...]
 
 
 @dataclass(frozen=True)

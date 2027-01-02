@@ -20,6 +20,7 @@ from playwright.sync_api import (
 
 from tests.e2e.src.sqltide.dev_server._test_types import (
     AuditResultColumnBrowserE2ETestCase,
+    DeferredAuditBrowserE2ETestCase,
     QualityBrowserE2ETestCase,
 )
 
@@ -276,7 +277,9 @@ def test_given_held_check_results_when_pages_load_then_counts_wait_for_them(
             description="a failing count in the millions on a changed audit clears Last run",
             served_failing_rows=1_234_567,
             expected_count="1,234,567 rows",
-            viewport_widths=(1024, 1280, 2000),
+            viewport_widths=(1160, 1280, 2000),
+            stacked_width=1024,
+            table_width=1160,
         )
     ],
     ids=lambda case: case.description,
@@ -323,3 +326,68 @@ def test_given_huge_failing_count_on_changed_audit_when_viewing_then_result_clea
         assert count_box["height"] == changed_box["height"], width
         assert abs(count_box["y"] - changed_box["y"]) < 1, width
         assert changed_box["x"] + changed_box["width"] <= last_run_box["x"], width
+
+    # Both tabs stack until the list has room for a long name beside a long result, and the table
+    # returns for both at the same width.
+    for tab in ("audits", "tests"):
+        page.goto(f"{base_url}/quality?tab={tab}", wait_until="domcontentloaded", timeout=30_000)
+        column_header: Locator = page.get_by_text("Last run", exact=True)
+        page.set_viewport_size({"width": test_case.table_width, "height": 900})
+        expect(column_header).to_be_visible()
+        page.set_viewport_size({"width": test_case.stacked_width, "height": 900})
+        expect(column_header).to_be_hidden()
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DeferredAuditBrowserE2ETestCase(
+            description="an error audit that is warming up has not failed",
+            served_eligible_at="2099-01-01 00:00:00.000",
+            expected_result="Warming up",
+            expected_severity_words=0,
+            viewport_widths=(1280, 1024, 390),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_audit_warming_up_when_viewing_then_row_names_no_severity(
+    test_case: DeferredAuditBrowserE2ETestCase,
+    running_quality_browser_server: tuple[str, str, tuple[str, str, str], Path],
+    page: Page,
+) -> None:
+    base_url, _database, audit_names, _log_path = running_quality_browser_server
+    deferred_name: str = audit_names[2]
+
+    def serve_deferred(route: Route) -> None:
+        # A conditional request is answered with an empty 304, so ask for the whole answer.
+        headers: dict[str, str] = dict(route.request.headers)
+        headers.pop("if-none-match", None)
+        headers.pop("if-modified-since", None)
+        response: APIResponse = route.fetch(headers=headers)
+        records: list[dict[str, object]] = response.json()
+        by_name: dict[str, dict[str, object]] = {str(record["name"]): record for record in records}
+        by_name[deferred_name].update(
+            status="deferred",
+            failureCount=0,
+            payload={"eligible_at": test_case.served_eligible_at},
+        )
+        route.fulfill(response=response, json=records)
+
+    page.route("**/api/checks/status", serve_deferred)
+    page.set_viewport_size({"width": test_case.viewport_widths[0], "height": 900})
+    page.goto(f"{base_url}/quality", wait_until="domcontentloaded", timeout=30_000)
+
+    # Waiting for its first window is not a failure, so the row carries no severity word in the
+    # table or stacked.
+    deferred_row: Locator = page.locator(f'[data-quality-name="{deferred_name}"]')
+    for width in test_case.viewport_widths:
+        page.set_viewport_size({"width": width, "height": 900})
+        expect(
+            deferred_row.get_by_text(test_case.expected_result, exact=True).first
+        ).to_be_visible()
+        expect(deferred_row.get_by_text("Error", exact=True)).to_have_count(
+            test_case.expected_severity_words
+        )

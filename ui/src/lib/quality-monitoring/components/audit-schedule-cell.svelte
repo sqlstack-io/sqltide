@@ -27,7 +27,7 @@
 </script>
 
 <span
-	class="w-[108px] shrink-0 truncate text-right text-[12px] sm:w-[138px] @max-2xl:w-auto @max-2xl:grow @max-2xl:pl-[42px] @max-2xl:text-left @max-2xl:whitespace-normal"
+	class="w-[108px] shrink-0 truncate text-right text-[12px] sm:w-[138px] @max-4xl:w-auto @max-4xl:grow @max-4xl:pl-[42px] @max-4xl:text-left @max-4xl:whitespace-normal"
 	style:color={schedule ? auditScheduleColor(schedule.state) : 'var(--sb-text-faint)'}
 	title={schedule?.missingRelations.length
 		? `Missing relations: ${schedule.missingRelations.join(', ')}`
