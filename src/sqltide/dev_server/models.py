@@ -33,6 +33,14 @@ class AuditBatchRunRequest(BaseModel):
     names: list[str] = Field(min_length=1)
 
 
+class SelectedChecksRunRequest(BaseModel):
+    """POST /api/checks/run-selected body."""
+
+    kind: str
+    select: list[str] = []
+    exclude: list[str] = []
+
+
 class BuildRunRequest(BaseModel):
     """POST /api/build body."""
 

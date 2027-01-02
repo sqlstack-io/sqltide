@@ -235,8 +235,7 @@ def test_given_incompatible_replay_input_when_planning_then_rejects_and_safe_reb
     assert child_rows_before == source_rows_before
 
     page.goto(f"{base_url}/plan", wait_until="domcontentloaded", timeout=30_000)
-    selector_input: Locator = page.get_by_role("textbox", name="Selection", exact=True)
-    selector_input.fill(test_case.unsafe_selector)
+    command_line: Locator = page.get_by_role("textbox", name="Command", exact=True)
     with page.expect_response(
         lambda response: (
             urlparse(response.url).path == "/api/plan"
@@ -244,15 +243,17 @@ def test_given_incompatible_replay_input_when_planning_then_rejects_and_safe_reb
             and response.status == 400
         )
     ) as rejected_info:
-        page.get_by_role("option", name=re.compile(rf"^{test_case.unsafe_selector}\b")).click()
+        command_line.fill(f"sqt build --select {test_case.unsafe_selector}")
     rejection_payload: dict[str, object] = rejected_info.value.json()
     rejection_detail: str = str(rejection_payload["detail"])
     assert test_case.unsafe_selector in rejection_detail
     assert "tbl__moving_orders" in rejection_detail
     assert test_case.expected_missing_column in rejection_detail
     assert "Rebuild the upstream scope" in rejection_detail
-    expect(page.get_by_text(rejection_detail, exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Execute", exact=True)).to_be_disabled()
+    refusal: Locator = page.get_by_test_id("adhoc-error")
+    expect(refusal).to_contain_text(test_case.expected_missing_column)
+    expect(refusal).to_contain_text("Rebuild the upstream scope")
+    expect(page.get_by_test_id("plan-run")).to_be_disabled()
     assert all(
         not (urlparse(response.url).path == "/api/build" and response.request.method == "POST")
         for response in responses
@@ -287,8 +288,6 @@ def test_given_incompatible_replay_input_when_planning_then_rejects_and_safe_reb
     assert child_rows_after_rejection == child_rows_before
     assert invocation_count_after_rejection == invocation_count_before
 
-    page.get_by_role("button", name=f"Remove {test_case.unsafe_selector}").click()
-    selector_input.fill(test_case.safe_selector)
     with page.expect_response(
         lambda response: (
             urlparse(response.url).path == "/api/plan"
@@ -296,11 +295,11 @@ def test_given_incompatible_replay_input_when_planning_then_rejects_and_safe_reb
             and response.status == 200
         )
     ) as safe_plan_info:
-        page.get_by_role("option", name=re.compile(rf"^{test_case.safe_selector}\b")).click()
+        command_line.fill(f"sqt build --select {test_case.safe_selector}")
     safe_plan: dict[str, object] = safe_plan_info.value.json()
     assert safe_plan["userScope"] == [test_case.safe_selector]
-    expect(page.get_by_text(rejection_detail, exact=True)).to_have_count(0)
-    execute: Locator = page.get_by_role("button", name="Execute", exact=True)
+    expect(refusal).to_have_count(0)
+    execute: Locator = page.get_by_test_id("plan-run")
     expect(execute).to_be_enabled()
     with page.expect_response(
         lambda response: (

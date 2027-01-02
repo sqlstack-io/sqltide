@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import cast
 from urllib.parse import quote, urlparse
@@ -138,6 +139,11 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     expect(page.get_by_test_id("quality-summary")).to_contain_text("2 passing of 3")
     for audit_name in audit_names:
         expect(page.locator(f'[data-quality-name="{audit_name}"]')).to_have_count(1)
+
+    page.goto(f"{base_url}/quality?tab=tests", wait_until="domcontentloaded")
+    expect(page.get_by_role("button", name=re.compile(r"^Tests\s*\d+$"))).to_have_attribute(
+        "aria-pressed", "true"
+    )
 
     scheduler_response: APIResponse = page.request.get(f"{base_url}/api/audit-scheduler")
     assert scheduler_response.status == 200

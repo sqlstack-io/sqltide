@@ -251,7 +251,9 @@ def test_given_selected_pipeline_when_confirming_destruction_then_both_gates_are
 
     page.get_by_label(f"Select {test_case.pipeline_name} for an action").click()
     page.get_by_role("button", name="Build (1)").click()
-    expect(page).to_have_url(f"{base_url}/plan?select=pipeline%3A{test_case.pipeline_name}")
+    expect(page).to_have_url(
+        f"{base_url}/plan?cmd=sqt%20build%20--select%20pipeline%3A{test_case.pipeline_name}"
+    )
 
     page.goto(f"{base_url}/pipelines", wait_until="domcontentloaded")
     page.get_by_label(f"Select {test_case.pipeline_name} for an action").click()

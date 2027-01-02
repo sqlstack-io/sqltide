@@ -48,6 +48,58 @@ impl Item {
     }
 }
 
+/// One changed object's name and the lines of its unified diff.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowDiff {
+    pub name: String,
+    pub lines: Vec<String>,
+}
+
+/// One tree item as data, for a reader that draws the plan itself: the same name, action and
+/// reason the plan text prints, and each diff as lines.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub name: String,
+    pub action: String,
+    pub reason: Option<String>,
+    pub warning: Option<String>,
+    pub diffs: Vec<RowDiff>,
+}
+
+impl Row {
+    /// `item` as a row. `named_diffs` says each `diff` detail opens with the changed object's
+    /// name on a line of its own; otherwise the diff is of the item itself.
+    pub fn from_item(item: Item, named_diffs: bool) -> Self {
+        let mut row = Self {
+            name: item.name,
+            action: item.action,
+            reason: None,
+            warning: None,
+            diffs: Vec::new(),
+        };
+        for detail in item.details {
+            match detail.label.as_str() {
+                "reason" => row.reason = Some(detail.text),
+                "warning" => row.warning = Some(detail.text),
+                "diff" => {
+                    let mut lines = detail.text.split('\n').map(str::to_owned);
+                    let name: String = if named_diffs {
+                        lines.next().unwrap_or_default()
+                    } else {
+                        row.name.clone()
+                    };
+                    row.diffs.push(RowDiff {
+                        name,
+                        lines: lines.collect(),
+                    });
+                }
+                _ => {}
+            }
+        }
+        row
+    }
+}
+
 /// `✓` or `✗`, coloured by whether it passed.
 pub fn mark(style: CliStyle, passed: bool) -> String {
     if passed {
@@ -325,6 +377,54 @@ mod tests {
     use super::*;
 
     const PLAIN: CliStyle = CliStyle { use_color: false };
+
+    #[test]
+    fn a_row_keeps_what_the_item_says_and_splits_each_diff_into_lines() {
+        let named: Item = Item::new("orders", "replay raw_orders")
+            .detail("reason", "query changed")
+            .detail("creates", "tbl__orders under deployment names")
+            .detail("diff", "mv__orders\n@@ -1 +1 @@\n-a\n+b")
+            .detail("diff", "tbl__orders\n@@ -2 +2 @@");
+        let row: Row = Row::from_item(named, true);
+        assert_eq!(
+            (
+                row.name.as_str(),
+                row.action.as_str(),
+                row.reason.as_deref()
+            ),
+            ("orders", "replay raw_orders", Some("query changed"))
+        );
+        assert_eq!(
+            row.diffs,
+            [
+                RowDiff {
+                    name: "mv__orders".to_owned(),
+                    lines: vec!["@@ -1 +1 @@".to_owned(), "-a".to_owned(), "+b".to_owned()],
+                },
+                RowDiff {
+                    name: "tbl__orders".to_owned(),
+                    lines: vec!["@@ -2 +2 @@".to_owned()],
+                },
+            ]
+        );
+
+        let own: Item = Item::new("customers", "rebuild tbl__customers")
+            .detail("warning", "the last build's SQL is not recorded")
+            .detail("diff", "@@ -1 +1 @@\n+c");
+        let row: Row = Row::from_item(own, false);
+        assert_eq!(row.reason, None);
+        assert_eq!(
+            row.warning.as_deref(),
+            Some("the last build's SQL is not recorded")
+        );
+        assert_eq!(
+            row.diffs,
+            [RowDiff {
+                name: "customers".to_owned(),
+                lines: vec!["@@ -1 +1 @@".to_owned(), "+c".to_owned()],
+            }]
+        );
+    }
 
     #[test]
     fn a_section_aligns_actions_and_draws_details_as_branches() {

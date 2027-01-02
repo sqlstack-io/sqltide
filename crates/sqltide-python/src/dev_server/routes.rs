@@ -1,5 +1,6 @@
 //! The dev server's API routes, in the order the application registers them.
 
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 use pyo3::prelude::*;
@@ -7,6 +8,7 @@ use pyo3::types::{PyDict, PyList, PyString, PyTuple};
 use sqltide_json::{JsonKey, JsonValue};
 
 use super::app::{BodySpec, Call, Endpoint, QueryParam};
+use super::audits::audit_name;
 use super::auth;
 use super::authz;
 use super::destruction;
@@ -16,6 +18,8 @@ use super::sensors;
 use super::support::{ADAPTER_ERROR, Scalar, attr, is_instance, translate};
 use crate::handling::while_handling;
 use crate::py_kwargs;
+use crate::selection_names::selected_model_names;
+use sqltide_planner::selection::Grammar;
 
 pub(crate) const DEV_EXCEPTIONS: &str = "sqltide.dev_server.exceptions";
 pub(crate) const VALUE_ERROR: (&str, &str, u16) = ("builtins", "ValueError", 400);
@@ -862,6 +866,94 @@ fn run_audits(call: &Call<'_, '_>) -> Outcome<HttpReply> {
     call.payload(&catching(py, result, &CHECK_ERRORS)?)
 }
 
+/// `POST /api/checks/run-selected`: runs the audits or tests of the models a selection names, chosen
+/// as `sqt audit` and `sqt test` choose them: a check runs when it reads a selected model, and every
+/// check runs when nothing is selected or left out.
+fn run_selected_checks(call: &Call<'_, '_>) -> Outcome<HttpReply> {
+    let py: Python<'_> = call.py;
+    let request = call.body()?;
+    let analysis = servable(call)?;
+    let connection = required_connection(call)?;
+    let kind: String = request.getattr("kind")?.extract()?;
+    let (checks, models, runner, noun): (&str, &str, &str, &str) = match kind.as_str() {
+        "audit" => (
+            "audits",
+            "referenced_model_names",
+            "run_audit_batch",
+            "audits",
+        ),
+        "test" => ("test_cases", "target_cases", "run_one_test", "tests"),
+        _ => return Err(Failure::status(400, "kind must be 'audit' or 'test'")),
+    };
+    let select = request.getattr("select")?;
+    let exclude = request.getattr("exclude")?;
+    let chosen: Option<BTreeSet<String>> = if select.is_truthy()? || exclude.is_truthy()? {
+        let pipelines = analysis
+            .getattr("realized_project")?
+            .getattr("project")?
+            .getattr("pipelines")?;
+        match selected_model_names(&pipelines, &select, Some(&exclude), Grammar::Command)? {
+            Ok(names) => Some(names),
+            Err(message) => return Err(Failure::status(400, message)),
+        }
+    } else {
+        None
+    };
+    let mut names: Vec<String> = Vec::new();
+    for check in analysis
+        .getattr("compiled_project")?
+        .getattr(checks)?
+        .try_iter()?
+    {
+        let check = check?;
+        let mut read: Vec<String> = Vec::new();
+        for model in check.getattr(models)?.try_iter()? {
+            let model = model?;
+            read.push(if kind == "test" {
+                model.getattr("target_model_name")?.extract()?
+            } else {
+                model.extract()?
+            });
+        }
+        if chosen
+            .as_ref()
+            .is_none_or(|chosen| read.iter().any(|model| chosen.contains(model)))
+        {
+            names.push(audit_name(&check)?.extract()?);
+        }
+    }
+    if names.is_empty() {
+        return Err(Failure::status(
+            400,
+            format!("No {noun} are attached to the selected models"),
+        ));
+    }
+    for name in &names {
+        authz::require_check(call, &analysis, &kind, name)?;
+    }
+    let run = |names: Bound<'_, PyAny>, argument: &str| {
+        let kwargs = py_kwargs!(py;
+            analysis = &analysis,
+            connection = &connection,
+            project_dir = call.service(|services| &services.project_dir),
+            database = database(call),
+        )?;
+        kwargs.set_item(argument, names)?;
+        invoke(py, NATIVE, runner, kwargs)
+    };
+    let result = locked(call, || {
+        if kind == "audit" {
+            return Ok(run(PyTuple::new(py, &names)?.into_any(), "names")?);
+        }
+        let results: Bound<'_, PyList> = PyList::empty(py);
+        for name in &names {
+            results.append(run(PyString::new(py, name).into_any(), "name")?)?;
+        }
+        Ok(results.into_any())
+    });
+    call.payload(&catching(py, result, &CHECK_ERRORS)?)
+}
+
 fn read_checks_status(call: &Call<'_, '_>) -> Outcome<HttpReply> {
     let py: Python<'_> = call.py;
     let client = required_connection(call)?;
@@ -1629,6 +1721,11 @@ pub(crate) fn routes() -> Vec<Route<Endpoint>> {
             POST,
             "/api/audits/run",
             Endpoint::new(run_audits).body(model(DEV_MODELS, "AuditBatchRunRequest")),
+        ),
+        Route::new(
+            POST,
+            "/api/checks/run-selected",
+            Endpoint::new(run_selected_checks).body(model(DEV_MODELS, "SelectedChecksRunRequest")),
         ),
         Route::new(GET, "/api/checks/status", Endpoint::new(read_checks_status)),
         Route::new(

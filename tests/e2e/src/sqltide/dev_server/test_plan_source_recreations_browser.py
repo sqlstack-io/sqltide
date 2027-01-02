@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 
 import pytest
@@ -34,16 +33,11 @@ from tests.e2e.src.sqltide.dev_server.helpers import (
             expected_section_count=1,
             expected_section_fragments=(
                 "Sources recreated",
-                "kafka__orders",
-                "mv__orders",
-                "raw__orders",
-                "rows kept",
-                "kafka_topic_list",
-                "kafka_max_block_size",
-                "pipeline:pl__moving_events",
-                "pl__order_audit keep reading raw__orders",
+                "recreates kafka__orders and mv__orders",
+                "keeps raw__orders and its rows",
+                "Kafka settings changed: kafka_topic_list, kafka_max_block_size",
+                "rebuilds pipeline:pl__moving_events; pl__order_audit keep reading raw__orders",
             ),
-            expected_summary_fragment="· 1 source recreated",
             expected_warning_count=0,
         ),
         PlanSourceRecreationBrowserE2ETestCase(
@@ -51,7 +45,6 @@ from tests.e2e.src.sqltide.dev_server.helpers import (
             source_recreations=(),
             expected_section_count=0,
             expected_section_fragments=(),
-            expected_summary_fragment="1 for source drift",
             expected_warning_count=1,
         ),
     ],
@@ -75,23 +68,39 @@ def test_given_planned_source_recreation_when_viewing_plan_then_it_is_listed_as_
     page.route("**/api/plan?*", fulfill_plan)
     page.route("**/api/plan", fulfill_plan)
 
-    assert page.goto(f"{base_url}/plan?changed=1", wait_until="domcontentloaded") is not None
-    expect(page.get_by_test_id("plan-build-mode")).to_have_text("direct", timeout=30_000)
-    section: Locator = page.get_by_test_id("plan-source-recreations")
+    # The address names the group to open; a plan without that group opens its first one.
+    assert (
+        page.goto(
+            f"{base_url}/plan?cmd=sqt%20build%20--changed&section=sources",
+            wait_until="domcontentloaded",
+        )
+        is not None
+    )
+    expect(page.get_by_test_id("plan-build-mode")).to_have_text("Direct", timeout=30_000)
+    index: Locator = page.get_by_role("navigation", name="Plan sections")
+    section: Locator = page.locator('section.pane[data-section="sources"]')
     expect(section).to_have_count(test_case.expected_section_count)
     for fragment in test_case.expected_section_fragments:
         expect(section).to_contain_text(fragment)
-    expect(page.get_by_text(test_case.expected_summary_fragment, exact=False)).to_be_visible()
-    expect(page.get_by_text("Planner warnings", exact=True)).to_have_count(
+
+    index.locator('[data-section="changes"]').click()
+    changes: Locator = page.locator('section.pane[data-section="changes"]')
+    expect(changes.get_by_role("link", name="moving_orders", exact=True)).to_be_visible()
+    expect(changes).to_contain_text(
+        "query changed; its source's settings changed · recreate tbl__moving_orders, no replay"
+    )
+    changes.get_by_role("button", name="diff", exact=True).click()
+    expect(changes.locator("pre.diff span.add")).to_have_text("+FROM orders WHERE order_id > 0")
+    expect(changes.locator("pre.diff span.del")).to_have_text("-FROM orders")
+
+    warnings: Locator = index.locator('[data-section="warnings"]')
+    expect(warnings).to_have_count(test_case.expected_warning_count)
+    for entry in warnings.all():
+        entry.click()
+    for opener in page.get_by_role("button", name="show", exact=True).all():
+        opener.click()
+    listed: Locator = page.locator('section.pane[data-section="warnings"] li')
+    expect(listed.filter(has_text=SOURCE_RECREATION_MESSAGE)).to_have_count(
         test_case.expected_warning_count
     )
-    expect(page.get_by_text(SOURCE_RECREATION_MESSAGE, exact=True)).to_have_count(
-        test_case.expected_warning_count
-    )
-    expect(page.get_by_text("source drift", exact=True)).to_be_visible()
-    page.get_by_text("view SQL diff", exact=True).click()
-    added_line: Locator = page.locator('[data-diff-kind="add"]')
-    expect(added_line).to_have_class(re.compile(r"\badd\b"))
-    expect(added_line).to_contain_text("FROM orders WHERE order_id > 0")
-    expect(page.get_by_label("Changed lines")).to_have_text(re.compile(r"\+1\s*−1"))
     assert page_errors == []

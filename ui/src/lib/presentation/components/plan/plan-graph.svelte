@@ -1,9 +1,9 @@
 <script lang="ts">
 	import LineageCanvas from '$lib/presentation/components/lineage/lineage-canvas.svelte';
 	import { DEFAULT_FIT, type FitOptions } from '$lib/presentation/components/lineage/flow-controller.svelte';
-	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import RotateIcon from '@lucide/svelte/icons/rotate-ccw';
 	import EdgeLegend from '$lib/presentation/components/lineage/edge-legend.svelte';
+	import { compactGraphExtent } from '$lib/lineage/main/compact-graph-extent';
 	import { buildLogicalGraph } from '$lib/domain/main/graphs/build-logical-graph';
 	import { modelByName } from '$lib/domain/main/lookups/model-by-name';
 	import type { Project } from '$lib/domain/types';
@@ -17,23 +17,28 @@
 		excluded?: string[];
 		/** Models the selection names, for plans whose entries don't say why each model is in (virtual). */
 		selected?: string[];
+		/** Fill the box the graph is put in, as the Graph view does, instead of fitting its height to the graph. */
+		fill?: boolean;
 	};
-	let { project, plan, excluded = [], selected = [] }: Props = $props();
+	let { project, plan, excluded = [], selected = [], fill = false }: Props = $props();
 
 	/**
-	 * A full plan's closure measures ~1030x610, an aspect of about 1.7, while
-	 * this panel is far wider than it is tall. The graph is therefore always
-	 * height-bound: at 300px it can only ever reach 0.45 zoom, which renders the
-	 * node labels too small to read. 400px is the smallest height that keeps
-	 * them legible without pushing the scope tables off the fold, and expanding
-	 * trades that fold for a graph worth studying.
+	 * Above a plan's list the canvas is as tall as the graph it draws, so a short pipeline leaves no
+	 * empty canvas, and never taller than the cap. A graph whose cards could not be read at the zoom
+	 * that fits it there, as on a phone, is left to the Graph view, so the list keeps its place.
 	 */
-	const FULL_HEIGHT: number = 400;
-	const SMALL_HEIGHT: number = 240;
-	const EXPANDED_HEIGHT: number = 680;
-	/** Below this the closure is a short chain and 400px is mostly dead space. */
-	const SMALL_PLAN: number = 4;
-	let expanded = $state<boolean>(false);
+	const CAP: number = 360;
+	const MIN_HEIGHT: number = 96;
+	/** Below this zoom a card's name is too small to read. */
+	const READABLE_ZOOM: number = 0.45;
+	/** The share of the canvas the fitted graph fills; the rest is the padding round it. */
+	const FILL: number = 0.84;
+	/** Room for the line a card adds under its name, which the layout does not count. */
+	const NOTE_ROOM: number = 20;
+	/** The zoom buttons stand in a column at the canvas's corner; a shorter canvas would have them cover a card. */
+	const CONTROLS_ROOM: number = 240;
+	let width = $state<number>(0);
+	let boxHeight = $state<number>(0);
 
 	/**
 	 * The lineage graph cut down to the plan.
@@ -103,6 +108,14 @@
 		)
 	);
 
+	/** The kinds of card this graph draws, which the row above it names. */
+	const used = $derived({
+		selected: graph.nodes.some((node) => selectedNames.has(node.logicalName)),
+		downstream: graph.nodes.some((node) => inScope.has(node.logicalName) && !selectedNames.has(node.logicalName)),
+		read: graph.nodes.some((node) => !inScope.has(node.logicalName) && !excluded.includes(node.logicalName)),
+		excluded: graph.nodes.some((node) => excluded.includes(node.logicalName) && !inScope.has(node.logicalName))
+	});
+
 	const emphasisIds = $derived(
 		new Set<string>(
 			graph.nodes.filter((node) => selectedNames.has(node.logicalName)).map((node) => node.id)
@@ -154,10 +167,11 @@
 		`plan:${graph.nodes.length}:${mutedIds.size}:${plan.command.length}:${plan.replayWindow.mode}`
 	);
 
-	const small = $derived(graph.nodes.length <= SMALL_PLAN);
-	const height = $derived(
-		expanded ? EXPANDED_HEIGHT : small ? SMALL_HEIGHT : FULL_HEIGHT
-	);
+	const extent = $derived(compactGraphExtent(graph));
+	/** The zoom at which the whole graph fits the width and the cap, never above 1; null until both are known. */
+	const zoom = $derived(extent && width ? Math.min(1, (width * FILL) / extent.width, (CAP * FILL) / (extent.height + NOTE_ROOM)) : null);
+	const readable = $derived(fill || (zoom !== null && zoom >= READABLE_ZOOM));
+	const height = $derived(extent && zoom !== null ? Math.max(MIN_HEIGHT, Math.ceil(((extent.height + NOTE_ROOM) * zoom) / FILL)) : MIN_HEIGHT);
 
 	let selectedId = $state<string | null>(null);
 	let canvas = $state<{ relayout: () => void } | undefined>();
@@ -173,11 +187,17 @@
 	// attribute only fires on init. Without this the graph keeps the previous
 	// selection's pan and zoom, so a narrower plan lands off-screen.
 	//
+	// The box's own size is part of the key. A one-row graph is as tall at a phone's
+	// width as on a desktop, so a window made narrower would otherwise keep the wide
+	// window's zoom and push its last cards past the edge.
+	//
 	// A plain variable, not $state: comparing against it inside the effect would
 	// otherwise make the effect depend on its own write.
 	let fittedSalt: string | null = null;
 	$effect(() => {
-		const key: string = `${salt}:${expanded}`;
+		// Until the box is measured there is no size to fit to.
+		if (!width) return;
+		const key: string = `${salt}:${width}:${boxHeight}:${height}:${readable}`;
 		if (key === fittedSalt) return;
 		const first: boolean = fittedSalt === null;
 		fittedSalt = key;
@@ -191,81 +211,67 @@
 	});
 </script>
 
-<div class="flex w-full flex-col border-b border-border" style:height="{height}px">
+<div class="w-full" class:h-full={fill} bind:clientWidth={width} bind:clientHeight={boxHeight}>
+<div class={fill ? 'flex h-full flex-col' : 'framed flex flex-col'} class:short={!fill && height < CONTROLS_ROOM} style:display={readable ? undefined : 'none'} data-testid="plan-graph">
 	{#if graph.nodes.length === 0}
-		<div class="text-muted-foreground grid h-full place-items-center font-mono text-[11.5px]">
+		<div class="text-muted-foreground grid place-items-center py-6 font-mono text-[11.5px]">
 			nothing in scope
 		</div>
 	{:else}
 		<!--
-			A real row rather than two absolutely positioned overlays. As overlays the
-			legend and the controls were laid out independently of each other, so on a
-			narrower window they simply collided.
+			Above the plan's list the row names only the kinds of card this graph draws. The edge kinds,
+			the zoom hint and Reset layout are in the Graph view, which has the room for them.
 		-->
-		<div
-			class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] px-2 py-1.5"
-		>
-			<span class="flex items-center gap-1.5 font-mono text-[10px]">
-				<span
-					class="ring-primary/70 h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)] ring-2"
-					style:background="var(--card)"
-				></span>
-				selected
-			</span>
-			<span class="flex items-center gap-1.5 font-mono text-[10px]">
-				<span
-					class="h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)]"
-					style:background="var(--card)"
-				></span>
-				downstream
-			</span>
-			<span class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
-				<span
-					class="h-[9px] w-[9px] rounded-[2px] border border-dashed border-[var(--border-strong)] opacity-45"
-				></span>
-				read, not rebuilt
-			</span>
-			{#if excludedIds.size > 0}
-				<span class="flex items-center gap-1.5 font-mono text-[10px]">
-					<span
-						class="h-[9px] w-[9px] rounded-[2px] border border-dashed"
-						style:border-color="color-mix(in srgb, var(--sb-error) 55%, transparent)"
-						style:background="color-mix(in srgb, var(--sb-error) 7%, var(--card))"
-					></span>
-					excluded, kept as published
-				</span>
-			{/if}
-			<span class="bg-border h-[11px] w-px"></span>
-			<EdgeLegend compact />
-
-			<div class="ml-auto flex items-center gap-1.5">
-				<span class="text-[var(--sb-text-faint)] hidden font-mono text-[10px] lg:inline">
-					ctrl + scroll to zoom
-				</span>
-				<button
-					class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10px]"
-					onclick={() => {
-						canvas?.relayout();
-						setTimeout(() => fitView?.(FIT), 80);
-					}}
-				>
-					<RotateIcon size={11} /> Reset layout
-				</button>
-				<!-- Nothing to gain from expanding a plan that already fits: zoom is
-				     capped, so the extra height would only add whitespace. -->
-				{#if !small}
-					<button
-						class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10px]"
-						onclick={() => (expanded = !expanded)}
-					>
-						<ChevronsUpDownIcon size={11} />
-						{expanded ? 'Collapse' : 'Expand'}
-					</button>
+		{#if fill || used.selected || used.downstream || used.read || used.excluded}
+			<div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-subtle)] px-2 py-1.5">
+				{#if fill || used.selected}
+					<span class="flex items-center gap-1.5 font-mono text-[10px]">
+						<span class="ring-primary/70 h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)] ring-2" style:background="var(--card)"></span>
+						selected
+					</span>
+				{/if}
+				{#if fill || used.downstream}
+					<span class="flex items-center gap-1.5 font-mono text-[10px]">
+						<span class="h-[9px] w-[9px] rounded-[2px] border border-[var(--border-strong)]" style:background="var(--card)"></span>
+						downstream
+					</span>
+				{/if}
+				{#if fill || used.read}
+					<span class="text-[var(--sb-text-faint)] flex items-center gap-1.5 font-mono text-[10px]">
+						<span class="h-[9px] w-[9px] rounded-[2px] border border-dashed border-[var(--border-strong)] opacity-45"></span>
+						read, not rebuilt
+					</span>
+				{/if}
+				{#if used.excluded}
+					<span class="flex items-center gap-1.5 font-mono text-[10px]">
+						<span
+							class="h-[9px] w-[9px] rounded-[2px] border border-dashed"
+							style:border-color="color-mix(in srgb, var(--sb-error) 55%, transparent)"
+							style:background="color-mix(in srgb, var(--sb-error) 7%, var(--card))"
+						></span>
+						excluded, kept as published
+					</span>
+				{/if}
+				{#if fill}
+					<span class="bg-border h-[11px] w-px"></span>
+					<EdgeLegend compact />
+					<div class="ml-auto flex items-center gap-1.5">
+						<span class="text-[var(--sb-text-faint)] hidden font-mono text-[10px] lg:inline">ctrl + scroll to zoom</span>
+						<button
+							class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10px]"
+							onclick={() => {
+								canvas?.relayout();
+								setTimeout(() => fitView?.(FIT), 80);
+							}}
+						>
+							<RotateIcon size={11} /> Reset layout
+						</button>
+					</div>
 				{/if}
 			</div>
-		</div>
+		{/if}
 
-		<div class="min-h-0 flex-1">
+		<div class={fill ? 'min-h-0 flex-1' : ''} style:height={fill ? undefined : `${height}px`}>
 			<LineageCanvas
 				{project}
 				{graph}
@@ -284,3 +290,17 @@
 		</div>
 	{/if}
 </div>
+</div>
+
+<style>
+	/* Above the plan's list the graph has its own frame; in the Graph view the page frames it. */
+	.framed {
+		margin-bottom: 16px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		overflow: hidden;
+	}
+	.short :global(.svelte-flow__controls) {
+		display: none;
+	}
+</style>

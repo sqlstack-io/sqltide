@@ -2,6 +2,7 @@
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { base } from '$app/paths';
+	import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ReplaceIcon from '@lucide/svelte/icons/replace';
@@ -31,7 +32,7 @@
 </script>
 
 <AppTopbar title={modelName}>
-	<Button variant="default" href="{base}/plan?select={modelName}" aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
+	<Button variant="default" href={planCommandHref({ select: [modelName] })} aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
 </AppTopbar>
 
 <div class="min-h-0 flex-1 overflow-y-auto">

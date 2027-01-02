@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import ReplaceIcon from '@lucide/svelte/icons/replace';
 	import NetworkIcon from '@lucide/svelte/icons/network';
@@ -43,7 +44,7 @@
 
 <AppTopbar title={pipelineName}>
 	<Button href="{base}/lineage?pipeline={pipelineName}" aria-label="Lineage"><NetworkIcon /><span class="max-md:hidden">Lineage</span></Button>
-	<Button variant="default" href="{base}/plan?select=pipeline:{pipelineName}" aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
+	<Button variant="default" href={planCommandHref({ select: [`pipeline:${pipelineName}`] })} aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
 </AppTopbar>
 
 <div class="min-h-0 flex-1 overflow-y-auto">

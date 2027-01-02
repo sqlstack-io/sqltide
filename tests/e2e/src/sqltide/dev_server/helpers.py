@@ -687,6 +687,24 @@ def build_source_recreation_plan_payload(
             }
         ],
         "sourceRecreations": source_recreations,
+        "changes": {
+            "create": [],
+            "rebuild": [
+                {
+                    "name": "moving_orders",
+                    "action": "recreate tbl__moving_orders, no replay",
+                    "reason": "query changed; its source's settings changed",
+                    "warning": None,
+                    "diffs": [
+                        {
+                            "name": "moving_orders",
+                            "lines": SOURCE_RECREATION_SQL_DIFF.splitlines()[2:],
+                        }
+                    ],
+                }
+            ],
+            "supporting": [],
+        },
         "protections": [],
         "replayWindow": {"mode": "full"},
         "plannedAt": "2026-08-01T12:00:00Z",

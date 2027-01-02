@@ -2,6 +2,7 @@
 	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { base } from '$app/paths';
+	import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import Sparkline from '$lib/presentation/components/sparkline.svelte';
@@ -117,7 +118,7 @@
 						class="text-primary shrink-0 font-mono text-[11px] hover:underline">Review all</a
 					>
 					<a
-						href="{base}/plan?changed=1&include_missing_upstream=1"
+						href={planCommandHref({ flags: ['--changed', '--include-missing-upstream'] })}
 						class="text-primary ml-auto shrink-0 font-mono text-[11px] hover:underline"
 						>Plan changed + prerequisites</a
 					>

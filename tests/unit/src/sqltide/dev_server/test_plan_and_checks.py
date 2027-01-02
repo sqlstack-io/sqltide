@@ -12,6 +12,7 @@ from sqltide._native import (
     build_child_environment,
     build_invocation,
     create_dev_app,
+    render_plan_result,
     validate_expected_build_scope,
 )
 from sqltide.adapter.models import (
@@ -23,7 +24,11 @@ from sqltide.cli.build.constants import (
     EXPECTED_BUILD_READ_SCOPE_ENV_VAR,
     EXPECTED_BUILD_WRITE_SCOPE_ENV_VAR,
 )
-from sqltide.cli.build.models import DirectWorkflowPreparation, WorkflowPreparationOptions
+from sqltide.cli.build.models import (
+    DirectWorkflowPreparation,
+    VirtualWorkflowPreparation,
+    WorkflowPreparationOptions,
+)
 from sqltide.cli.entry.constants import DEV_CLI_VARIABLES_ENV_VAR
 from sqltide.cli.entry.exceptions import CliUserError
 from sqltide.compiler.pipeline.models import CompileAnalysis
@@ -31,6 +36,7 @@ from sqltide.dev_server.exceptions import DevConfigurationError
 from sqltide.dev_server.models import DevExecutionContext
 from sqltide.dev_server.types import ActivityTone, DevServerReporter
 from sqltide.executor.observability.constants import RUN_DISPLAY_COMMAND_ENV_VAR
+from tests.unit.src.sqltide.cli.helpers import two_target_desired_state, two_target_plan
 from tests.unit.src.sqltide.dev_server._helpers.server.helpers import (
     NativeResponse,
     NativeTestClient,
@@ -45,6 +51,7 @@ from tests.unit.src.sqltide.dev_server._test_types import (
     PlanEndpointTestCase,
     PlanSourceRecreationTestCase,
     RunEventsFeedTestCase,
+    SelectedChecksRouteTestCase,
 )
 from tests.unit.src.sqltide.dev_server.helpers import (
     FakeAdapterConnection,
@@ -72,6 +79,7 @@ from tests.unit.src.sqltide.dev_server.helpers import (
             expected_command="sqt build --select orders_clean",
             expected_replay_root_rows=(None,),
             expected_sql_changes=("baseline_unavailable",),
+            expected_change_rows=(("orders_clean", "no record of the last build's SQL; selected"),),
         ),
         PlanEndpointTestCase(
             description="expands a pipeline selector to its models",
@@ -81,6 +89,7 @@ from tests.unit.src.sqltide.dev_server.helpers import (
             expected_command="sqt build --select pipeline:order_events",
             expected_replay_root_rows=(None,),
             expected_sql_changes=("baseline_unavailable",),
+            expected_change_rows=(("orders_clean", "no record of the last build's SQL; selected"),),
         ),
         PlanEndpointTestCase(
             description="rejects an unknown selector with a clear message",
@@ -90,6 +99,7 @@ from tests.unit.src.sqltide.dev_server.helpers import (
             expected_command="",
             expected_replay_root_rows=(),
             expected_sql_changes=(),
+            expected_change_rows=(),
         ),
     ],
     ids=lambda case: case.description,
@@ -118,6 +128,11 @@ def test_given_selectors_when_planning_then_returns_expected_plan(
         entry["sqlChange"]["status"] for entry in response.json().get("entries", ())
     )
     assert sql_changes == test_case.expected_sql_changes
+    change_rows: tuple = tuple(
+        (row["name"], row["reason"])
+        for row in response.json().get("changes", {}).get("rebuild", ())
+    )
+    assert change_rows == test_case.expected_change_rows
 
 
 @pytest.mark.parametrize(
@@ -271,6 +286,53 @@ def test_given_mode_aware_preparation_when_planning_then_returns_exact_execution
     assert payload["warnings"][0]["relatedModel"] == "orders_summary"
     assert payload["sourceRecreations"] == []
     assert options.deployment_id == deployment_id
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        DevRefactorTestCase(
+            description="a virtual plan lists the models sqt plan prints and what it says of each",
+            expected_value=["orders_enriched", "tbl__orders_rollup"],
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_virtual_plan_when_planning_then_changes_match_the_plan_text(
+    test_case: DevRefactorTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    client: NativeTestClient = build_state_test_client(project_dir=tmp_path)
+    deployment_id: str = "20260811T120000Z_plan"
+    preparation: VirtualWorkflowPreparation = build_virtual_plan_preparation(deployment_id)
+    preview: MagicMock = cast(MagicMock, preparation.preview)
+    preview.plan = two_target_plan()
+    preview.desired_state = two_target_desired_state()
+    plan_text: str = render_plan_result(
+        plan=preview.plan,
+        desired_state=preview.desired_state,
+        database="analytics",
+        adapter_name="clickhouse",
+        json_output=False,
+        verbose=True,
+    )
+
+    with patch("sqltide._native.prepare_build_workflow", return_value=preparation):
+        response: NativeResponse = client.get("/api/plan", params={"select": "orders_clean"})
+
+    changes: dict = response.json()["changes"]
+    assert response.status_code == 200
+    assert [row["name"] for row in changes["rebuild"]] == test_case.expected_value
+    assert changes["create"] == []
+    assert changes["supporting"] == []
+    # The plan text says a shared action once, in the Rebuild heading, and each reason on its row.
+    assert {row["action"] for row in changes["rebuild"]} == {
+        "replay orders, the recent tail, keeping older rows"
+    }
+    assert all(row["action"] in plan_text for row in changes["rebuild"])
+    plan_words: str = " ".join(plan_text.split())
+    assert all(f"{row['name']} {row['reason']}" in plan_words for row in changes["rebuild"])
 
 
 @pytest.mark.parametrize(
@@ -941,6 +1003,132 @@ def test_given_audit_names_when_running_batch_then_returns_all_results(
     assert response.status_code == 200
     assert response.json()[0]["name"] == test_case.expected_name
     assert response.json()[0]["passed"] is True
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectedChecksRouteTestCase(
+            description="runs the audits that read a selected model",
+            kind="audit",
+            select=("orders_clean",),
+            exclude=(),
+            expected_status=200,
+            expected_names=("orders_clean.order_id.not_null.1",),
+            expected_detail_fragment="",
+        ),
+        SelectedChecksRouteTestCase(
+            description="runs every audit when nothing is selected",
+            kind="audit",
+            select=(),
+            exclude=(),
+            expected_status=200,
+            expected_names=("orders_clean.order_id.not_null.1",),
+            expected_detail_fragment="",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_selection_when_running_its_checks_then_it_chooses_them_like_the_commands(
+    test_case: SelectedChecksRouteTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    state: DevServerState = DevServerState(run_compile=build_compile_callable(project_dir=tmp_path))
+    connection: FakeEmptyResultConnection = FakeEmptyResultConnection(
+        catalog=build_fake_state_connection()._catalog,
+        results_by_query={},
+        warehouse_timestamp="2026-08-03 12:00:00.000",
+    )
+    client: NativeTestClient = NativeTestClient(
+        create_dev_app(
+            state=state, connection=connection, database="analytics", project_dir=tmp_path
+        )
+    )
+
+    response: object = client.post(
+        "/api/checks/run-selected",
+        json={
+            "kind": test_case.kind,
+            "select": list(test_case.select),
+            "exclude": list(test_case.exclude),
+        },
+    )
+
+    assert response.status_code == test_case.expected_status
+    assert tuple(result["name"] for result in response.json()) == test_case.expected_names
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        SelectedChecksRouteTestCase(
+            description="refuses an exclusion that leaves no model selected",
+            kind="audit",
+            select=("pipeline:order_events",),
+            exclude=("orders_clean",),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="--exclude leaves out every selected model",
+        ),
+        SelectedChecksRouteTestCase(
+            description="refuses a selection that names no model",
+            kind="audit",
+            select=("missing_model",),
+            exclude=(),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="missing_model",
+        ),
+        SelectedChecksRouteTestCase(
+            description="says so when the selected models have no tests",
+            kind="test",
+            select=("orders_clean",),
+            exclude=(),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="No tests are attached to the selected models",
+        ),
+        SelectedChecksRouteTestCase(
+            description="refuses a kind that is neither audit nor test",
+            kind="lint",
+            select=("orders_clean",),
+            exclude=(),
+            expected_status=400,
+            expected_names=(),
+            expected_detail_fragment="kind must be 'audit' or 'test'",
+        ),
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_selection_with_no_checks_to_run_when_running_then_it_is_refused(
+    test_case: SelectedChecksRouteTestCase,
+    tmp_path: Path,
+) -> None:
+    write_dev_server_project(project_dir=tmp_path)
+    state: DevServerState = DevServerState(run_compile=build_compile_callable(project_dir=tmp_path))
+    connection: FakeEmptyResultConnection = FakeEmptyResultConnection(
+        catalog=build_fake_state_connection()._catalog,
+        results_by_query={},
+        warehouse_timestamp="2026-08-03 12:00:00.000",
+    )
+    client: NativeTestClient = NativeTestClient(
+        create_dev_app(
+            state=state, connection=connection, database="analytics", project_dir=tmp_path
+        )
+    )
+
+    response: object = client.post(
+        "/api/checks/run-selected",
+        json={
+            "kind": test_case.kind,
+            "select": list(test_case.select),
+            "exclude": list(test_case.exclude),
+        },
+    )
+
+    assert response.status_code == test_case.expected_status
+    assert test_case.expected_detail_fragment in response.json()["detail"]
 
 
 @pytest.mark.parametrize(
