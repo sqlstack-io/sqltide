@@ -1,6 +1,7 @@
 import type { CommonPlanSection } from '@sqlstack/dagnet-ui/plan';
 import type { PlanSectionSpec } from '@sqlstack/dagnet-ui/plan-index';
-import type { BuildPlanGroup, BuildPlanSection } from '$lib/plan-view/types';
+import type { BuildPlanGroup, BuildPlanSection, PlanChip } from '$lib/plan-view/types';
+import type { Plan } from '$lib/planning/types';
 
 /** The plan browser's groups in the order its index lists them. */
 export const BUILD_PLAN_GROUPS: [BuildPlanGroup, string][] = [
@@ -41,3 +42,10 @@ export const BUILD_PLAN_PARTS: { key: string; group: BuildPlanGroup; label: stri
 	{ key: 'create', group: 'changes', label: 'new', sections: ['create'] },
 	{ key: 'rebuild', group: 'changes', label: 'rebuilt', sections: ['rebuild'] }
 ];
+
+/** Each kind of build as the Plan page's chip names it, with what hovering the chip says. */
+export const PLAN_KIND_CHIPS: Record<Plan['mode'], Pick<PlanChip, 'text' | 'title'>> = {
+	virtual: { text: 'Virtual', title: 'Stages a deployment. Readers see it after you promote it.' },
+	mixed: { text: 'Mixed', title: 'Stages the virtual pipelines first, then rebuilds the direct pipelines in the live database.' },
+	direct: { text: 'Direct', title: 'Drops and recreates tables in the live database. Readers see each model as soon as it finishes.' }
+};

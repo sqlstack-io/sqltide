@@ -1,6 +1,5 @@
 import { OWNERSHIP_LABEL } from '$lib/domain/constants';
 import { formatCompact } from '$lib/formatting/main/format-compact';
-import { rootSourcesFor } from '$lib/domain/main/planning/root-sources-for';
 import {
 	planBoundaryColumns,
 	summarizePlan
@@ -11,7 +10,6 @@ export function createPlanView(): PlanViewFacade {
 	return {
 		summary: summarizePlan,
 		boundaryColumns: planBoundaryColumns,
-		rootSources: rootSourcesFor,
 		formatCompact,
 		ownershipLabel: OWNERSHIP_LABEL
 	};

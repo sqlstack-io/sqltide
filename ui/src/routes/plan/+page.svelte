@@ -29,6 +29,7 @@
 	import { runPlanCommand } from '$lib/plan-command/main/run-plan-command';
 	import type { CommandPlan, PlanCheckRow, PlanCommandProblem, PlanCommandRequest } from '$lib/plan-command/types';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
+	import PlanChips from '$lib/presentation/components/plan/plan-chips.svelte';
 	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
 	import PlanResult from '$lib/presentation/components/plan/plan-result.svelte';
 	import { SELECTOR_ICONS } from '$lib/selection/constants';
@@ -157,6 +158,9 @@
 	onview={(next) => (view = next)}
 >
 	{#snippet notice()}{/snippet}
+	{#snippet notes()}
+		{#if core.shown?.verb === 'build' && shownPlan}<PlanChips plan={shownPlan} startTime={asked?.startTime ?? null} />{/if}
+	{/snippet}
 	{#snippet notInDemo()}
 		<div class="not-in-demo" data-testid="plan-not-in-demo">
 			<h2>This plan is not in the demo</h2>
