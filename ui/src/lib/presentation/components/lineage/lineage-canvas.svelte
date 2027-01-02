@@ -6,7 +6,8 @@
 		type OverlayLabel
 	} from '$lib/presentation/components/lineage/group-label-overlay.svelte';
 	import FlowController, {
-		DEFAULT_FIT
+		DEFAULT_FIT,
+		type FlowView
 	} from '$lib/presentation/components/lineage/flow-controller.svelte';
 	import {
 		buildFlowLayout,
@@ -51,6 +52,8 @@
 		fitView?:
 			| ((opts?: { duration?: number; padding?: number; minZoom?: number; maxZoom?: number }) => void)
 			| undefined;
+		/** TRIAL: the drawing's size and a way to place the view, for a host that sizes its own block. */
+		view?: FlowView | undefined;
 		/** Pipelines whose members are never grouped away (embedded single-pipeline use). */
 		onCycles?: (pairs: [string, string][]) => void;
 	};
@@ -70,6 +73,7 @@
 		notes,
 		embedded = false,
 		fitView = $bindable(undefined),
+		view = $bindable(undefined),
 		onCycles
 	}: Props = $props();
 	const nodeTypes: XYFlow.NodeTypes = LINEAGE_NODE_TYPES;
@@ -284,7 +288,7 @@
 	>
 		<Background bgColor="var(--background)" patternColor="var(--sb-grid)" gap={22} />
 		<Controls showLock={false} />
-		<FlowController bind:fitView />
+		<FlowController bind:fitView bind:view />
 		<GroupLabelOverlay labels={overlayLabels} ontoggle={toggleGroup} />
 	</SvelteFlow>
 </div>

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import LineageCanvas from '$lib/presentation/components/lineage/lineage-canvas.svelte';
-	import { DEFAULT_FIT, type FitOptions } from '$lib/presentation/components/lineage/flow-controller.svelte';
+	import { DEFAULT_FIT, type FitOptions, type FlowView } from '$lib/presentation/components/lineage/flow-controller.svelte';
+	import { planTrial, type PlanGraphMode } from '$lib/trial/plan-trial.svelte';
 	import RotateIcon from '@lucide/svelte/icons/rotate-ccw';
 	import EdgeLegend from '$lib/presentation/components/lineage/edge-legend.svelte';
-	import { compactGraphExtent } from '$lib/lineage/main/compact-graph-extent';
 	import { buildLogicalGraph } from '$lib/domain/main/graphs/build-logical-graph';
 	import { modelByName } from '$lib/domain/main/lookups/model-by-name';
 	import type { Project } from '$lib/domain/types';
@@ -167,11 +167,67 @@
 		`plan:${graph.nodes.length}:${mutedIds.size}:${plan.command.length}:${plan.replayWindow.mode}`
 	);
 
-	const extent = $derived(compactGraphExtent(graph));
-	/** The zoom at which the whole graph fits the width and the cap, never above 1; null until both are known. */
-	const zoom = $derived(extent && width ? Math.min(1, (width * FILL) / extent.width, (CAP * FILL) / (extent.height + NOTE_ROOM)) : null);
-	const readable = $derived(fill || (zoom !== null && zoom >= READABLE_ZOOM));
-	const height = $derived(extent && zoom !== null ? Math.max(MIN_HEIGHT, Math.ceil(((extent.height + NOTE_ROOM) * zoom) / FILL)) : MIN_HEIGHT);
+	// TRIAL: three rules for the graph above the list, chosen by the page's "Try graph" switch. The block is
+	// sized from the drawing as it is laid out, not from an estimate of it.
+	/** Short only: the block is never taller than this. */
+	const SHORT_CAP: number = 280;
+	/** Always: the block is this tall on every plan. */
+	const ALWAYS_HEIGHT: number = 260;
+	/** A card's name is 10px at full size, so at this zoom it draws at 8px: the smallest that reads. */
+	const READABLE: number = 0.8;
+	/** A small graph is enlarged no further than this, as in the Graph view. */
+	const MAX_ZOOM: number = 1.1;
+	type Drawing = NonNullable<ReturnType<FlowView['drawing']>>;
+	const mode = $derived<PlanGraphMode | 'tab'>(fill ? 'tab' : planTrial.graph);
+	let view = $state<FlowView | undefined>();
+	let drawing = $state<Drawing | null>(null);
+	$effect(() => {
+		if (mode === 'never') view = undefined;
+	});
+	// The drawing is measured once its layout has settled: two readings in a row that agree.
+	$effect(() => {
+		const api: FlowView | undefined = view;
+		void salt;
+		drawing = null;
+		if (!api || mode === 'tab' || mode === 'never') return;
+		let last: string = '';
+		let tries: number = 0;
+		const timer: ReturnType<typeof setInterval> = setInterval(() => {
+			const now: Drawing | null = api.drawing();
+			const key: string = JSON.stringify(now);
+			tries += 1;
+			if (now && key === last) {
+				drawing = now;
+				clearInterval(timer);
+			} else if (tries > 25) clearInterval(timer);
+			last = key;
+		}, 120);
+		return () => clearInterval(timer);
+	});
+	const cap = $derived(mode === 'always' ? ALWAYS_HEIGHT : SHORT_CAP);
+	/** The zoom at which the whole drawing fits the width and the cap; null until both are known. */
+	const fit = $derived(drawing && width ? Math.min(MAX_ZOOM, (width * FILL) / drawing.width, (cap * FILL) / drawing.height) : null);
+	const fitted = $derived(fit !== null && fit >= READABLE);
+	/** Still measuring: the canvas is drawn out of sight and takes no room. */
+	const pending = $derived(mode !== 'tab' && drawing === null);
+	const readable = $derived(mode === 'tab' || mode === 'always' || pending || fitted);
+	const height = $derived(
+		mode === 'always' ? ALWAYS_HEIGHT : drawing && fit !== null ? Math.min(SHORT_CAP, Math.max(MIN_HEIGHT, Math.ceil((drawing.height * fit) / FILL))) : SHORT_CAP
+	);
+	// Once measured, the view opens fitted when that is readable, and otherwise at readable size on the first models.
+	$effect(() => {
+		const measured: Drawing | null = drawing;
+		const api: FlowView | undefined = view;
+		const whole: boolean = fitted;
+		void width;
+		void height;
+		if (mode === 'tab' || mode === 'never' || !measured || !api || (mode === 'short' && !whole)) return;
+		const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+			if (whole) fitView?.({ padding: 0.08, minZoom: READABLE, maxZoom: MAX_ZOOM, duration: 0 });
+			else api.show({ zoom: READABLE, x: 16 - measured.x * READABLE, y: ALWAYS_HEIGHT / 2 - measured.firstY * READABLE });
+		}, 60);
+		return () => clearTimeout(timer);
+	});
 
 	let selectedId = $state<string | null>(null);
 	let canvas = $state<{ relayout: () => void } | undefined>();
@@ -195,8 +251,8 @@
 	// otherwise make the effect depend on its own write.
 	let fittedSalt: string | null = null;
 	$effect(() => {
-		// Until the box is measured there is no size to fit to.
-		if (!width) return;
+		// TRIAL: the graph above the list frames itself in the effect above; this refit is the Graph view's.
+		if (!fill || !width) return;
 		const key: string = `${salt}:${width}:${boxHeight}:${height}:${readable}`;
 		if (key === fittedSalt) return;
 		const first: boolean = fittedSalt === null;
@@ -211,8 +267,9 @@
 	});
 </script>
 
-<div class="w-full" class:h-full={fill} bind:clientWidth={width} bind:clientHeight={boxHeight}>
-<div class={fill ? 'flex h-full flex-col' : 'framed flex flex-col'} class:short={!fill && height < CONTROLS_ROOM} style:display={readable ? undefined : 'none'} data-testid="plan-graph">
+<div class="relative w-full" class:h-full={fill} bind:clientWidth={width} bind:clientHeight={boxHeight}>
+{#if mode !== 'never'}
+<div class={fill ? 'flex h-full flex-col' : 'framed flex flex-col'} class:short={!fill && height < CONTROLS_ROOM} class:pending style:display={readable ? undefined : 'none'} data-testid="plan-graph" data-graph-mode={mode}>
 	{#if graph.nodes.length === 0}
 		<div class="text-muted-foreground grid place-items-center py-6 font-mono text-[11.5px]">
 			nothing in scope
@@ -252,6 +309,9 @@
 						excluded, kept as published
 					</span>
 				{/if}
+				{#if mode === 'always' && drawing && !fitted}
+					<span class="text-[var(--sb-text-faint)] ml-auto font-mono text-[10px]" data-testid="plan-graph-partial">the first of {graph.nodes.length} · drag to pan · the Graph tab shows all</span>
+				{/if}
 				{#if fill}
 					<span class="bg-border h-[11px] w-px"></span>
 					<EdgeLegend compact />
@@ -285,11 +345,13 @@
 				layoutSalt={salt}
 				bind:selectedId
 				bind:fitView
+				bind:view
 				bind:this={canvas}
 			/>
 		</div>
 	{/if}
 </div>
+{/if}
 </div>
 
 <style>
@@ -302,5 +364,12 @@
 	}
 	.short :global(.svelte-flow__controls) {
 		display: none;
+	}
+	/* TRIAL: measured out of sight, so a graph that will be left out never pushes the list down. */
+	.pending {
+		position: absolute;
+		right: 0;
+		left: 0;
+		visibility: hidden;
 	}
 </style>
