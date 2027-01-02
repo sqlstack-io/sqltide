@@ -3,17 +3,12 @@
 	import { base } from '$app/paths';
 	import BreakableName from '@sqlstack/ui-kit/breakable-name.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import type { WarehouseTableRow } from '$lib/warehouse-health/types';
+	import { warehouseTableColumns } from '$lib/warehouse-health/main/_warehouse-table-columns';
 
 	let { rows, label, empty }: { rows: WarehouseTableRow[]; label: string; empty: string } = $props();
 
-	// Three columns, so the list fits a phone: the count of data parts sits under the size they hold.
-	const columns: TableColumn[] = [
-		{ id: 'table', label: 'Table', minWidth: 130, truncate: false },
-		{ id: 'rows', label: 'Rows', width: '92px', align: 'right' },
-		{ id: 'disk', label: 'On disk', width: '92px', align: 'right', title: 'Size on disk, and the active data parts that hold it' }
-	];
+	const columns = $derived(warehouseTableColumns(rows));
 </script>
 
 <DataTable {columns} {rows} key={(table: WarehouseTableRow) => table.key} {empty} {label} embedded class="static compact framed">

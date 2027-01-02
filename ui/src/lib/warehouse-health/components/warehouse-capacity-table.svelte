@@ -25,10 +25,12 @@
 				{#if part.where}<div class="cell-desc wrap"><BreakableName text={part.where} /></div>{/if}
 			</td>
 			<td>
-				<!-- The bar fills with what is in use, in the part's status colour. -->
-				<div class="bar" role="meter" aria-label="{part.name} in use" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((part.usedShare ?? 0) * 100)}>
-					<div style:width={`${(part.usedShare ?? 0) * 100}%`} style:background={warehouseHealthTone(part.status)}></div>
-				</div>
+				<!-- The bar fills with what is in use, in the part's status colour. An unknown share draws no bar: an empty one would read as nothing in use. -->
+				{#if part.usedShare !== null}
+					<div class="bar" role="meter" aria-label="{part.name} in use" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part.usedShare * 100)}>
+						<div style:width={`${part.usedShare * 100}%`} style:background={warehouseHealthTone(part.status)}></div>
+					</div>
+				{/if}
 				<span class="reading">{part.reading}</span>
 				{#if part.reserved}<div class="cell-desc wrap">includes {part.reserved} reserved for writes under way</div>{/if}
 			</td>

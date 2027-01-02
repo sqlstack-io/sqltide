@@ -23,6 +23,15 @@ class WarehouseHealthBrowserE2ETestCase:
 
 
 @dataclass(frozen=True)
+class WarehouseReadingBrowserE2ETestCase:
+    description: str
+    served_table_rows: int
+    expected_table_rows: str
+    expected_unknown_reading: str
+    viewport_widths: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class KafkaNotBuiltBrowserE2ETestCase:
     description: str
     expected_not_built_text: str
