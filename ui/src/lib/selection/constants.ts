@@ -1,4 +1,6 @@
-import { selectorSuggestions } from '@sqlstack/dagnet-ui/selector-suggest';
+import BoxIcon from '@lucide/svelte/icons/box';
+import WorkflowIcon from '@lucide/svelte/icons/workflow';
+import { selectorSuggestions, type SelectorIcons } from '@sqlstack/dagnet-ui/selector-suggest';
 
 /** The kinds `sqt --select` reads before `:`. */
 export const SELECTOR_KINDS: readonly string[] = ['pipeline', 'model', 'kind'];
@@ -11,3 +13,6 @@ export const SELECTORS = selectorSuggestions<string>([
 
 /** The one scope `sqt dev` serves: its project. */
 export const PROJECT_SCOPE = { locationId: 'project' };
+
+/** The icons suggestions show for SQLTide's own selector kinds. */
+export const SELECTOR_ICONS: SelectorIcons = { pipeline: WorkflowIcon, model: BoxIcon };

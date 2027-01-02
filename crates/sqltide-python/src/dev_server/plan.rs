@@ -4,7 +4,12 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
+use sqltide_planner::cli_text::Row;
+use sqltide_planner::direct_render::direct_plan_rows;
+use sqltide_planner::plan_render::{PlanRows, plan_rows};
+
 use super::support::attr;
+use crate::plan_render::{desired_objects, direct_plan, plan as virtual_plan};
 use crate::py_kwargs;
 
 const SOURCE_RECREATION_WARNING_CODE: &str = "managed_source_recreated";
@@ -425,6 +430,62 @@ fn virtual_phase_payload<'py>(preparation: &Any<'py>) -> PyResult<Any<'py>> {
     .into_any())
 }
 
+/// One row of the plan as `sqt plan` lists it: its name, what is done to it, why, and its diffs.
+fn change_row_payload<'py>(py: Python<'py>, row: Row) -> PyResult<Any<'py>> {
+    let mut diffs: Vec<Any<'py>> = Vec::with_capacity(row.diffs.len());
+    for diff in row.diffs {
+        diffs.push(py_kwargs!(py; name = diff.name, lines = diff.lines)?.into_any());
+    }
+    Ok(py_kwargs!(py;
+        name = row.name,
+        action = row.action,
+        reason = row.reason,
+        warning = row.warning,
+        diffs = list(py, diffs)?,
+    )?
+    .into_any())
+}
+
+/// The models the build creates and rebuilds and the supporting objects it changes, with the
+/// names, actions and reasons `sqt plan` prints for the same build; a virtual phase's rows first.
+fn changes_payload<'py>(
+    py: Python<'py>,
+    virtual_phase: Option<&Any<'py>>,
+    direct: Option<&Any<'py>>,
+) -> PyResult<Any<'py>> {
+    let mut rows: PlanRows = PlanRows {
+        create: Vec::new(),
+        rebuild: Vec::new(),
+        supporting: Vec::new(),
+    };
+    if let Some(virtual_phase) = virtual_phase {
+        let preview = get(virtual_phase, "preview")?;
+        rows = plan_rows(
+            &virtual_plan(&get(&preview, "plan")?)?,
+            &desired_objects(py, &get(&preview, "desired_state")?)?,
+        );
+    }
+    if let Some(direct) = direct {
+        rows.rebuild.extend(direct_plan_rows(&direct_plan(&get(
+            &get(direct, "preview")?,
+            "plan",
+        )?)?));
+    }
+    let payloads = |rows: Vec<Row>| -> PyResult<Any<'py>> {
+        let mut payloads: Vec<Any<'py>> = Vec::with_capacity(rows.len());
+        for row in rows {
+            payloads.push(change_row_payload(py, row)?);
+        }
+        list(py, payloads)
+    };
+    Ok(py_kwargs!(py;
+        create = payloads(rows.create)?,
+        rebuild = payloads(rows.rebuild)?,
+        supporting = payloads(rows.supporting)?,
+    )?
+    .into_any())
+}
+
 /// The warnings already in `payload`, kept only when they are a list.
 fn existing_warnings<'py>(payload: &Bound<'py, PyDict>) -> PyResult<Vec<Any<'py>>> {
     match payload.get_item("warnings")? {
@@ -603,6 +664,10 @@ pub(crate) fn build_mode_aware_plan_payload<'py>(
         py_kwargs!(py; mode = "captured_at_execution", continuesLive = true)?,
     )?;
     payload.set_item("sourceRecreations", list(py, recreation_payloads)?)?;
+    payload.set_item(
+        "changes",
+        changes_payload(py, virtual_phase.as_ref(), direct.as_ref())?,
+    )?;
     if direct.is_some() && !recreations.is_empty() {
         let mut warnings: Vec<Any<'py>> = existing_warnings(&payload)?;
         for recreation in &recreations {

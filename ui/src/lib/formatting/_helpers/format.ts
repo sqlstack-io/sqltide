@@ -33,24 +33,27 @@ function formatBytes(bytes: number): string {
 	return `${value.toFixed(value >= 10 || unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
-/** Sub-minute precision matters for streaming lag, so seconds stay visible. */
+/**
+ * Sub-minute precision matters for streaming lag, so seconds stay visible. A span is rounded to its smaller unit
+ * before it is split, so a part never reads as a whole of the next: 2h 59m 53s is `3h`, not `2h 60m`.
+ */
 function formatDuration(seconds: number): string {
 	if (!Number.isFinite(seconds)) return '—';
-	if (seconds < 1) return `${Math.round(seconds * 1000)}ms`;
-	if (seconds < 60) return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)}s`;
-	if (seconds < MS_PER_HOUR / MS_PER_SECOND) {
-		const minutes: number = Math.floor(seconds / 60);
-		const rest: number = Math.round(seconds % 60);
-		return rest ? `${minutes}m ${rest}s` : `${minutes}m`;
-	}
-	if (seconds < MS_PER_DAY / MS_PER_SECOND) {
-		const hours: number = Math.floor(seconds / 3600);
-		const minutes: number = Math.round((seconds % 3600) / 60);
-		return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
-	}
-	const days: number = Math.floor(seconds / 86400);
-	const hours: number = Math.round((seconds % 86400) / 3600);
-	return hours ? `${days}d ${hours}h` : `${days}d`;
+	const milliseconds: number = Math.round(seconds * 1000);
+	if (milliseconds < 1000) return `${milliseconds}ms`;
+	if (seconds < 9.95) return `${seconds.toFixed(1)}s`;
+	const wholeSeconds: number = Math.round(seconds);
+	if (wholeSeconds < 60) return `${wholeSeconds}s`;
+	if (wholeSeconds < 3600) return parts(wholeSeconds, 60, 'm', 's');
+	const wholeMinutes: number = Math.round(seconds / 60);
+	if (wholeMinutes < 24 * 60) return parts(wholeMinutes, 60, 'h', 'm');
+	return parts(Math.round(seconds / 3600), 24, 'd', 'h');
+}
+
+/** `total` small units as large and small ones, the small left out when there are none. */
+function parts(total: number, perLarge: number, large: string, small: string): string {
+	const rest: number = total % perLarge;
+	return rest ? `${Math.floor(total / perLarge)}${large} ${rest}${small}` : `${Math.floor(total / perLarge)}${large}`;
 }
 
 /** Whole-day spans, used for retention and coverage tracks. */
@@ -89,11 +92,11 @@ function daysBetween(from: string, to: string): number {
 	return millisBetween(from, to) / MS_PER_DAY;
 }
 
-/** "2s ago", "4h 12m ago". `null` renders as an em dash. */
+/** "2s ago", "4h 12m ago", and "just now" for an instant at or after `reference`. `null` renders as an em dash. */
 function formatAgo(instant: string | null, reference: string): string {
 	if (!instant) return '—';
 	const seconds: number = secondsBetween(instant, reference);
-	if (seconds < 0) return 'in the future';
+	// A check run from the page is newer than the snapshot the page compares against.
 	if (seconds < 1) return 'just now';
 	return `${formatDuration(seconds)} ago`;
 }

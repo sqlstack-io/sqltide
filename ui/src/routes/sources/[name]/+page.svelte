@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
 	import MessageSquareTextIcon from '@lucide/svelte/icons/message-square-text';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import ResizableSplitPane from '$lib/presentation/components/resizable-split-pane.svelte';
 	import SpanTrack from '$lib/presentation/components/span-track.svelte';
@@ -62,7 +63,7 @@
 			>
 		</div>
 	{:else}
-		<div class="flex items-center gap-2.5 border-b border-border px-[18px] py-2.5">
+		<div class="flex flex-wrap items-center gap-2.5 border-b border-border px-[18px] py-2.5">
 			<a
 				href="{base}/sources"
 				class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
@@ -72,10 +73,8 @@
 			<span class="sb-tag">{source.kind === 'kafka' ? 'Managed by SQLTide' : 'Adopted'}</span>
 			<span class="sb-tag code">{source.boundaryMode}</span>
 			{#if source.kind === 'kafka'}
-				<a
-					href="{base}/sources/{sourceName}/messages"
-					class="text-primary ml-auto flex items-center gap-1 font-mono text-[11px] hover:underline"
-					><MessageSquareTextIcon size={12} /> Browse messages</a
+				<Button variant="outline" size="sm" class="ml-auto" href="{base}/sources/{sourceName}/messages"
+					><MessageSquareTextIcon /> Browse messages</Button
 				>
 			{/if}
 		</div>

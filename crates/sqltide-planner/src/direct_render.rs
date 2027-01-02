@@ -3,7 +3,7 @@
 use sqltide_json::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions, dumps};
 
 use crate::cli_style::CliStyle;
-use crate::cli_text::{self, Item};
+use crate::cli_text::{self, Item, Row};
 use crate::direct::split_lines;
 use crate::plan_render::{Key, Warning, object};
 
@@ -345,6 +345,16 @@ fn entry_item(plan: &DirectPlan, entry: &Entry, verbose: bool, style: CliStyle) 
         }
     }
     item
+}
+
+/// The rows of the plan text's Rebuild section as data, uncoloured and with whole diffs, so a
+/// reader that draws the plan itself shows the names, actions and reasons `sqt plan` prints.
+pub fn direct_plan_rows(plan: &DirectPlan) -> Vec<Row> {
+    let style = CliStyle { use_color: false };
+    plan.entries
+        .iter()
+        .map(|entry| Row::from_item(entry_item(plan, entry, true, style), false))
+        .collect()
 }
 
 /// A unified diff's lines without its leading `---`/`+++` file headers.

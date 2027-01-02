@@ -48,6 +48,7 @@ export function projectFromServer(definitions: Payload, state: Payload): Project
 	const timeZone: string = (ui.timezone as string) ?? 'UTC';
 	configureTimeZone(timeZone);
 	return {
+		checkResultsArrived: false,
 		name: (header.name as string) ?? 'project',
 		target: (header.target as string) ?? '',
 		database: (header.database as string) ?? '',
@@ -226,7 +227,8 @@ function sourceFromServer(source: Payload, live: Payload): Source {
 		live: {
 			rowsPerSecond: (live.rowsPerSecond as number) ?? 0,
 			freshness: (live.freshness as Source['live']['freshness']) ?? null,
-			lastArrivalSeconds: (live.lastArrivalSeconds as number | null) ?? null,
+			// A row can land after the snapshot was read; nothing arrives a negative time ago.
+			lastArrivalSeconds: typeof live.lastArrivalSeconds === 'number' ? Math.max(0, live.lastArrivalSeconds) : null,
 			kafkaLagMessages: (live.kafkaLagMessages as number | null) ?? null,
 			newestEventAt: (live.newestEventAt as string) ?? '',
 			oldestEventAt: (live.oldestEventAt as string) ?? '',
@@ -443,6 +445,7 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 	const mode: Plan['mode'] =
 		payload.mode === 'virtual' ? 'virtual' : payload.mode === 'mixed' ? 'mixed' : 'direct';
 	const upperBoundary: Payload = (payload.upperBoundary as Payload | undefined) ?? {};
+	const changes: Payload = (payload.changes as Payload | undefined) ?? {};
 	const common: Omit<Plan, 'mode' | 'deploymentId'> = {
 		fingerprint: payload.fingerprint as string,
 		pipelineCount: payload.pipelineCount as number,
@@ -497,6 +500,11 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 			selectedPipeline: (recreation.selectedPipeline as string | null) ?? null,
 			otherReaderPipelines: (recreation.otherReaderPipelines as string[]) ?? []
 		})),
+		changes: {
+			create: changeRowsFromServer(changes.create),
+			rebuild: changeRowsFromServer(changes.rebuild),
+			supporting: changeRowsFromServer(changes.supporting)
+		},
 		protections: ((payload.protections as Payload[]) ?? []).map((protection) => ({
 			pipelineName: (protection.pipelineName as string) ?? '',
 			warning: (protection.warning as string) ?? '',
@@ -516,6 +524,19 @@ export function planFromServer(payload: Payload, adapter: string): Plan {
 	};
 	if (mode === 'direct') return { ...common, mode, deploymentId: null };
 	return { ...common, mode, deploymentId: (payload.deploymentId as string) ?? '' };
+}
+
+function changeRowsFromServer(rows: unknown): Plan['changes']['rebuild'] {
+	return ((rows as Payload[] | undefined) ?? []).map((row) => ({
+		name: (row.name as string) ?? '',
+		action: (row.action as string) ?? '',
+		reason: (row.reason as string | null) ?? null,
+		warning: (row.warning as string | null) ?? null,
+		diffs: ((row.diffs as Payload[]) ?? []).map((diff) => ({
+			name: (diff.name as string) ?? '',
+			lines: (diff.lines as string[]) ?? []
+		}))
+	}));
 }
 
 function planPhaseFromServer(phase: Payload): Plan['phases'][number] {
@@ -584,6 +605,7 @@ export function applyRecordedCheckStatuses(
 	project: Project,
 	statuses: CheckStatusRecord[]
 ): void {
+	project.checkResultsArrived = true;
 	for (const record of statuses) {
 		if (record.status === 'never_run' || record.completedAt === null) continue;
 		if (record.kind === 'audit') applyAuditStatus(project, record);

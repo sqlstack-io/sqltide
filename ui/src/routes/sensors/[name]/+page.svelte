@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import { sensorStatusLabel } from '$lib/status/constants';
 	import { tickLabel } from '$lib/status/main/tick-label';
@@ -96,43 +97,42 @@
 			<div class="flex flex-col gap-4 lg:flex-row-reverse lg:items-start">
 			<div class="w-full shrink-0 rounded-[var(--radius)] border border-border p-4 lg:w-[360px]">
 				<div class="flex items-center gap-3 pb-1">
-					<button
-						class="relative h-[18px] w-[32px] shrink-0 rounded-full transition-colors disabled:opacity-50"
-						style:background={sensor.effectiveStatus === 'running'
-							? 'var(--sb-success)'
-							: 'var(--border-strong)'}
-						disabled={sensors.busy || !manageAllowed}
-						onclick={() =>
-							void sensors.setStatus(
-								sensor.name,
-								sensor.effectiveStatus === 'running' ? 'stopped' : 'running'
-							)}
+					<span
+						class="flex"
 						title={manageAllowed
 							? sensor.effectiveStatus === 'running'
 								? 'Stop'
 								: 'Start'
 							: manageHint}
-						aria-label="Toggle {sensor.name}"
 					>
-						<span
-							class="absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white transition-all"
-							style:left={sensor.effectiveStatus === 'running' ? '16px' : '2px'}
-						></span>
-					</button>
+						<button
+							class="sb-toggle"
+							class:on={sensor.effectiveStatus === 'running'}
+							disabled={sensors.busy || !manageAllowed}
+							onclick={() =>
+								void sensors.setStatus(
+									sensor.name,
+									sensor.effectiveStatus === 'running' ? 'stopped' : 'running'
+								)}
+							aria-label="Toggle {sensor.name}"
+						></button>
+					</span>
 					<StatusLabel
 						tone={sensor.effectiveStatus === 'running' ? 'var(--sb-success)' : 'var(--sb-text-faint)'}
 						label={sensorStatusLabel[sensor.effectiveStatus] ?? sensor.effectiveStatus}
 					/>
 					{#if sensor.override !== null}
 						<span class="text-[var(--sb-text-faint)] text-[11.5px]">(override)</span>
-						<button
-							class="text-[var(--sb-text-faint)] hover:text-foreground rounded-[4px] border border-border px-1.5 py-[1px] font-mono text-[10px] disabled:opacity-50"
-							disabled={sensors.busy || !manageAllowed}
-							title={manageAllowed ? 'Return to the status declared in code' : manageHint}
-							onclick={() => void sensors.setStatus(sensor.name, 'declared_in_code')}
-						>
-							Reset
-						</button>
+						<span class="inline-flex" title={manageAllowed ? 'Return to the status declared in code' : manageHint}>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={sensors.busy || !manageAllowed}
+								onclick={() => void sensors.setStatus(sensor.name, 'declared_in_code')}
+							>
+								Reset
+							</Button>
+						</span>
 					{/if}
 				</div>
 				{#if sensor.description}
@@ -194,26 +194,30 @@
 							>
 								{letter.errorMessage ?? ''}
 							</span>
-							<button
-								class="text-muted-foreground hover:text-foreground hover:bg-[var(--sb-hover)] rounded-[4px] border border-border px-2 py-[2px] disabled:opacity-50"
-								disabled={sensors.busy || !manageAllowed}
-								aria-busy={retrying}
-								title={manageAllowed ? undefined : manageHint}
-								onclick={() =>
-									void sensors.retryDeadLetter(letter.sensorName, letter.eventId ?? '')}
-							>
-								{retrying ? 'Retrying…' : 'Retry'}
-							</button>
-							<button
-								class="text-muted-foreground hover:text-foreground hover:bg-[var(--sb-hover)] rounded-[4px] border border-border px-2 py-[2px] disabled:opacity-50"
-								disabled={sensors.busy || !manageAllowed || skipReason.trim() === ''}
-								aria-busy={skipping}
-								title={manageAllowed ? 'Requires a skip reason' : manageHint}
-								onclick={() =>
-									void sensors.skipDeadLetter(letter.sensorName, letter.eventId ?? '', skipReason)}
-							>
-								{skipping ? 'Skipping…' : 'Skip'}
-							</button>
+							<span class="inline-flex" title={manageAllowed ? undefined : manageHint}>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={sensors.busy || !manageAllowed}
+									aria-busy={retrying}
+									onclick={() =>
+										void sensors.retryDeadLetter(letter.sensorName, letter.eventId ?? '')}
+								>
+									{retrying ? 'Retrying…' : 'Retry'}
+								</Button>
+							</span>
+							<span class="inline-flex" title={manageAllowed ? 'Requires a skip reason' : manageHint}>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={sensors.busy || !manageAllowed || skipReason.trim() === ''}
+									aria-busy={skipping}
+									onclick={() =>
+										void sensors.skipDeadLetter(letter.sensorName, letter.eventId ?? '', skipReason)}
+								>
+									{skipping ? 'Skipping…' : 'Skip'}
+								</Button>
+							</span>
 						</div>
 					{/each}
 				</div>

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from textwrap import dedent
+from typing import Any
 
 from clickhouse_connect.driver.exceptions import OperationalError
 from urllib3.exceptions import ProxyError
@@ -543,3 +544,27 @@ def two_target_desired_state() -> DesiredState:
     return realize_compiled_pipelines(
         (build_scalar_replay_compiled_pipeline("timestamp"),)
     ).desired_state
+
+
+_PLAN_PAGE_COMMAND_TABLE: Path = (
+    Path(__file__).resolve().parents[5] / "ui/tests/lib/plan-command/main/plan-command-cases.json"
+)
+
+
+def plan_page_taken_commands() -> list[tuple[tuple[str, ...], dict[str, object]]]:
+    """The Plan page's command table: each command `sqt`'s parser takes, with its recorded reading.
+
+    The table is the web UI's test data, so the page and the terminal are checked on the same
+    commands.
+    """
+
+    table: dict[str, list[dict[str, Any]]] = json.loads(_PLAN_PAGE_COMMAND_TABLE.read_text())
+    rows: list[dict[str, Any]] = table["takenByBoth"] + table["refusedByPageOnly"]
+    return [(tuple(row["command"]), row["cli"]) for row in rows]
+
+
+def plan_page_refused_commands() -> list[tuple[str, ...]]:
+    """The Plan page's command table: each command `sqt`'s parser refuses."""
+
+    table: dict[str, list[dict[str, Any]]] = json.loads(_PLAN_PAGE_COMMAND_TABLE.read_text())
+    return [tuple(row["command"]) for row in table["refusedByBoth"]]

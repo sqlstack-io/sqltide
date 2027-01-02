@@ -80,7 +80,7 @@
 			<EyeIcon size={13} /> Read-only
 		</span>
 	{/if}
-	{#if children}{@render children()}{/if}
+	<!-- Refresh sits beside the snapshot it renews; the page's own actions come last, its primary at the end. -->
 	<Button
 		size="icon-bar"
 		variant="ghost"
@@ -93,6 +93,7 @@
 	>
 		<span class:animate-spin={busy}><RefreshCwIcon /></span>
 	</Button>
+	{#if children}{@render children()}{/if}
 </Topbar>
 
 {#if app.status?.error && app.project}

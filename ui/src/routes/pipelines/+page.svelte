@@ -2,15 +2,18 @@
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
 	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
 	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import { auditsPassing } from '$lib/status/main/audits-passing';
 	import { SOURCE_KIND_LABEL } from '$lib/domain/constants';
 	import { base } from '$app/paths';
 	import { goto } from '$app/navigation';
+	import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import Checkbox from '@sqlstack/ui-kit/checkbox/checkbox.svelte';
+	import WorkflowIcon from '@lucide/svelte/icons/workflow';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { can } from '$lib/auth/main/can';
 	import { modelsInPipeline } from '$lib/domain/main/lookups/models-in-pipeline';
@@ -31,8 +34,8 @@
 	const destruction = createDestructionState();
 	const modeFilters: { value: PipelineModeFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
-		{ value: 'direct', label: 'Direct' },
-		{ value: 'virtual', label: 'Virtual' }
+		{ value: 'virtual', label: 'Virtual' },
+		{ value: 'direct', label: 'Direct' }
 	];
 	let modeFilter = $state<PipelineModeFilter>('all');
 	let searchQuery = $state<string>('');
@@ -143,11 +146,7 @@
 	}
 
 	function openBuildPlan(): void {
-		const parameters: URLSearchParams = new URLSearchParams();
-		for (const name of [...selectedBuildableNames].sort()) {
-			parameters.append('select', `pipeline:${name}`);
-		}
-		void goto(`${base}/plan?${parameters.toString()}`);
+		void goto(planCommandHref({ select: [...selectedBuildableNames].sort().map((name) => `pipeline:${name}`) }));
 	}
 
 	function openDestroyPlan(): void {
@@ -161,17 +160,16 @@
 	}
 
 	const columns: TableColumn[] = [
-		{ id: 'select', label: '', width: '44px' },
-		{ id: 'pipeline', label: 'Pipeline', minWidth: 200 },
-		{ id: 'mode', label: 'Mode', width: '100px' },
-		{ id: 'source', label: 'Source', minWidth: 180 },
-		{ id: 'boundary', label: 'Boundary', width: '110px' },
+		{ id: 'select', label: '', width: '40px', class: 'sel', truncate: false },
+		{ id: 'pipeline', label: 'Pipeline', minWidth: 240, truncate: false },
+		{ id: 'source', label: 'Source', minWidth: 180, truncate: false },
 		{ id: 'models', label: 'Models', width: '80px', align: 'right' },
 		{ id: 'anchors', label: 'Anchors', width: '80px', align: 'right' },
-		{ id: 'audits', label: 'Audits', width: '130px' },
-		{ id: 'ingest', label: 'Ingest', width: '100px' },
-		{ id: 'freshness', label: 'Expected freshness', width: '200px' }
+		{ id: 'audits', label: 'Audits', width: '150px' },
+		{ id: 'ingest', label: 'Ingest', width: '110px', align: 'right' },
+		{ id: 'freshness', label: 'Freshness', width: '230px', title: 'Models by expected freshness' }
 	];
+	const listedCount = $derived(rows.length + (showInactivePipelines ? destruction.inactivePipelines.length : 0));
 	const tableRows = $derived([
 		...filteredRows.map((row) => ({ name: row.pipeline.name, row, inactive: null })),
 		...filteredInactivePipelines.map((pipeline) => ({ name: pipeline.name, row: null, inactive: pipeline }))
@@ -182,32 +180,20 @@
 		if (checked) void destruction.loadInactivePipelines();
 	}
 
+	function auditTone(counts: ReturnType<typeof auditCounts>): string {
+		if (counts.failing) return 'var(--sb-error)';
+		if (counts.warning) return 'var(--sb-warning)';
+		return counts.passing === counts.total ? 'var(--sb-success)' : 'var(--sb-text-faint)';
+	}
 </script>
 
-<AppTopbar title="Pipelines">
-	<Button
-		variant="default"
-		disabled={selectedBuildableNames.length === 0}
-		title={selectedBuildableNames.length === 0
-			? 'Select pipelines you have permission to build'
-			: 'Review the selected pipelines in Plan'}
-		onclick={openBuildPlan}
-	>
-		Build{selectedBuildableNames.length > 0 ? ` (${selectedBuildableNames.length})` : ''}
-	</Button>
-	<Button
-		aria-label="Destructive actions…"
-		onclick={() => (destructiveActionsOpen = true)}
-	>
-		<span class="max-md:hidden">Destructive actions…</span><span class="md:hidden">…</span>
-	</Button>
-</AppTopbar>
+<AppTopbar title="Pipelines" />
 
 <div class="flex min-h-0 flex-1 flex-col">
 	<ListToolbar
 		bind:query={searchQuery}
 		placeholder="Search pipelines"
-		total={plural(filteredRows.length + filteredInactivePipelines.length, 'pipeline')}
+		total="{filteredRows.length + filteredInactivePipelines.length} of {plural(listedCount, 'pipeline')}"
 	>
 		{#snippet filters()}
 			<SegmentedFilter
@@ -215,24 +201,42 @@
 				options={modeFilters.map((filter) => ({ ...filter, count: modeCounts[filter.value] }))}
 				label="Filter pipelines by mode"
 			/>
-			<label class="text-muted-foreground flex items-center gap-2 text-[12.5px]">
-				<Checkbox
+			<label class="inactive-toggle">
+				<input
+					type="checkbox"
+					class="sb-check"
 					checked={showInactivePipelines}
 					aria-label="Show inactive pipelines"
-					onCheckedChange={(checked) => setShowInactivePipelines(checked === true)}
+					onchange={(event) => setShowInactivePipelines(event.currentTarget.checked)}
 				/>
-				<span>Show inactive</span>
-				{#if destruction.loadingInactivePipelines}<span class="text-[var(--sb-text-faint)]">Loading…</span>{/if}
+				Show inactive
+				{#if destruction.loadingInactivePipelines}<span class="faint">Loading…</span>{/if}
 			</label>
 		{/snippet}
 		{#snippet actions()}
-			<span class="text-muted-foreground text-[12.5px]" data-testid="pipeline-filter-summary">
+			<span class="selection" data-testid="pipeline-filter-summary">
 				{#if selected.size > 0}
 					{selected.size} selected{#if hiddenSelectedCount > 0} · {hiddenSelectedCount} outside filter{/if}
 				{/if}
 			</span>
+			<Button
+				variant="default"
+				disabled={selectedBuildableNames.length === 0}
+				title={selectedBuildableNames.length === 0
+					? 'Select pipelines you have permission to build'
+					: 'Review the selected pipelines in Plan'}
+				onclick={openBuildPlan}
+			>
+				Build{selectedBuildableNames.length > 0 ? ` (${selectedBuildableNames.length})` : ''}
+			</Button>
+			<Button aria-label="Destructive actions…" onclick={() => (destructiveActionsOpen = true)}>
+				<span class="max-md:hidden">Destructive actions…</span><span class="md:hidden">…</span>
+			</Button>
 		{/snippet}
 	</ListToolbar>
+	{#if showInactivePipelines && destruction.inactivePipelinesError}
+		<div class="notes"><PanelNote error>{destruction.inactivePipelinesError}</PanelNote></div>
+	{/if}
 	<DataTable
 		{columns}
 		rows={tableRows}
@@ -242,12 +246,14 @@
 		class="static"
 	>
 		{#snippet head()}
-			<Checkbox
+			<input
+				type="checkbox"
+				class="sb-check"
 				checked={allCurrentSelected}
 				indeterminate={someCurrentSelected}
 				disabled={selectablePipelineNames.length === 0}
 				aria-label="Select all actionable pipelines in the current table"
-				onCheckedChange={(checked) => setCurrentPipelines(selectablePipelineNames, checked === true)}
+				onchange={(event) => setCurrentPipelines(selectablePipelineNames, event.currentTarget.checked)}
 			/>
 		{/snippet}
 		{#snippet row(entry)}
@@ -255,150 +261,101 @@
 				{@const row = entry.row}
 				<tr>
 					<td>
-						<Checkbox
+						<input
+							type="checkbox"
+							class="sb-check"
 							checked={selected.has(row.pipeline.name)}
 							disabled={!selectablePipelineNames.includes(row.pipeline.name)}
 							aria-label="Select {row.pipeline.name} for an action"
 							title={selectablePipelineNames.includes(row.pipeline.name)
 								? undefined
 								: 'Requires build or pipeline.destroy permission for this pipeline'}
-							onCheckedChange={() => togglePipeline(row.pipeline.name)}
+							onchange={() => togglePipeline(row.pipeline.name)}
 						/>
 					</td>
 					<td>
-						<a
-							href="{base}/pipelines/{row.pipeline.name}"
-							class="text-primary code text-[12.5px] font-medium hover:underline"
-							>{row.pipeline.name}</a
-						>
-						<div class="text-[var(--sb-text-faint)] code pt-0.5 text-[10.5px]">
-							{row.pipeline.directory}
+						<div class="cell-name">
+							<WorkflowIcon size={15} strokeWidth={1.75} />
+							<div class="min-w-0">
+								<a href="{base}/pipelines/{row.pipeline.name}" title={row.pipeline.name}>{row.pipeline.name}</a>
+								<div class="cell-desc" title={row.pipeline.directory}>{row.pipeline.directory}</div>
+							</div>
 						</div>
 					</td>
 					<td>
-						<span
-							class="sb-tag"
-							style:color={row.pipeline.mode === 'virtual'
-								? 'var(--primary)'
-								: 'var(--sb-text-faint)'}>{row.pipeline.mode === 'virtual' ? 'Virtual' : 'Direct'}</span
-						>
-					</td>
-					<td>
 						{#if row.source}
-							<a
-								href="{base}/sources/{row.source.name}"
-								class="text-muted-foreground hover:text-foreground code text-[11.5px] hover:underline"
-								>{row.source.name}</a
-							>
-							<div class="text-[var(--sb-text-faint)] pt-0.5 text-[10.5px]">
-								{SOURCE_KIND_LABEL[row.source.kind]}
-							</div>
+							<a class="link" href="{base}/sources/{row.source.name}">{row.source.name}</a>
+							<div class="cell-desc">{SOURCE_KIND_LABEL[row.source.kind]}</div>
 						{:else}
-							<span class="text-[var(--sb-text-faint)] text-[11.5px]">— view only</span>
+							<span class="muted">View only</span>
 						{/if}
 					</td>
-					<td>
-						{#if row.pipeline.boundaryMode}
-							<span class="sb-tag code">{row.pipeline.boundaryMode}</span>
-						{:else}
-							<span class="text-[var(--sb-text-faint)] code text-[11px]">—</span>
-						{/if}
-					</td>
-					<td class="code text-[12px]">{row.models.length}</td>
-					<td>
-						<span
-							class="code text-[12px]"
-							style:color={row.anchors ? 'var(--sb-secondary)' : 'var(--sb-text-faint)'}
-							>{row.anchors || '—'}</span
-						>
-					</td>
+					<td class="muted">{row.models.length}</td>
+					<td class="muted">{row.anchors || '—'}</td>
 					<td>
 						{#if row.audits.total === 0}
-							<span class="text-[var(--sb-text-faint)] code text-[11px]">—</span>
+							<span class="muted">—</span>
+						{:else if !project.checkResultsArrived}
+							<span class="muted">{plural(row.audits.total, 'audit')}</span>
 						{:else}
-							<span
-								class="text-[12px]"
-								style:color={row.audits.failing
-									? 'var(--sb-error)'
-									: row.audits.warning
-										? 'var(--sb-warning)'
-										: row.audits.passing === row.audits.total
-											? 'var(--sb-success)'
-											: 'var(--muted-foreground)'}>{auditsPassing(row.audits)}</span
-							>
+							<StatusLabel muted tone={auditTone(row.audits)} label={auditsPassing(row.audits)} />
 						{/if}
 					</td>
-					<td>
-						{#if row.source}
-							<span class="code text-[11.5px]" style:color="var(--sb-secondary)"
-								>{formatRate(row.source.live.rowsPerSecond)}</span
-							>
-						{:else}
-							<span class="text-[var(--sb-text-faint)] code text-[11px]">—</span>
-						{/if}
-					</td>
+					<td class="muted">{row.source ? formatRate(row.source.live.rowsPerSecond) : '—'}</td>
 					<td>
 						{#if row.freshness.monitored === 0}
-							<span class="text-muted-foreground text-[11px]">Not monitored</span>
+							<span class="muted">Not monitored</span>
 						{:else}
-						<div class="flex items-center gap-2">
-							<div class="flex h-3 w-[86px] gap-[2px] overflow-hidden rounded-[2px]">
-								{#each Array(row.freshness.fresh) as _, index (`f${index}`)}
-									<span class="flex-1 bg-[var(--sb-success)]"></span>
-								{/each}
-								{#each Array(row.freshness.lagging) as _, index (`l${index}`)}
-									<span class="flex-1 bg-[var(--sb-warning)]"></span>
-								{/each}
-								{#each Array(row.freshness.stalled) as _, index (`s${index}`)}
-									<span class="flex-1 bg-[var(--sb-error)]"></span>
-								{/each}
-							{#each Array(row.freshness.unknown) as _, index (`u${index}`)}
-								<span class="flex-1 bg-[var(--sb-border-strong)]" title="not monitored"></span>
-								{/each}
+							<div class="freshness">
+								<div class="bar">
+									{#each Array(row.freshness.fresh) as _, index (`f${index}`)}<i style:background="var(--sb-success)"></i>{/each}
+									{#each Array(row.freshness.lagging) as _, index (`l${index}`)}<i style:background="var(--sb-warning)"></i>{/each}
+									{#each Array(row.freshness.stalled) as _, index (`s${index}`)}<i style:background="var(--sb-error)"></i>{/each}
+									{#each Array(row.freshness.unknown) as _, index (`u${index}`)}<i style:background="var(--sb-border-strong)" title="not monitored"></i>{/each}
+								</div>
+								<span class="muted"
+									>{row.freshness.fresh} fresh{row.freshness.lagging ? ` · ${row.freshness.lagging} late` : ''}{row
+										.freshness.stalled
+										? ` · ${row.freshness.stalled} stale`
+										: ''}</span
+								>
 							</div>
-							<span class="text-muted-foreground code text-[11px]"
-								>{row.freshness.fresh} fresh{row.freshness.lagging
-									? ` · ${row.freshness.lagging} late`
-									: ''}{row.freshness.stalled ? ` · ${row.freshness.stalled} stale` : ''}</span
-							>
-						</div>
 						{/if}
 					</td>
 				</tr>
 			{:else if entry.inactive}
 				{@const pipeline = entry.inactive}
-				<tr class="bg-destructive/[0.025]">
+				<tr class="inactive">
 					<td>
-						<Checkbox
+						<input
+							type="checkbox"
+							class="sb-check"
 							checked={selected.has(pipeline.name)}
 							disabled={!can('pipeline.destroy', pipeline.name)}
 							aria-label="Select inactive {pipeline.name} for destruction"
-							onCheckedChange={() => togglePipeline(pipeline.name)}
+							onchange={() => togglePipeline(pipeline.name)}
 						/>
 					</td>
 					<td>
-						<div class="code text-[12.5px] font-medium">{pipeline.name}</div>
-						<div class="text-[var(--sb-text-faint)] code pt-0.5 text-[10.5px]">
-							Last published {pipeline.lastPublishedAt}
+						<div class="cell-name">
+							<WorkflowIcon size={15} strokeWidth={1.75} />
+							<div class="min-w-0">
+								<strong title={pipeline.name}>{pipeline.name}</strong>
+								<div class="cell-desc">Last published {pipeline.lastPublishedAt}</div>
+							</div>
+							<span class="sb-tag">Inactive</span>
 						</div>
 					</td>
-					<td><span class="sb-tag text-destructive">Inactive</span></td>
-					<td><span class="text-muted-foreground text-[11.5px]">Retained manifest</span></td>
-					<td><span class="text-[var(--sb-text-faint)] code text-[11px]">—</span></td>
-					<td class="code text-[12px]">{pipeline.modelCount}</td>
-					<td><span class="text-[var(--sb-text-faint)] code text-[11px]">—</span></td>
-					<td><span class="text-[var(--sb-text-faint)] code text-[11px]">—</span></td>
-					<td><span class="code text-[11.5px]">{pipeline.resourceCount} resources</span></td>
-					<td><span class="text-muted-foreground text-[11px]">Not active</span></td>
+					<td><span class="muted">Retained manifest</span></td>
+					<td class="muted">{pipeline.modelCount}</td>
+					<td class="muted">—</td>
+					<td class="muted">—</td>
+					<td class="muted">{pipeline.resourceCount} resources</td>
+					<td><span class="muted">Not active</span></td>
 				</tr>
 			{/if}
 		{/snippet}
 	</DataTable>
-	{#if showInactivePipelines && destruction.inactivePipelinesError}
-		<div class="border-t border-destructive/30 bg-destructive/5 px-[18px] py-3 font-mono text-[11px] text-destructive" role="alert">
-			{destruction.inactivePipelinesError}
-		</div>
-	{/if}
 </div>
 
 <DestructiveActionsDrawer
@@ -416,3 +373,52 @@
 	state={destruction}
 	{dependentPermissionsAvailable}
 />
+
+<style>
+	/* The tick-box column's padding, as the shared Runs list sets it. */
+	:global(.sb-list .sel) {
+		padding-right: 4px !important;
+		padding-left: 14px !important;
+		text-align: center;
+	}
+	.inactive-toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		margin-left: 8px;
+		color: var(--muted-foreground);
+		font-size: 12.5px;
+	}
+	.faint {
+		color: var(--sb-text-faint);
+	}
+	.selection {
+		color: var(--muted-foreground);
+		font-size: 12.5px;
+	}
+	.notes {
+		padding: 8px 20px;
+		border-bottom: 1px solid var(--border);
+	}
+	.inactive {
+		background: color-mix(in srgb, var(--destructive) 2.5%, transparent);
+	}
+	/* One segment per monitored model, coloured by its expected freshness. */
+	.freshness {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.bar {
+		display: flex;
+		width: 86px;
+		height: 12px;
+		flex: 0 0 86px;
+		gap: 2px;
+		overflow: hidden;
+		border-radius: 2px;
+	}
+	.bar i {
+		flex: 1;
+	}
+</style>

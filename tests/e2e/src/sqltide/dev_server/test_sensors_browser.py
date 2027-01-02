@@ -40,7 +40,7 @@ def test_given_authored_sensors_when_browsing_then_lifecycle_is_visible_and_oper
         "button", name=f"Toggle {test_case.expected_paused_sensor}", exact=True
     ).click()
     expect(paused_row).to_contain_text("Running")
-    expect(paused_row).to_contain_text("(override)")
+    expect(paused_row).to_contain_text("Set in the UI")
 
     running_row.get_by_role("link", name=test_case.expected_running_sensor, exact=True).click()
     expect(page).to_have_url(f"{base_url}/sensors/{test_case.expected_running_sensor}")

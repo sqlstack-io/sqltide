@@ -1,7 +1,15 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { base } from '$app/paths';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
+	import CopyButton from '@sqlstack/dagnet-ui/copy-button.svelte';
+	import { plural } from '@sqlstack/ui-kit/counts';
+	import type { ChoiceOption } from '@sqlstack/ui-kit/list/choice';
+	import ChoiceFilter from '@sqlstack/ui-kit/list/choice-filter.svelte';
 	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
-	import SegmentedFilter from '@sqlstack/ui-kit/list/segmented-filter.svelte';
+	import ListToolbar from '@sqlstack/ui-kit/list/list-toolbar.svelte';
+	import PageTabs from '@sqlstack/ui-kit/list/page-tabs.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
 	import { RUN_MODE_LABEL } from '$lib/domain/constants';
@@ -78,186 +86,151 @@
 		};
 	});
 
-	let scope = $state<RunScope>('builds');
-	type StatusFilter = 'all' | 'succeeded' | 'failed';
-	let statusFilter = $state<StatusFilter>('all');
+	type Kind = Exclude<RunScope, 'all'>;
+	type StatusFilter = 'all' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
-	const scopedRuns = $derived(runsInScope(runs ?? [], scope));
-	const succeededCount = $derived(scopedRuns.filter((run) => run.status === 'succeeded').length);
-	const failedCount = $derived(
-		scopedRuns.filter(
-			(run) =>
-				run.status === 'failed' ||
-				run.status === 'presumed_failed' ||
-				run.status === 'cancellation_failed'
-		).length
-	);
-
-	const visibleRuns = $derived(
-		scopedRuns.filter((run) => {
-			if (statusFilter === 'all') return true;
-			if (statusFilter === 'succeeded') return run.status === 'succeeded';
-			return (
-				run.status === 'failed' ||
-				run.status === 'presumed_failed' ||
-				run.status === 'cancellation_failed'
-			);
-		})
-	);
-
-	const TAB_DEFS: { value: StatusFilter; label: string }[] = [
+	const KINDS: { value: Kind; label: string }[] = [
+		{ value: 'builds', label: 'Builds' },
+		{ value: 'audits', label: 'Audits' },
+		{ value: 'tests', label: 'Tests' },
+		{ value: 'deployments', label: 'Deployments' },
+		{ value: 'destruction', label: 'Destruction' },
+		{ value: 'maintenance', label: 'Maintenance' },
+		{ value: 'other', label: 'Other' }
+	];
+	const STATUSES: Record<Exclude<StatusFilter, 'all'>, RunStatus[]> = {
+		running: ['running', 'cancelling', 'unresponsive'],
+		succeeded: ['succeeded'],
+		failed: ['failed', 'presumed_failed', 'cancellation_failed'],
+		cancelled: ['cancelled']
+	};
+	const STATUS_TABS: { value: StatusFilter; label: string }[] = [
 		{ value: 'all', label: 'All' },
+		{ value: 'running', label: 'Running' },
 		{ value: 'succeeded', label: 'Succeeded' },
-		{ value: 'failed', label: 'Failed' }
+		{ value: 'failed', label: 'Failed' },
+		{ value: 'cancelled', label: 'Cancelled' }
 	];
 
-	function tabCount(key: StatusFilter): number | null {
-		if (runs === null) return null;
-		if (key === 'all') return scopedRuns.length;
-		if (key === 'succeeded') return succeededCount;
-		return failedCount;
-	}
+	// Scheduled audits outnumber everything else, so the list opens on builds; clearing the filter shows all history.
+	let kind = $state<Kind | ''>('builds');
+	let statusFilter = $state<StatusFilter>('all');
+	let query = $state<string>('');
 
-	const SCOPE_DEFS: { key: RunScope; label: string }[] = [
-		{ key: 'builds', label: 'Builds' },
-		{ key: 'audits', label: 'Audits' },
-		{ key: 'tests', label: 'Tests' },
-		{ key: 'deployments', label: 'Deployments' },
-		{ key: 'destruction', label: 'Destruction' },
-		{ key: 'maintenance', label: 'Maintenance' },
-		{ key: 'other', label: 'Other' },
-		{ key: 'all', label: 'All history' }
-	];
-
-	function scopeCount(key: RunScope): number | null {
-		return runs === null ? null : runsInScope(runs, key).length;
-	}
+	const commandOf = (run: RunRecord): string => (run.displayCommand?.startsWith('sqt ') ? run.displayCommand : `sqt ${run.displayCommand ?? run.command}`);
+	const kindOptions = $derived<ChoiceOption<Kind>[]>(KINDS.map((item) => ({ ...item, count: runsInScope(runs ?? [], item.value).length })));
+	const kindRuns = $derived(runsInScope(runs ?? [], kind || 'all'));
+	const searchedRuns = $derived.by((): RunRecord[] => {
+		const text: string = query.trim().toLowerCase();
+		return text ? kindRuns.filter((run) => commandOf(run).toLowerCase().includes(text) || run.invocationId.toLowerCase().includes(text)) : kindRuns;
+	});
+	const inStatus = (run: RunRecord, status: StatusFilter): boolean => status === 'all' || STATUSES[status].includes(run.status);
+	const visibleRuns = $derived(searchedRuns.filter((run) => inStatus(run, statusFilter)));
+	const kindWord = $derived(KINDS.find((item) => item.value === kind)?.label.toLowerCase() ?? 'runs');
 
 	const columns: TableColumn[] = [
-		{ id: 'id', label: 'ID', width: '110px' },
-		{ id: 'command', label: 'Command', minWidth: 260, truncate: false },
-		{ id: 'mode', label: 'Mode', width: '90px' },
-		{ id: 'nodes', label: 'Nodes', width: '70px', align: 'right' },
-		{ id: 'version', label: 'Version', width: '90px' },
-		{ id: 'status', label: 'Status', width: '170px', truncate: false },
-		{ id: 'created', label: 'Created at', width: '170px' },
-		{ id: 'duration', label: 'Duration', width: '90px', align: 'right' }
+		{ id: 'run', label: 'Run', width: '140px' },
+		{ id: 'what', label: 'What', minWidth: 320, truncate: false },
+		{ id: 'status', label: 'Status', width: '280px', truncate: false },
+		{ id: 'started', label: 'Started', width: '180px', truncate: false },
+		{ id: 'took', label: 'Took', width: '90px', align: 'right' }
 	];
 
-	function scopeLabel(key: RunScope): string {
-		return SCOPE_DEFS.find((item) => item.key === key)?.label.toLowerCase() ?? 'runs';
+	/** The facts of a run under its command: its mode, how much it selected and the version that ran it. */
+	function factsOf(run: RunRecord): string {
+		return [RUN_MODE_LABEL[run.mode] ?? run.mode, `${run.selectedNodeCount} selected`, run.toolVersion ? `v${run.toolVersion}` : null].filter(Boolean).join(' · ');
+	}
+
+	/** Opens a run from anywhere on its row, leaving its own links and buttons alone. */
+	function openRow(event: MouseEvent, invocationId: string): void {
+		if ((event.target as HTMLElement).closest('a, button')) return;
+		void goto(`${base}/runs/${invocationId}`);
 	}
 </script>
 
 <AppTopbar title="Runs" onrefresh={() => Promise.all([history.refresh(), refreshOwnership()])} />
 
 <div class="flex min-h-0 flex-1 flex-col">
-	<div class="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-[18px]">
-		{#each SCOPE_DEFS as item (item.key)}
-			<button
-				class="relative shrink-0 px-3 py-2.5 text-[12.5px] transition-colors {scope === item.key
-					? 'text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-t after:bg-primary after:content-[\'\']'
-					: 'text-muted-foreground hover:text-foreground'}"
-				onclick={() => (scope = item.key)}
-			>
-				{item.label}
-				{#if scopeCount(item.key) !== null}
-					<span class="pl-1 font-mono text-[10.5px] text-[var(--sb-text-faint)]">{scopeCount(item.key)}</span>
-				{/if}
-			</button>
-		{/each}
-		<div class="ml-auto shrink-0 py-1.5">
-			<SegmentedFilter
-				bind:value={statusFilter}
-				options={TAB_DEFS.map((tab) => ({ ...tab, count: tabCount(tab.value) ?? undefined }))}
-				loading={runs === null}
-				label="Filter runs by status"
-			/>
-		</div>
-	</div>
+	<PageTabs bind:value={statusFilter} tabs={STATUS_TABS.map((tab) => ({ ...tab, count: runs === null ? undefined : searchedRuns.filter((run) => inStatus(run, tab.value)).length }))} />
+	<ListToolbar bind:query loading={runs === null} placeholder="Search commands and run IDs" total="{visibleRuns.length} of {plural(runs?.length ?? 0, 'run')}">
+		{#snippet filters()}
+			<ChoiceFilter label="Kind" bind:value={kind} options={kindOptions} all="All history" />
+		{/snippet}
+	</ListToolbar>
 
 	{#if visibleError && runs === null}
-		<div class="p-[18px]">
-			<p class="text-[12.5px]" style:color="var(--sb-error)">{visibleError}</p>
-		</div>
+		<div class="px-5 py-3"><PanelNote error>{visibleError}</PanelNote></div>
 	{:else}
 		<DataTable
 			{columns}
 			rows={visibleRuns}
 			key={(run) => run.invocationId}
 			loading={runs === null}
-			empty={runs !== null && runs.length === 0
-				? 'No runs yet.'
-				: `No ${statusFilter === 'all' ? '' : `${statusFilter} `}${scopeLabel(scope)}.`}
+			empty={runs !== null && runs.length === 0 ? 'No runs yet.' : `No ${statusFilter === 'all' ? '' : `${statusFilter} `}${kindWord}.`}
 			label="Runs"
-			class="static"
 		>
 			{#snippet row(run)}
-				{@const displayedStatus =
-					ownedInvocationId === run.invocationId && ownedCancellationStatus !== null
-						? ownedCancellationStatus
-						: run.status}
-				{@const displayedError =
-					ownedInvocationId === run.invocationId && ownedCancellationError !== null
-						? ownedCancellationError
-						: run.errorMessage}
-				<tr>
+				{@const displayedStatus = ownedInvocationId === run.invocationId && ownedCancellationStatus !== null ? ownedCancellationStatus : run.status}
+				{@const displayedError = ownedInvocationId === run.invocationId && ownedCancellationError !== null ? ownedCancellationError : run.errorMessage}
+				<tr onclick={(event) => openRow(event, run.invocationId)}>
 					<td>
-						<a
-							href="{base}/runs/{run.invocationId}"
-							class="code text-primary text-[12px] hover:underline"
-							title={run.invocationId}>{run.invocationId.slice(0, 8)}</a
-						>
+						<div class="run-id"><a href="{base}/runs/{run.invocationId}" class="code" title={run.invocationId}>{run.invocationId.slice(0, 8)}</a><CopyButton value={run.invocationId} label="Copy run ID" /></div>
 					</td>
 					<td>
-						<div class="code pt-0.5 text-[12px]">
-							{run.displayCommand?.startsWith('sqt ')
-								? run.displayCommand
-								: `sqt ${run.displayCommand ?? run.command}`}
-						</div>
+						<div class="code command">{commandOf(run)}</div>
+						<div class="cell-desc">{factsOf(run)}</div>
 						{#if displayedError}
-							<ErrorPreview
-								text={displayedError}
-								title="Run error"
-								subtitle={`${run.command} · ${run.invocationId}`}
-								class="max-w-[480px] pt-1"
-							/>
+							<ErrorPreview text={displayedError} title="Run error" subtitle={`${run.command} · ${run.invocationId}`} class="max-w-[480px] pt-1" />
 						{/if}
 					</td>
-					<td class="text-[12.5px]">{RUN_MODE_LABEL[run.mode] ?? run.mode}</td>
-					<td class="code text-[11.5px]">{run.selectedNodeCount}</td>
-					<td class="code text-muted-foreground text-[11.5px]">{run.toolVersion ?? '—'}</td>
 					<td>
 						<StatusLabel tone={runTone(displayedStatus)} label={runLabel(displayedStatus)} />
 						{#if run.totalStatements !== null && run.completedOperationCount !== null}
-							<div class="text-[var(--sb-text-faint)] pt-1 font-mono text-[10px]">
-								{run.completedOperationCount}/{run.totalStatements}
-								{run.command === 'audit' ? 'audits' : 'statements'}
-								{#if run.currentStep} · {run.currentStep}{/if}
+							<div class="cell-desc">
+								{run.completedOperationCount} of {run.totalStatements}
+								{run.command === 'audit' ? 'audits' : 'statements'}{#if run.currentStep}{' · '}{run.currentStep}{/if}
 							</div>
 						{/if}
 						{#if run.status === 'unresponsive' || run.status === 'presumed_failed'}
-							<div class="text-[var(--sb-text-faint)] pt-1 font-mono text-[10px]">
-								no signal for {run.lastSignalAgeSeconds}s
-								{#if run.currentStep === null} · last activity {run.lastActivity ?? 'unknown'}{/if}
+							<div class="cell-desc">
+								No signal for {run.lastSignalAgeSeconds}s{#if run.currentStep === null}{' · '}last activity {run.lastActivity ?? 'unknown'}{/if}
 							</div>
 							{#if run.status === 'presumed_failed'}
-								<div class="text-[var(--sb-text-faint)] pt-1 text-[10px]">The process may have been killed. Rerunning is safe.</div>
+								<div class="cell-desc wraps">The process may have been killed. Rerunning is safe.</div>
 							{/if}
 						{/if}
 						{#if ownedInvocationId === run.invocationId && displayedStatus === 'running'}
-							<button class="mt-1 font-mono text-[10px] underline disabled:opacity-50" style:color="var(--sb-warning)" disabled={cancellingInvocationId !== null || !cancelAllowed} title={cancelAllowed ? undefined : 'Requires the build.cancel permission'} onclick={() => void cancelOwned(run.invocationId)}>{cancellingInvocationId === run.invocationId ? 'Cancelling...' : 'Cancel'}</button>
+							<!-- A disabled button shows no hover text, so the reason sits on a span around it. -->
+							<span class="mt-1 inline-flex" title={cancelAllowed ? undefined : 'Requires the build.cancel permission'}>
+								<Button variant="outline" size="sm" disabled={cancellingInvocationId !== null || !cancelAllowed} onclick={() => void cancelOwned(run.invocationId)}>{cancellingInvocationId === run.invocationId ? 'Cancelling…' : 'Cancel'}</Button>
+							</span>
 						{/if}
 					</td>
 					<td>
-						<div class="text-[12px]">{formatTimestamp(run.startedAt)}</div>
-						<div class="text-[var(--sb-text-faint)] font-mono text-[10.5px]">
-							{formatAgo(run.startedAt, project.capturedAt)}
-						</div>
+						<time class="muted" datetime={run.startedAt}>{formatAgo(run.startedAt, project.capturedAt)}</time>
+						<div class="cell-desc">{formatTimestamp(run.startedAt)}</div>
 					</td>
-					<td class="text-muted-foreground code text-[11.5px]">{formatDuration(run.durationMs / 1000)}</td>
+					<td class="num muted">{formatDuration(run.durationMs / 1000)}</td>
 				</tr>
 			{/snippet}
 		</DataTable>
 	{/if}
 </div>
+
+<style>
+	.run-id {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.run-id a:hover {
+		color: var(--primary);
+		text-decoration: underline;
+	}
+	.command {
+		overflow-wrap: anywhere;
+	}
+	.wraps {
+		white-space: normal;
+	}
+</style>

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from typing import cast
 from urllib.parse import quote, urlparse
@@ -12,6 +13,7 @@ from playwright.sync_api import (
     Page,
     Request,
     Response,
+    Route,
     expect,
 )
 
@@ -74,9 +76,9 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     assert check_by_name[passing_name]["status"] == "passed"
     assert check_by_name[warning_name]["status"] == "warning"
     assert check_by_name[failing_name]["status"] == "failed"
-    expect(page.get_by_test_id("quality-summary")).to_contain_text("1 passing of 3")
+    expect(page.locator(".list-summary")).to_contain_text("1 of 3 passing")
     expect(page.get_by_text(f"{test_case.expected_warning} warning", exact=True)).to_be_visible()
-    expect(page.get_by_text(f"{test_case.expected_failing} failed", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"{test_case.expected_failing} failing", exact=True)).to_be_visible()
 
     passing_row: Locator = page.locator(f'[data-quality-name="{passing_name}"]')
     warning_row: Locator = page.locator(f'[data-quality-name="{warning_name}"]')
@@ -114,30 +116,34 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
     assert manual_payload["name"] == warning_name
     assert manual_payload["passed"] is True
     expect(warning_row).to_contain_text("Passed")
-    expect(page.get_by_test_id("quality-summary")).to_contain_text("2 passing of 3")
+    expect(page.locator(".list-summary")).to_contain_text("2 of 3 passing")
     expect(page.get_by_text("1 warning", exact=True)).to_have_count(0)
 
-    page.get_by_role("button", name="Failing", exact=True).click()
-    expect(page.get_by_role("button", name="Failing", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
-    )
+    failing_tab: Locator = page.get_by_role("tab", name=re.compile(r"^Failing\s*\d+$"))
+    failing_tab.click()
+    expect(failing_tab).to_have_attribute("aria-selected", "true")
     expect(passing_row).to_have_count(0)
     expect(warning_row).to_have_count(0)
     expect(failing_row).to_be_visible()
-    page.get_by_role("button", name="Passing", exact=True).click()
+    page.get_by_role("tab", name=re.compile(r"^Passing\s*\d+$")).click()
     expect(passing_row).to_be_visible()
     expect(warning_row).to_be_visible()
     expect(failing_row).to_have_count(0)
 
-    page.get_by_role("button", name="All", exact=True).click()
+    page.get_by_role("tab", name=re.compile(r"^All\s*\d+$")).click()
     with page.expect_response(lambda response: urlparse(response.url).path == "/api/checks/status"):
         page.get_by_role("button", name="Refresh", exact=True).click()
     for audit_name in audit_names:
         expect(page.locator(f'[data-quality-name="{audit_name}"]')).to_have_count(1)
     page.reload(wait_until="domcontentloaded")
-    expect(page.get_by_test_id("quality-summary")).to_contain_text("2 passing of 3")
+    expect(page.locator(".list-summary")).to_contain_text("2 of 3 passing")
     for audit_name in audit_names:
         expect(page.locator(f'[data-quality-name="{audit_name}"]')).to_have_count(1)
+
+    page.goto(f"{base_url}/quality?tab=tests", wait_until="domcontentloaded")
+    expect(page.get_by_role("tab", name=re.compile(r"^Tests\s*\d+$"))).to_have_attribute(
+        "aria-selected", "true"
+    )
 
     scheduler_response: APIResponse = page.request.get(f"{base_url}/api/audit-scheduler")
     assert scheduler_response.status == 200
@@ -171,3 +177,64 @@ def test_given_persisted_scheduled_audits_when_filtering_quality_then_outcomes_r
         ("/api/definitions", "net::ERR_ABORTED")
     }
     assert all(response.status < 400 for response in responses)
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        QualityBrowserE2ETestCase(
+            description="no count is drawn before the recorded results arrive",
+            expected_passing=1,
+            expected_warning=1,
+            expected_failing=1,
+            expected_sample_key="ord_001",
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_held_check_results_when_pages_load_then_counts_wait_for_them(
+    test_case: QualityBrowserE2ETestCase,
+    running_quality_browser_server: tuple[str, str, tuple[str, str, str], Path],
+    page: Page,
+) -> None:
+    base_url, _database, audit_names, _log_path = running_quality_browser_server
+    total: int = len(audit_names)
+    held_routes: list[Route] = []
+    page.route("**/api/checks/status", lambda route: held_routes.append(route))
+    counted: re.Pattern[str] = re.compile(r"\d+ of \d+ passing|passing of \d+")
+
+    def load_held(path: str) -> None:
+        with page.expect_request(
+            lambda request: urlparse(request.url).path == "/api/checks/status"
+        ):
+            page.goto(f"{base_url}{path}", wait_until="domcontentloaded", timeout=30_000)
+
+    def release() -> None:
+        while held_routes:
+            held_routes.pop().continue_()
+
+    load_held("/quality")
+    expect(page.locator("[data-quality-name]")).to_have_count(total)
+    summary: Locator = page.locator(".list-summary")
+    expect(summary).to_be_hidden()
+    expect(page.get_by_role("tab", name="Passing", exact=True)).to_be_visible()
+    expect(page.get_by_role("tab", name="Failing", exact=True)).to_be_visible()
+    release()
+    expect(summary).to_be_visible()
+    expect(summary).to_contain_text(f"{test_case.expected_passing} of {total} passing")
+    expect(
+        page.get_by_role("tab", name=re.compile(rf"^Passing\s*{test_case.expected_passing}$"))
+    ).to_be_visible()
+
+    for path, waiting in (
+        ("/", f"{total} configured"),
+        ("/pipelines", f"{total} audits"),
+        ("/catalog", f"{total} audits"),
+    ):
+        load_held(path)
+        expect(page.get_by_text(waiting, exact=True).first).to_be_visible()
+        expect(page.get_by_text(counted)).to_have_count(0)
+        release()
+        expect(page.get_by_text(counted).first).to_be_visible()

@@ -1,94 +1,42 @@
 import { describe, expect, it } from 'vitest';
 
-import { planReasonBadge, summarizePlan } from '$lib/plan-view/_helpers/plan-presentation';
+import { summarizePlan } from '$lib/plan-view/_helpers/plan-presentation';
 import type { PlanSummary } from '$lib/plan-view/types';
 import type { Plan } from '$lib/planning/types';
 
-const RECREATION: Plan['sourceRecreations'][number] = {
-	sourceName: 'orders',
-	relationName: 'kafka__orders',
-	landingViewName: 'mv__orders',
-	landingRelationName: 'raw__orders',
-	stagedRelationName: '_sqltide_next__kafka__orders',
-	consumerGroup: 'sqltide_orders_analytics',
-	driftedSettings: ['kafka_max_block_size'],
-	message: 'kafka__orders and mv__orders are recreated with the declared settings.',
-	selectedPipeline: 'pl__orders',
-	otherReaderPipelines: []
-};
-const RECREATION_WARNING: Plan['warnings'][number] = {
-	code: 'managed_source_recreated',
-	message: RECREATION.message,
-	relatedModel: null
-};
-const REPLAY_WARNING: Plan['warnings'][number] = {
-	code: 'bounded_replay',
-	message: 'Replay is bounded.',
-	relatedModel: 'orders_clean'
-};
-
-function planWith(
-	sourceRecreations: Plan['sourceRecreations'],
-	warnings: Plan['warnings']
-): Plan {
-	return {
-		mode: 'direct',
-		deploymentId: null,
-		entries: [],
-		phases: [],
-		replayRoots: [],
-		sourceRecreations,
-		warnings
-	} as unknown as Plan;
+function planWith(replayRoots: { rowsToReplay: number | null }[], entries: unknown[]): Plan {
+	return { mode: 'direct', deploymentId: null, entries, phases: [], replayRoots, sourceRecreations: [], warnings: [] } as unknown as Plan;
 }
 
-describe('plan source recreations', () => {
-	it('given a recreated source when summarized then it is a change not a planner warning', () => {
-		const summary: PlanSummary = summarizePlan(planWith([RECREATION], [RECREATION_WARNING, REPLAY_WARNING]));
-
-		expect(summary.sourceRecreations).toEqual([RECREATION]);
-		expect(summary.plannerWarnings).toEqual([REPLAY_WARNING]);
+describe('plan summary', () => {
+	it('given one replay root without a count when summarized then the rows to replay are unknown', () => {
+		expect(summarizePlan(planWith([{ rowsToReplay: 40 }, { rowsToReplay: null }], [])).rowsToReplay).toBeNull();
+		expect(summarizePlan(planWith([{ rowsToReplay: 40 }, { rowsToReplay: 2 }], [])).rowsToReplay).toBe(42);
 	});
 
-	it('given only the recreation warning from an older server when summarized then the warning stays', () => {
-		const summary: PlanSummary = summarizePlan(planWith([], [RECREATION_WARNING]));
+	it('given relations of mixed ownership when summarized then only those the build does not own are hazards', () => {
+		const summary: PlanSummary = summarizePlan(
+			planWith(
+				[],
+				[
+					{
+						modelName: 'orders_clean',
+						ownership: [
+							{ relation: 'tbl__orders_clean', ownership: 'direct' },
+							{ relation: 'mv__orders_clean', ownership: 'unmanaged' },
+							{ relation: 'tbl__orders_daily', ownership: 'absent' }
+						]
+					}
+				]
+			)
+		);
 
-		expect(summary.sourceRecreations).toEqual([]);
-		expect(summary.plannerWarnings).toEqual([RECREATION_WARNING]);
+		expect(summary.riskyOwnership).toEqual([{ relation: 'mv__orders_clean', ownership: 'unmanaged' }]);
 	});
 
-	it('given no plan when summarized then nothing is recreated or warned', () => {
+	it('given no plan when summarized then nothing is planned', () => {
 		const summary: PlanSummary = summarizePlan(null);
 
-		expect(summary.sourceRecreations).toEqual([]);
-		expect(summary.plannerWarnings).toEqual([]);
-	});
-});
-
-describe('plan entry reasons', () => {
-	it('given models rebuilt for source drift when summarized then they are counted apart from changed', () => {
-		const plan: Plan = {
-			...planWith([RECREATION], []),
-			entries: [
-				{ modelName: 'orders_clean', reason: 'changed', ownership: [] },
-				{ modelName: 'orders_enriched', reason: 'source_drift', ownership: [] },
-				{ modelName: 'orders_daily', reason: 'source_drift', ownership: [] },
-				{ modelName: 'orders_summary', reason: 'downstream_of_selected', ownership: [] }
-			]
-		} as unknown as Plan;
-
-		const summary: PlanSummary = summarizePlan(plan);
-
-		expect([summary.changedCount, summary.sourceDriftCount, summary.downstreamCount]).toEqual([
-			1, 2, 1
-		]);
-	});
-
-	it('given each reason when labelled then drift and downstream read as words', () => {
-		expect(
-			(['changed', 'source_drift', 'downstream_of_selected', 'selected'] as const).map(
-				planReasonBadge
-			)
-		).toEqual(['changed', 'source drift', 'downstream', 'selected']);
+		expect([summary.plannedModelNames, summary.sourceRecreations, summary.hasDirectPhase]).toEqual([[], [], false]);
 	});
 });

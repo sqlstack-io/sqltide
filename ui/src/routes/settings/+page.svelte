@@ -1,11 +1,21 @@
 <script lang="ts">
 	import { base } from '$app/paths';
 	import LockIcon from '@lucide/svelte/icons/lock';
+	import PermissionTable from '@sqlstack/dagnet-ui/permission-table.svelte';
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
+	import DataTable from '@sqlstack/ui-kit/list/data-table.svelte';
+	import type { TableColumn } from '@sqlstack/ui-kit/list/table-columns';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
-	import FactRow from '$lib/presentation/components/fact-row.svelte';
-	import { CAN_EXECUTE_BUILD } from '$lib/api/constants';
 	import { getApp } from '$lib/api/main/project/get-app';
 	import { getProject } from '$lib/api/main/project/get-project';
+	import { can } from '$lib/auth/main/can';
+	import { canAnyPipeline } from '$lib/auth/main/can-any-pipeline';
+	import { PERMISSION_GROUPS } from '$lib/auth/constants';
+	import { permissionGroups } from '$lib/auth/main/permission-groups';
+	import type { Permission } from '$lib/auth/types';
 	import { RUN_MODE_LABEL } from '$lib/domain/constants';
 	import type { Project } from '$lib/domain/types';
 	import { projectPipelineMode } from '$lib/pipeline-view/main/project-pipeline-mode';
@@ -13,134 +23,164 @@
 	const project: Project = getProject();
 	const app = getApp();
 	const effectiveMode = projectPipelineMode(project);
+
+	const macroColumns: TableColumn[] = [
+		{ id: 'macro', label: 'Macro', width: '20%', truncate: false },
+		{ id: 'signature', label: 'Signature', width: '25%', truncate: false },
+		{ id: 'file', label: 'File', width: '20%', truncate: false },
+		{ id: 'description', label: 'Description', truncate: false }
+	];
+	const permissionLabel: Map<Permission, string> = new Map(
+		PERMISSION_GROUPS.flatMap((group) => group.permissions.map((item): [Permission, string] => [item.permission, item.label]))
+	);
+
+	/** The pipelines a permission held on only some pipelines covers, or null when it holds everywhere or nowhere. */
+	function pipelineShare(permission: Permission): number | null {
+		if (can(permission) || !canAnyPipeline(permission)) return null;
+		const held: number = project.pipelines.filter((pipeline) => can(permission, pipeline.name)).length;
+		return held < project.pipelines.length ? held : null;
+	}
+
+	function allowed(permission: Permission): boolean {
+		return can(permission) || canAnyPipeline(permission);
+	}
 </script>
 
 <AppTopbar title="Settings" />
 
-<div class="min-h-0 flex-1 overflow-y-auto">
-	<!-- Durable config lives in version-controlled TOML. Same read-only stance as
-	     `main` took on Providers: show it, explain where to change it, don't fake
-	     an editor over GitOps. -->
-	<div class="flex items-start gap-2.5 border-b border-border px-[18px] py-2.5">
-		<LockIcon size={13} class="text-muted-foreground mt-[2px] shrink-0" />
-		<p class="text-muted-foreground text-[12.5px]">
-			Read-only · <code class="font-mono text-[11.5px]">sqltide_project.toml</code> and, if present,
-			<code class="font-mono text-[11.5px]">sqltide_local.toml</code>
-		</p>
+{#snippet host()}<span class="wrap">{project.connection.host}</span>{/snippet}
+{#snippet sources()}<a href="{base}/sources" class="link">See Sources →</a>{/snippet}
+
+<PageBody padding="20px 24px 0">
+	<!-- Durable config lives in version-controlled TOML: show it, say where to change it, don't fake an editor over GitOps. -->
+	<div class="read-only">
+		<LockIcon size={13} />
+		<PanelNote>
+			Read-only · <code>sqltide_project.toml</code> and, if present, <code>sqltide_local.toml</code>
+		</PanelNote>
 	</div>
 
-	<div class="grid grid-cols-1 gap-6 p-[18px] md:grid-cols-2">
+	<div class="columns">
 		<div>
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Project
-			</div>
-			<FactRow label="Name" value={project.name} mono />
-			<FactRow label="Default target" value={project.target} mono />
-			<FactRow label="Database" value={project.database} mono />
-			<FactRow label="Adapter" value={project.adapter} mono />
-			{#if app.status?.toolVersion}
-				<FactRow label="SQLTide version" value={app.status.toolVersion} mono />
-			{/if}
+			<Panel title="Project">
+				<KeyValues
+					rows={[
+						{ label: 'Name', value: project.name, mono: true },
+						{ label: 'Default target', value: project.target, mono: true },
+						{ label: 'Database', value: project.database, mono: true },
+						{ label: 'Adapter', value: project.adapter, mono: true },
+						...(app.status?.toolVersion ? [{ label: 'SQLTide version', value: app.status.toolVersion, mono: true }] : [])
+					]}
+				/>
+			</Panel>
+
+			<Panel title="Connection">
+				<KeyValues
+					rows={[
+						{ label: 'Host', title: project.connection.host, mono: true, content: host },
+						{ label: 'Port', value: String(project.connection.port), mono: true },
+						{ label: 'Username', value: project.connection.username, mono: true },
+						{ label: 'Secure', value: String(project.connection.secure), mono: true }
+					]}
+				/>
+			</Panel>
+
+			<Panel title="Naming">
+				<KeyValues
+					rows={[
+						{ label: 'table_prefix', value: project.naming.tablePrefix, mono: true },
+						{ label: 'view_prefix', value: project.naming.viewPrefix, mono: true }
+					]}
+				/>
+			</Panel>
+
+			<Panel title="Defaults">
+				<KeyValues
+					rows={[
+						{ label: 'managed_source_ttl', value: project.defaults.managedSourceTtl ?? 'none', mono: true },
+						{ label: 'Sources', content: sources }
+					]}
+				/>
+			</Panel>
+
+			<Panel title="Variables">
+				{#if Object.keys(project.vars).length === 0}
+					<PanelNote>None</PanelNote>
+				{:else}
+					<KeyValues rows={Object.entries(project.vars).map(([key, value]) => ({ label: key, value: String(value), mono: true }))} />
+				{/if}
+			</Panel>
 		</div>
 
 		<div>
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Mode
-			</div>
-			<FactRow label="Effective mode" value={effectiveMode === 'mixed' ? 'Mixed' : (RUN_MODE_LABEL[effectiveMode] ?? effectiveMode)} />
-			{#if effectiveMode === 'mixed'}
-				{#each project.pipelines as pipeline (pipeline.name)}
-					<FactRow label={pipeline.name} value={RUN_MODE_LABEL[pipeline.mode] ?? pipeline.mode} />
-				{/each}
-			{/if}
-		</div>
+			<Panel title="Access" help="What your roles allow.">
+				<PermissionTable groups={permissionGroups()} can={allowed}>
+					{#snippet name(permission)}
+						{@const share = pipelineShare(permission)}
+						{permissionLabel.get(permission)}{#if share !== null}<span class="share"> on {share} of {project.pipelines.length} pipelines</span>{/if}
+					{/snippet}
+				</PermissionTable>
+			</Panel>
 
-		<div>
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Connection
-			</div>
-			<FactRow label="Host" value={project.connection.host} mono />
-			<FactRow label="Port" value={String(project.connection.port)} mono />
-			<FactRow label="Username" value={project.connection.username} mono />
-			<FactRow label="Secure" value={String(project.connection.secure)} mono />
-			<FactRow
-				label="Access"
-				value={CAN_EXECUTE_BUILD ? 'read + write' : 'read-only'}
-				tone={CAN_EXECUTE_BUILD ? 'warning' : 'success'}
-			/>
-		</div>
-
-		<div>
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Naming
-			</div>
-			<FactRow label="table_prefix" value={project.naming.tablePrefix} mono />
-			<FactRow label="view_prefix" value={project.naming.viewPrefix} mono />
-		</div>
-
-		<div>
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Defaults
-			</div>
-			<FactRow
-				label="managed_source_ttl"
-				value={project.defaults.managedSourceTtl ?? 'none'}
-				mono
-			/>
-			<a href="{base}/sources" class="text-primary mt-2 inline-block font-mono text-[11px] hover:underline"
-				>See Sources →</a
-			>
-		</div>
-
-		<div>
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Variables
-			</div>
-			{#each Object.entries(project.vars) as [key, value] (key)}
-				<FactRow label={key} value={String(value)} mono />
-			{:else}
-				<p class="text-[var(--sb-text-faint)] py-1 text-[12.5px]">None</p>
-			{/each}
-		</div>
-
-		<div style:grid-column="1 / -1">
-			<div
-				class="text-muted-foreground pb-1.5 text-[12px] font-medium"
-			>
-				Macros
-			</div>
-			<table class="sb-list static w-full text-left">
-				<thead>
-					<tr class="text-muted-foreground text-[12px] font-medium">
-						<th class="px-3 py-2 font-medium">Macro</th>
-						<th class="px-3 py-2 font-medium">Signature</th>
-						<th class="px-3 py-2 font-medium">File</th>
-						<th class="px-3 py-2 font-medium">Description</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each project.macros as macro (macro.name)}
-						<tr>
-							<td class="code px-3 text-[12px]">{macro.name}</td>
-							<td class="text-muted-foreground code px-3 text-[11px]">{macro.signature}</td>
-							<td class="text-muted-foreground code px-3 text-[11px]">{macro.file}</td>
-							<td class="text-muted-foreground px-3 text-[11.5px]">{macro.description ?? ''}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
+			<Panel title="Mode">
+				<KeyValues
+					rows={[
+						{ label: 'Effective mode', value: effectiveMode === 'mixed' ? 'Mixed' : (RUN_MODE_LABEL[effectiveMode] ?? effectiveMode) },
+						...(effectiveMode === 'mixed'
+							? project.pipelines.map((pipeline) => ({ label: pipeline.name, value: RUN_MODE_LABEL[pipeline.mode] ?? pipeline.mode }))
+							: [])
+					]}
+				/>
+			</Panel>
 		</div>
 	</div>
-</div>
+
+	<Panel title="Macros">
+		<DataTable columns={macroColumns} rows={project.macros} key={(macro) => macro.name} empty="No macros." label="Macros" embedded class="static framed">
+			{#snippet row(macro)}
+				<tr>
+					<td class="code">{macro.name}</td>
+					<td class="code muted">{macro.signature}</td>
+					<td class="code muted">{macro.file}</td>
+					<td class="muted">{macro.description ?? ''}</td>
+				</tr>
+			{/snippet}
+		</DataTable>
+	</Panel>
+</PageBody>
+
+<style>
+	.read-only {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 20px;
+		color: var(--muted-foreground);
+	}
+	.columns {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 0 40px;
+		max-width: 1280px;
+	}
+	/* Below 1024px the sidebar leaves too little room for two columns: Access and Mode follow the project's facts. */
+	@media (max-width: 1023px) {
+		.columns {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	/* A host name can be long: it wraps rather than ending in an ellipsis. */
+	.wrap {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.link {
+		color: var(--primary);
+	}
+	.link:hover {
+		text-decoration: underline;
+	}
+	.share {
+		color: var(--muted-foreground);
+	}
+</style>

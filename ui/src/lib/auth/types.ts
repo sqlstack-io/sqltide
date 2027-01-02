@@ -4,7 +4,8 @@ import type {
 	authenticatedUserSchema,
 	authenticationModeSchema,
 	authPayloadSchema,
-	capabilitiesSchema
+	capabilitiesSchema,
+	permissionSchema
 } from './schemas';
 
 export type AuthenticationMode = z.infer<typeof authenticationModeSchema>;
@@ -12,6 +13,13 @@ export type AuthenticatedUser = z.infer<typeof authenticatedUserSchema>;
 export type AuthConfig = z.infer<typeof authConfigSchema>;
 export type AuthPayload = z.infer<typeof authPayloadSchema>;
 export type Capabilities = z.infer<typeof capabilitiesSchema>;
+export type Permission = z.infer<typeof permissionSchema>;
+
+/** Permissions that touch the same thing, each with a short phrase of what it allows. */
+export type PermissionGroup = {
+	label: string;
+	permissions: { permission: Permission; label: string }[];
+};
 
 export type AuthPhase = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 

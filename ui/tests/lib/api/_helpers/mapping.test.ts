@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { planFromServer, projectFromServer } from '$lib/api/_helpers/mapping';
+import { applyRecordedCheckStatuses, planFromServer, projectFromServer } from '$lib/api/_helpers/mapping';
 import type { Project, Source } from '$lib/domain/types';
 import type { Plan } from '$lib/planning/types';
 
@@ -34,6 +34,17 @@ describe('plan mapping', () => {
 				warnings: [
 					{ code: 'bounded_replay', message: 'Replay is bounded.', relatedModel: 'orders' }
 				],
+				changes: {
+					rebuild: [
+						{
+							name: 'orders',
+							action: 'replay raw__orders, all retained history',
+							reason: 'query changed',
+							warning: null,
+							diffs: [{ name: 'mv__orders', lines: ['-a', '+b'] }]
+						}
+					]
+				},
 				upperBoundary: { mode: 'captured_at_execution', continuesLive: true }
 			},
 			'clickhouse'
@@ -46,6 +57,20 @@ describe('plan mapping', () => {
 		expect(plan.warnings[0]?.relatedModel).toBe('orders');
 		expect(plan.upperBoundary.continuesLive).toBe(true);
 		expect(plan.sourceRecreations).toEqual([]);
+		// A server that sends only some of the plan's rows leaves the other lists empty.
+		expect(plan.changes).toEqual({
+			create: [],
+			rebuild: [
+				{
+					name: 'orders',
+					action: 'replay raw__orders, all retained history',
+					reason: 'query changed',
+					warning: null,
+					diffs: [{ name: 'mv__orders', lines: ['-a', '+b'] }]
+				}
+			],
+			supporting: []
+		});
 	});
 
 	it('given a recreated source when mapped then its relations and settings stay intact', () => {
@@ -132,6 +157,15 @@ describe('project mapping', () => {
 
 		expect(project.sources[0]?.live.freshness).toBeNull();
 		expect(project.models[0]?.status).toBe('unknown');
+	});
+
+	it('given a row that landed after the snapshot when mapped then its arrival is zero seconds ago', () => {
+		const project: Project = projectFromServer(
+			{ project: {}, sources: [{ name: 'orders' }, { name: 'returns' }], pipelines: [], models: [], audits: [], tests: [], macros: [] },
+			{ capturedAt: '2026-08-23T10:00:00Z', sources: { orders: { lastArrivalSeconds: -0.438 }, returns: { lastArrivalSeconds: 2.6 } }, models: {} }
+		);
+
+		expect(project.sources.map((source) => source.live.lastArrivalSeconds)).toEqual([0, 2.6]);
 	});
 
 	it('given consumer group drift when mapped then both groups and the warning stay intact', () => {
@@ -286,5 +320,17 @@ describe('project mapping', () => {
 		);
 
 		expect(project.warehouseHealth).toBeNull();
+	});
+
+	it('given a mapped project when recorded check results are read then they count as arrived even with none recorded', () => {
+		const project: Project = projectFromServer(
+			{ project: {}, sources: [], pipelines: [], models: [], audits: [], tests: [], macros: [] },
+			{ capturedAt: '2026-08-23T10:00:00Z' }
+		);
+
+		expect(project.checkResultsArrived).toBe(false);
+		applyRecordedCheckStatuses(project, []);
+
+		expect(project.checkResultsArrived).toBe(true);
 	});
 });

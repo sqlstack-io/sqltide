@@ -4,8 +4,8 @@
 	import type { WarehouseHealth } from '$lib/warehouse-health/types';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
 	import { formatInteger } from '$lib/formatting/main/format-integer';
-	import { formatWarehouseBytes } from '$lib/warehouse-health/main/format-warehouse-bytes';
-	import { warehouseHealthSummary } from '$lib/warehouse-health/main/warehouse-health-summary';
+	import { formatWarehouseBytes } from '$lib/warehouse-health/main/_format-warehouse-bytes';
+	import { warehouseHealthSummary } from '$lib/warehouse-health/main/_warehouse-health-summary';
 	import WarehouseHealthStatus from './warehouse-health-status.svelte';
 
 	type Props = {

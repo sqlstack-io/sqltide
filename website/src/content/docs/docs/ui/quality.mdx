@@ -3,14 +3,28 @@ title: "Quality"
 description: "Inspect and run SQL tests and audits and monitor scheduled audit execution."
 ---
 
-The Quality view combines authored SQL tests and audits with their latest durable results. Filter by
-passing or failing state, expand a check to inspect its SQL and sampled failures, or follow links
-back to the affected model.
+The Quality view combines authored SQL tests and audits with their latest durable results. Expand a
+check to inspect its SQL and sampled failures, or follow links back to the affected model.
+
+## Find checks
+
+The **Audits** and **Tests** tabs each list their checks. Narrow a list in four ways:
+
+- Type a selection in the selection bar, in the syntax `sqt --select` reads, to keep the checks on
+  the selected models. See [Selecting models](/cli#selecting-models).
+- Search by check or model name.
+- Choose **Failing** or **Passing**. A check that has not run, or an audit still warming up, counts
+  as neither and shows only under **All**.
+- Choose models under **Attached to**.
+
+The counts of passing and failing checks appear once the recorded results have loaded. Until then the
+page shows how many checks there are and no result.
 
 ## Run checks
 
-Use **Run audits** or **Run tests** to execute checks from the UI. Checks run sequentially so a local
-ClickHouse target is not flooded with concurrent scans. Running a check reads warehouse data and
+Use **Run all audits** or **Run all tests** to execute checks from the UI. Each runs every audit or
+every test, whatever the list is filtered to. Checks run sequentially so a local ClickHouse target is
+not flooded with concurrent scans. Running a check reads warehouse data and
 records its result; it does not rebuild model relations.
 
 When a check's binding, definition, SQL or schedule changes after its last run, the UI marks that

@@ -13,22 +13,21 @@ which measured resource needs investigation.
   settings, or perform cleanup from this page.
 </Note>
 
-## What SQLTide reads
+## What the page shows
 
-The snapshot reports:
-
-| Area | Measurements |
+| Section | What it lists |
 |---|---|
-| Server | Adapter, ClickHouse version, uptime, collection time, and collection duration |
-| Capacity | Total, free, and unreserved bytes for each configured ClickHouse disk |
-| Filesystem | Main data-path inode totals when ClickHouse exposes them |
-| Memory | ClickHouse server RSS and host or cgroup context when both sides are meaningful |
-| Activity | Queries other than the diagnostic query, active merges, and incomplete mutations |
-| Project storage | Active rows, bytes, and part counts for the selected project database's largest tables |
-| Kafka consumers | Polling state, current exceptions, and consumers that keep failing without committing an offset |
+| Capacity | Each ClickHouse disk with a bar that fills with the space in use, then used, total and free in words. **File entries** is the same reading for the data disk's inodes. A row shows a status only when it is not healthy |
+| Server | Adapter and ClickHouse version, database, uptime, the memory the server process holds, and the host's memory or the container's limit |
+| Activity now | Queries other than the diagnostic query, merges running, and mutations waiting |
+| Largest tables | Rows, size on disk and data parts for the project database's largest tables. A table is named by its model or source, with the deployment it was built for or the table's own name under it |
+| SQLTide's own tables | The `_sqltide_*` tables that hold run history, check results and sensor state, when any is among the largest |
 
-Table-level measurements are restricted to the selected project database and returned as a bounded
-largest-table list. They are not a cluster-wide inventory.
+The Overview page adds Kafka consumer state: polling, current exceptions, and consumers that keep
+failing without committing an offset.
+
+Table sizes cover only the selected project database and only its ten largest tables. They are not
+a cluster-wide inventory.
 
 ## Stuck Kafka consumers
 
@@ -40,9 +39,9 @@ error count is a recent sample.
 
 ## Status and missing evidence
 
-The page distinguishes `healthy`, `warning`, `critical`, and `unknown`. Capacity warnings are based
-on ClickHouse's unreserved bytes because merges, inserts, and moves can reserve space that the
-filesystem still reports as free.
+The page distinguishes `healthy`, `warning`, `critical`, and `unknown`. Free space is what
+ClickHouse has not reserved, because merges, inserts, and moves can reserve space that the
+filesystem still reports as free. A disk row says how much of its space in use is reserved.
 
 Missing evidence is never converted to zero or healthy:
 
@@ -52,8 +51,8 @@ Missing evidence is never converted to zero or healthy:
 - **Stale** means the displayed successful snapshot predates the latest failed refresh.
 
 When cgroup usage and limits are available, SQLTide can report memory pressure within that
-boundary. Otherwise it labels the values separately as ClickHouse server RSS and host memory. It
-does not present server RSS divided by host RAM as total host utilization.
+boundary. Otherwise it lists server memory and host memory as two separate facts. It does not present
+server memory divided by host memory as total host utilization.
 
 Collection failures do not replace known values with zeros or make the rest of the project state
 unavailable. Check the measurement timestamp and diagnostic message before treating an older value

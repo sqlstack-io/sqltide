@@ -1,4 +1,5 @@
 import { base } from '$app/paths';
+import { planCommandHref } from '$lib/plan-command/main/plan-command-href';
 import type { RunEvent } from '$lib/api/types';
 import type {
 	RunActivityPresentation,
@@ -41,11 +42,9 @@ function buildRetryHref(
 	startedEvent: RunEvent | undefined
 ): string | null {
 	if (running || !(commandLine === 'build' || commandLine.startsWith('sqt build'))) return null;
-	const params: URLSearchParams = new URLSearchParams();
-	for (const selector of startedEvent?.selectors ?? []) params.append('select', selector);
-	if (startedEvent?.startTime) params.set('start', startedEvent.startTime);
-	const query: string = params.toString();
-	return query ? `${base}/plan?${query}` : `${base}/plan`;
+	const selectors: string[] = startedEvent?.selectors ?? [];
+	if (!selectors.length && !startedEvent?.startTime) return `${base}/plan`;
+	return planCommandHref({ select: selectors, startTime: startedEvent?.startTime });
 }
 
 function calculateDurationSeconds(

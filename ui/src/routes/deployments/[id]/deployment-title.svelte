@@ -4,7 +4,8 @@
 	import { plural } from '@sqlstack/ui-kit/counts';
 	import StatusLabel from '@sqlstack/ui-kit/list/status-label.svelte';
 	import type { DeploymentDetail } from '$lib/domain/types';
-	import { deploymentStateLabel, deploymentStateTone } from '$lib/status/constants';
+	import { deploymentStateTone } from '$lib/status/constants';
+	import { deploymentLabel } from '$lib/status/main/deployment-label';
 
 	// The way back to Deployments and, once the deployment has loaded, its state.
 	let { detail }: { detail: DeploymentDetail | null } = $props();
@@ -17,11 +18,11 @@
 	{#if detail}
 	<StatusLabel
 		tone={deploymentStateTone[detail.state] ?? 'var(--sb-text-faint)'}
-		label={deploymentStateLabel[detail.state] ?? detail.state}
+		label={deploymentLabel(detail)}
 	/>
 	{#if detail.state === 'physical_missing'}
 		<span class="text-[11.5px]" style:color="var(--sb-error)">
-			{plural(detail.missingRelationNames.length, 'mapped relation')} missing · promotion and rollback disabled
+			{#if detail.missingRelationNames.length > 0}{plural(detail.missingRelationNames.length, 'mapped relation')} missing · {/if}Promotion and rollback are disabled
 		</span>
 	{/if}
 	{/if}

@@ -23,6 +23,16 @@ class WarehouseHealthBrowserE2ETestCase:
 
 
 @dataclass(frozen=True)
+class WarehouseReadingBrowserE2ETestCase:
+    description: str
+    served_table_rows: int
+    served_version: str
+    expected_table_rows: str
+    expected_unknown_reading: str
+    viewport_widths: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class KafkaNotBuiltBrowserE2ETestCase:
     description: str
     expected_not_built_text: str
@@ -236,7 +246,6 @@ class PlanSourceRecreationBrowserE2ETestCase:
     source_recreations: tuple[dict[str, object], ...]
     expected_section_count: int
     expected_section_fragments: tuple[str, ...]
-    expected_summary_fragment: str
     expected_warning_count: int
 
 

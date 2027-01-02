@@ -3,7 +3,7 @@
 use sqltide_json::{JsonDialect, JsonInteger, JsonValue, StdlibJsonOptions, dumps};
 
 use crate::cli_style::CliStyle;
-use crate::cli_text::{self, Item};
+use crate::cli_text::{self, Item, Row};
 use crate::direct_render::without_file_headers;
 
 const TABLE: &str = "table";
@@ -437,6 +437,36 @@ pub fn plan_change_counts(plan: &Plan, desired: &DesiredObjects) -> (usize, usiz
         created.len() + rebuilt.len(),
         renderer.other_change_items().len(),
     )
+}
+
+/// The rows of the plan text's Create, Rebuild and Supporting objects sections as data.
+pub struct PlanRows {
+    pub create: Vec<Row>,
+    pub rebuild: Vec<Row>,
+    pub supporting: Vec<Row>,
+}
+
+/// The rows the human plan lists, uncoloured and with whole diffs, so a reader that draws the
+/// plan itself shows the names, actions and reasons `sqt plan` prints.
+pub fn plan_rows(plan: &Plan, desired: &DesiredObjects) -> PlanRows {
+    let renderer = Renderer {
+        plan,
+        desired,
+        style: CliStyle { use_color: false },
+        verbose: true,
+    };
+    let (created, rebuilt) = renderer.target_items();
+    let rows = |items: Vec<Item>, named_diffs: bool| -> Vec<Row> {
+        items
+            .into_iter()
+            .map(|item| Row::from_item(item, named_diffs))
+            .collect()
+    };
+    PlanRows {
+        create: rows(created, true),
+        rebuild: rows(rebuilt, true),
+        supporting: rows(renderer.other_change_items(), false),
+    }
 }
 
 /// When every rebuilt item does the same, such as replaying one source over the same history, that

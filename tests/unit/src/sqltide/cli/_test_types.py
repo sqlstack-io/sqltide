@@ -141,6 +141,20 @@ class CliHelpBaselineTestCase:
 
 
 @dataclass(frozen=True)
+class PlanPageCommandTestCase:
+    description: str
+    argv: tuple[str, ...]
+    expected_reading: dict[str, object]
+
+
+@dataclass(frozen=True)
+class PlanPageRefusedCommandTestCase:
+    description: str
+    argv: tuple[str, ...]
+    expected_exit_code: int
+
+
+@dataclass(frozen=True)
 class CliAdapterRejectionTestCase:
     description: str
     project_file_contents: str

@@ -3,11 +3,22 @@ from typing import cast
 
 import pytest
 from clickhouse_connect.driver.client import Client
-from playwright.sync_api import ConsoleMessage, Error, Page, Request, Response, expect
+from playwright.sync_api import (
+    APIResponse,
+    ConsoleMessage,
+    Error,
+    Locator,
+    Page,
+    Request,
+    Response,
+    Route,
+    expect,
+)
 
 from tests.e2e.src.sqltide.dev_server._test_types import (
     KafkaNotBuiltBrowserE2ETestCase,
     WarehouseHealthBrowserE2ETestCase,
+    WarehouseReadingBrowserE2ETestCase,
 )
 
 
@@ -25,7 +36,7 @@ from tests.e2e.src.sqltide.dev_server._test_types import (
             expected_test_state="Not run on test",
             expected_header_font_size="12px",
             expected_header_font_weight="500",
-            expected_body_font_size="12px",
+            expected_body_font_size="12.5px",
             expected_body_font_weight="400",
         )
     ],
@@ -62,10 +73,16 @@ def test_given_available_warehouse_health_when_navigating_ui_then_summary_and_de
     expect(page.get_by_text(test_case.expected_capacity_heading, exact=True)).to_be_visible()
     expect(page.get_by_text(test_case.expected_table_heading, exact=False).first).to_be_visible()
     expect(page.get_by_text(database, exact=True).first).to_be_visible()
-    expect(page.get_by_role("columnheader", name="Active parts", exact=True)).to_be_visible()
+    largest: Locator = page.get_by_label("Largest tables", exact=True)
+    expect(largest.get_by_role("columnheader", name="On disk", exact=True)).to_be_visible()
+    expect(largest.get_by_text("_sqltide_", exact=False)).to_have_count(0)
+    expect(
+        page.get_by_label("SQLTide's own tables", exact=True).get_by_text("_sqltide_").first
+    ).to_be_visible()
+    expect(page.get_by_test_id("warehouse-capacity-row").first.get_by_role("meter")).to_be_visible()
     header_style: dict[str, str] = cast(
         dict[str, str],
-        page.get_by_role("columnheader", name="Table", exact=True).evaluate(
+        largest.get_by_role("columnheader", name="Table", exact=True).evaluate(
             "element => ({ fontSize: getComputedStyle(element).fontSize, "
             "fontWeight: getComputedStyle(element).fontWeight })"
         ),
@@ -87,6 +104,71 @@ def test_given_available_warehouse_health_when_navigating_ui_then_summary_and_de
     }
     assert page_errors == []
     assert failed_requests == []
+
+
+@pytest.mark.e2e
+@pytest.mark.browser
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        WarehouseReadingBrowserE2ETestCase(
+            description="an unknown disk size draws no bar and a huge total is shown whole",
+            served_table_rows=123_456_789_012,
+            expected_table_rows="123,456,789,012",
+            expected_unknown_reading="— used of —",
+            served_version="25.8.33.6 with a long build label",
+            viewport_widths=(2560, 2000, 1690, 1440, 1372, 1280, 390),
+        )
+    ],
+    ids=lambda case: case.description,
+)
+def test_given_unknown_disk_size_and_a_huge_table_when_viewing_then_nothing_is_invented_or_cut(
+    test_case: WarehouseReadingBrowserE2ETestCase,
+    running_lineage_server: tuple[str, dict[str, object], Path, Client, str],
+    browser_diagnostics: tuple[list[ConsoleMessage], list[Error], list[Request], list[Response]],
+    page: Page,
+) -> None:
+    base_url, _initial_state, _log_path, _clickhouse_client, _database = running_lineage_server
+    _console_messages, page_errors, _failed_requests, _responses = browser_diagnostics
+
+    def withhold_disk_sizes(route: Route) -> None:
+        response: APIResponse = route.fetch()
+        payload: dict[str, object] = response.json()
+        health: dict[str, object] = cast(dict[str, object], payload["warehouseHealth"])
+        disk: dict[str, object] = cast(list[dict[str, object]], health["disks"])[0]
+        disk.update({"totalBytes": None, "freeBytes": None, "unreservedBytes": None})
+        for table in cast(list[dict[str, object]], health["tables"]):
+            table["rows"] = test_case.served_table_rows
+        health["version"] = test_case.served_version
+        route.fulfill(response=response, json=payload)
+
+    page.route("**/api/state", withhold_disk_sizes)
+
+    assert page.goto(f"{base_url}/warehouse-health", wait_until="networkidle") is not None
+    rows: Locator = page.get_by_test_id("warehouse-capacity-row")
+    expect(rows.first).to_contain_text(test_case.expected_unknown_reading)
+    expect(rows.first.get_by_role("meter")).to_have_count(0)
+    expect(rows.filter(has_text="File entries").get_by_role("meter")).to_have_count(1)
+    for width in test_case.viewport_widths:
+        page.set_viewport_size({"width": width, "height": 900})
+        totals: Locator = page.get_by_role("cell", name=test_case.expected_table_rows, exact=True)
+        expect(totals.first).to_be_visible()
+        cut: list[bool] = cast(
+            list[bool],
+            totals.evaluate_all(
+                "cells => cells.map((cell) => cell.scrollWidth > cell.clientWidth)"
+            ),
+        )
+        assert cut and not any(cut), f"a row total is cut at {width}px"
+        expect(page.get_by_text(test_case.served_version, exact=False)).to_be_visible()
+        facts_cut: list[bool] = cast(
+            list[bool],
+            page.locator("dl.key-values dd").evaluate_all(
+                "values => values.map((value) => value.scrollWidth > value.clientWidth)"
+            ),
+        )
+        assert facts_cut and not any(facts_cut), f"a server fact is cut at {width}px"
+    assert page_errors == []
 
 
 @pytest.mark.e2e

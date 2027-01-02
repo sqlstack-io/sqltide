@@ -374,6 +374,7 @@ class PlanEndpointTestCase:
     expected_command: str
     expected_replay_root_rows: tuple[int | None, ...]
     expected_sql_changes: tuple[str, ...]
+    expected_change_rows: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -428,6 +429,17 @@ class AuditBatchRouteTestCase:
     description: str
     names: tuple[str, ...]
     expected_name: str
+
+
+@dataclass(frozen=True)
+class SelectedChecksRouteTestCase:
+    description: str
+    kind: str
+    select: tuple[str, ...]
+    exclude: tuple[str, ...]
+    expected_status: int
+    expected_names: tuple[str, ...]
+    expected_detail_fragment: str
 
 
 @dataclass(frozen=True)
