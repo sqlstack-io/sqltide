@@ -61,7 +61,8 @@
 		font-variant-numeric: tabular-nums;
 	}
 	/* A path breaks onto the next line at a slash; it is never cut. */
-	.wrap {
+	/* Two classes, so this beats the shared list's one-line rule whichever stylesheet loads last. */
+	.cell-desc.wrap {
 		white-space: normal;
 	}
 </style>

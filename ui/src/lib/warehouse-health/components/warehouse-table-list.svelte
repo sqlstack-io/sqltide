@@ -34,7 +34,8 @@
 
 <style>
 	/* A name breaks onto the next line; it is never cut. */
-	.wrap {
+	/* Two classes, so this beats the shared list's one-line rule whichever stylesheet loads last. */
+	.cell-desc.wrap {
 		white-space: normal;
 	}
 </style>
