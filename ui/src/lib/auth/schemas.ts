@@ -23,6 +23,25 @@ export const authPayloadSchema = z.object({
 	csrfToken: z.string().nullable()
 });
 
+/** The permissions SQLTide authorizes, as named in a project's access policy. */
+export const permissionSchema = z.enum([
+	'project.reload',
+	'source.messages.read',
+	'quality.test.run',
+	'quality.audit.run',
+	'build.direct.run',
+	'deployment.create',
+	'build.cancel',
+	'build.kill',
+	'deployment.promote',
+	'deployment.cleanup',
+	'pipeline.destroy',
+	'target.reset',
+	'automation.manage',
+	'account.manage',
+	'role.assign'
+]);
+
 export const authErrorPayloadSchema = z.object({ detail: z.string().optional() });
 export const authOkStatusSchema = z.object({ status: z.literal('ok') });
 

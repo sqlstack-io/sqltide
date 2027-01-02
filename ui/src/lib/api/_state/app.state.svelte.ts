@@ -227,6 +227,7 @@ export function createAppState(): AppController {
 			app.project = next;
 			return;
 		}
+		next.checkResultsArrived = app.project.checkResultsArrived;
 		for (const audit of next.audits) {
 			const previous: Project['audits'][number] | undefined = app.project.audits.find(
 				(item) => item.name === audit.name

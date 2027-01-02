@@ -8,6 +8,8 @@
 	import AnchorIcon from '@lucide/svelte/icons/anchor';
 	import GitCompareIcon from '@lucide/svelte/icons/git-compare';
 	import type { Icon as IconType } from '@lucide/svelte';
+	import { plural } from '@sqlstack/ui-kit/counts';
+	import { getProject } from '$lib/api/main/project/get-project';
 	import { getNodeFields } from '$lib/lineage/main/get-node-fields';
 	import { ANCHOR_REASON } from '$lib/domain/constants';
 	import type { GraphNode } from '$lib/lineage/types';
@@ -228,9 +230,13 @@
 				</span>
 			{/if}
 			{#if showChecks}
-				<span class="font-mono text-[10px]" style:color={checkColour}>
-					{node.passingChecks} passing of {node.totalChecks}
-				</span>
+				{#if getProject().checkResultsArrived}
+					<span class="font-mono text-[10px]" style:color={checkColour}>
+						{node.passingChecks} passing of {node.totalChecks}
+					</span>
+				{:else}
+					<span class="text-muted-foreground font-mono text-[10px]">{plural(node.totalChecks, 'audit')}</span>
+				{/if}
 			{/if}
 			{#if showRows}
 				<span class="text-muted-foreground font-mono text-[10px]"

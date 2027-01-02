@@ -23,6 +23,16 @@ class WarehouseHealthBrowserE2ETestCase:
 
 
 @dataclass(frozen=True)
+class WarehouseReadingBrowserE2ETestCase:
+    description: str
+    served_table_rows: int
+    served_version: str
+    expected_table_rows: str
+    expected_unknown_reading: str
+    viewport_widths: tuple[int, ...]
+
+
+@dataclass(frozen=True)
 class KafkaNotBuiltBrowserE2ETestCase:
     description: str
     expected_not_built_text: str
@@ -124,6 +134,13 @@ class ReplayProgressBrowserE2ETestCase:
 
 
 @dataclass(frozen=True)
+class StalledRunBrowserE2ETestCase:
+    description: str
+    served_status: str
+    expected_note: str
+
+
+@dataclass(frozen=True)
 class SourceTopicBrowserE2ETestCase:
     description: str
     source_name: str
@@ -171,6 +188,7 @@ class DeploymentBrowserE2ETestCase:
 class SensorsBrowserE2ETestCase:
     description: str
     expected_running_sensor: str
+    expected_running_description: str
     expected_paused_sensor: str
     expected_dead_letter_fragment: str
     expected_tick_statuses: tuple[str, ...]
@@ -183,6 +201,26 @@ class QualityBrowserE2ETestCase:
     expected_warning: int
     expected_failing: int
     expected_sample_key: str
+
+
+@dataclass(frozen=True)
+class AuditResultColumnBrowserE2ETestCase:
+    description: str
+    served_failing_rows: int
+    expected_count: str
+    served_short_model: str
+    viewport_widths: tuple[int, ...]
+    stacked_width: int
+    table_width: int
+
+
+@dataclass(frozen=True)
+class DeferredAuditBrowserE2ETestCase:
+    description: str
+    served_eligible_at: str
+    expected_result: str
+    expected_severity_words: int
+    viewport_widths: tuple[int, ...]
 
 
 @dataclass(frozen=True)

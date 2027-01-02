@@ -72,3 +72,43 @@ export type WarehouseHealth = {
 		activeParts: number | null;
 	}[] | null;
 };
+
+/** One thing that can fill up, as a row of the Warehouse page's capacity table: a disk's space or its file entries. */
+export type WarehouseCapacityRow = {
+	key: string;
+	name: string;
+	/** What the row measures, for a reader who does not know the term; null when the name says it. */
+	help: string | null;
+	/** Where a disk is: its type and path. */
+	where: string | null;
+	status: WarehouseHealthStatus;
+	/** The share in use, from 0 to 1; null when it is not known. */
+	usedShare: number | null;
+	used: string;
+	free: string;
+	total: string;
+	/** In use, total and free in one line, as the row says it beside its bar. */
+	reading: string;
+	/** Free space the warehouse holds back for writes under way; null when there is none. */
+	reserved: string | null;
+};
+
+/** One of the warehouse's largest tables, named for a reader: its model or source first, the table itself under it. */
+export type WarehouseTableRow = {
+	key: string;
+	name: string;
+	/** The page that shows the model or source; null for a table SQLTide does not know. */
+	href: string | null;
+	/** The table's own name, or the deployment it belongs to, when the name above is a model's or a source's. */
+	detail: string | null;
+	rows: string;
+	size: string;
+	/** The active data parts that hold the size, as `7 parts`; null when the warehouse did not say. */
+	parts: string | null;
+};
+
+/** A label and its value, as the page's fact lists take them. */
+export type WarehouseFact = { label: string; value: string; mono?: boolean; help?: string };
+
+/** The largest tables split into the project's own and the ones SQLTide keeps its records in. */
+export type WarehouseTableGroups = { project: WarehouseTableRow[]; internal: WarehouseTableRow[] };

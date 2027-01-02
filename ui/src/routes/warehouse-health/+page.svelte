@@ -1,178 +1,106 @@
 <script lang="ts">
-	import HardDriveIcon from '@lucide/svelte/icons/hard-drive';
-	import InfoIcon from '@lucide/svelte/icons/info';
-	import MemoryStickIcon from '@lucide/svelte/icons/memory-stick';
-	import MergeIcon from '@lucide/svelte/icons/merge';
+	// Is the warehouse healthy, and what is using it: what can fill up, the server's own facts, and its largest tables.
+	import KeyValues from '@sqlstack/ui-kit/key-values.svelte';
+	import PageBody from '@sqlstack/ui-kit/page-body.svelte';
+	import Panel from '@sqlstack/ui-kit/panel.svelte';
+	import PanelNote from '@sqlstack/ui-kit/panel-note.svelte';
 	import type { Project } from '$lib/domain/types';
-	import type { WarehouseDiskHealth, WarehouseHealth } from '$lib/warehouse-health/types';
+	import type { WarehouseHealth } from '$lib/warehouse-health/types';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { formatAgo } from '$lib/formatting/main/format-ago';
-	import { formatDuration } from '$lib/formatting/main/format-duration';
-	import { formatInteger } from '$lib/formatting/main/format-integer';
-	import { formatPercent } from '$lib/formatting/main/format-percent';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
+	import WarehouseCapacityTable from '$lib/warehouse-health/components/warehouse-capacity-table.svelte';
 	import WarehouseHealthStatus from '$lib/warehouse-health/components/warehouse-health-status.svelte';
-	import { formatWarehouseBytes } from '$lib/warehouse-health/main/format-warehouse-bytes';
-	import { warehouseHealthTone } from '$lib/warehouse-health/main/warehouse-health-tone';
-	import { warehouseHealthSummary } from '$lib/warehouse-health/main/warehouse-health-summary';
+	import WarehouseTableList from '$lib/warehouse-health/components/warehouse-table-list.svelte';
+	import { warehouseCapacityHelp } from '$lib/warehouse-health/main/warehouse-capacity-help';
+	import { warehouseCapacityRows } from '$lib/warehouse-health/main/warehouse-capacity-rows';
+	import { warehouseHealthNotes } from '$lib/warehouse-health/main/warehouse-health-notes';
+	import { warehouseServerFacts } from '$lib/warehouse-health/main/warehouse-server-facts';
+	import { warehouseTableGroups } from '$lib/warehouse-health/main/warehouse-table-groups';
+	import { wrappingFactRows } from '$lib/warehouse-health/main/wrapping-fact-rows';
 
 	const project: Project = getProject();
 	const health = $derived<WarehouseHealth | null>(project.warehouseHealth);
-
-	function availableFraction(disk: WarehouseDiskHealth): number | null {
-		return disk.totalBytes !== null && disk.totalBytes > 0 && disk.unreservedBytes !== null
-			? disk.unreservedBytes / disk.totalBytes
-			: null;
-	}
+	const tables = $derived(warehouseTableGroups(health?.tables ?? [], project));
 </script>
 
 <AppTopbar title="Warehouse" />
 
-<div class="min-h-0 flex-1 overflow-y-auto" data-testid="warehouse-health-page">
-	{#if health === null}
-		<div class="m-[18px] rounded-[4px] border border-border p-5">
-			<div class="flex items-center gap-2 font-mono text-[12px]"><InfoIcon size={14} /> Diagnostics unavailable</div>
-			<p class="text-muted-foreground mt-2 max-w-2xl text-[12px]">
-				The current state snapshot does not contain warehouse diagnostics. Refresh the snapshot or
-				check whether this adapter supports operational health reads.
-			</p>
-		</div>
-	{:else}
-		<div class="flex flex-col gap-5 p-[18px]">
-			<section class="rounded-[4px] border border-border">
-				<div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5">
-					<WarehouseHealthStatus status={health.status} />
-					<span class="font-mono text-[11px]">{health.adapter}{health.version ? ` ${health.version}` : ''}</span>
-					<span class="text-muted-foreground font-mono text-[10.5px]">{health.database}</span>
-					<span
-						class="text-muted-foreground ml-auto inline-flex items-center gap-1.5 text-[12px]"
-						title="Read-only diagnostics from the warehouse's system tables, measured once per snapshot. SQLTide keeps no metric history and changes nothing."
-					>
-						Measured {formatAgo(health.measuredAt, project.capturedAt)} · {health.collectionDurationMs} ms
-						<InfoIcon size={12} />
-					</span>
-				</div>
-				{#if warehouseHealthSummary(health) !== null}
-					<div class="px-3.5 py-3">
-						<div class="text-[13px] font-medium">{warehouseHealthSummary(health)}</div>
-					</div>
-				{/if}
-				{#if health.stale || health.warnings.length}
-					<div class="px-3.5 py-2.5 text-[11.5px]" style:color={health.stale ? 'var(--sb-warning)' : 'var(--muted-foreground)'}>
-						{health.stale ? 'Showing the last usable evidence. ' : ''}{health.warnings.join(' ')}
-					</div>
-				{/if}
-			</section>
-
-			<section>
-				<div class="text-muted-foreground flex items-center gap-2 pb-2 text-[12px] font-medium">
-					<HardDriveIcon size={12} /> Capacity
-				</div>
-				{#if health.disks.length === 0}
-					<div class="rounded-[4px] border border-border p-3.5 text-[12px] text-muted-foreground">No usable disk evidence was returned.</div>
-				{:else}
-					<div class="grid gap-3" style:grid-template-columns="repeat(auto-fit, minmax(260px, 1fr))">
-						{#each health.disks as disk (disk.name)}
-							{@const available = availableFraction(disk)}
-							<div class="rounded-[4px] border border-border p-3.5">
-								<div class="flex items-center gap-2">
-									<span class="font-mono text-[12px] font-medium">{disk.name}</span>
-									<span class="text-muted-foreground font-mono text-[12px]">{disk.type ?? 'Unknown type'}</span>
-									<span class="ml-auto"><WarehouseHealthStatus status={disk.status} /></span>
-								</div>
-								<div class="mt-3 h-2 overflow-hidden rounded-[2px] bg-[var(--sb-hover)]">
-									<div
-										class="h-full"
-										style:width={`${Math.max(0, Math.min(1, available ?? 0)) * 100}%`}
-										style:background={warehouseHealthTone(disk.status)}
-									></div>
-								</div>
-								<div class="mt-2 grid grid-cols-3 gap-3 font-mono text-[12px]">
-									<div><span class="text-[var(--sb-text-faint)] block text-[11px]">Available</span>{formatWarehouseBytes(disk.unreservedBytes)}</div>
-									<div><span class="text-[var(--sb-text-faint)] block text-[11px]">Free</span>{formatWarehouseBytes(disk.freeBytes)}</div>
-									<div><span class="text-[var(--sb-text-faint)] block text-[11px]">Total</span>{formatWarehouseBytes(disk.totalBytes)}</div>
-								</div>
-								<div class="text-muted-foreground mt-2 flex gap-3 font-mono text-[12px]">
-									<span>{available === null ? 'unknown available' : `${formatPercent(available)} available`}</span>
-									<span class="truncate" title={disk.path ?? undefined}>{disk.path ?? 'path unavailable'}</span>
-								</div>
-							</div>
+<div class="min-h-0 flex-1 flex flex-col" data-testid="warehouse-health-page">
+	<PageBody>
+		{#if health === null}
+			<Panel title="Diagnostics unavailable">
+				<PanelNote>
+					The current state snapshot does not contain warehouse diagnostics. Refresh the snapshot or check whether
+					this adapter supports operational health reads.
+				</PanelNote>
+			</Panel>
+		{:else}
+			{@const facts = warehouseServerFacts(health)}
+			<div class="page">
+				<div class="top">
+					<Panel title="Capacity" note="Measured {formatAgo(health.measuredAt, project.capturedAt)} · {health.collectionDurationMs} ms" help={warehouseCapacityHelp(health)}>
+						{#snippet actions()}<WarehouseHealthStatus status={health.status} />{/snippet}
+						{#each warehouseHealthNotes(health) as note (note)}
+							<div class="note"><PanelNote>{note}</PanelNote></div>
 						{/each}
-					</div>
-				{/if}
-			</section>
-
-			<section class="grid gap-3" style:grid-template-columns="repeat(auto-fit, minmax(220px, 1fr))">
-				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-muted-foreground flex items-center gap-2 text-[12px] font-medium"><HardDriveIcon size={12} /> Main-path inodes</div>
-					<div class="mt-3 flex items-end gap-2"><span class="font-mono text-[20px]">{health.inodes.free === null ? '—' : formatInteger(health.inodes.free)}</span><span class="text-muted-foreground pb-1 text-[10px]">free</span></div>
-					<div class="text-muted-foreground font-mono text-[10px]">{health.inodes.total === null ? 'total unavailable' : `${formatInteger(health.inodes.total)} total`}</div>
-					<div class="mt-2"><WarehouseHealthStatus status={health.inodes.status} /></div>
+						<WarehouseCapacityTable rows={warehouseCapacityRows(health)} />
+					</Panel>
+					<Panel title="Server"><KeyValues rows={wrappingFactRows(facts.server)} /></Panel>
+					<Panel title="Activity now"><KeyValues rows={wrappingFactRows(facts.activity)} /></Panel>
 				</div>
 
-				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-muted-foreground flex items-center gap-2 text-[12px] font-medium"><MemoryStickIcon size={12} /> Memory context</div>
-					<div class="mt-3 font-mono text-[20px]">{formatWarehouseBytes(health.memory?.residentBytes ?? null)}</div>
-					<div class="text-muted-foreground font-mono text-[10px]">ClickHouse server RSS</div>
-					{#if health.memory?.basis === 'cgroup'}
-						<div class="mt-2 font-mono text-[10.5px]">{formatWarehouseBytes(health.memory.cgroupUsedBytes)} / {formatWarehouseBytes(health.memory.cgroupLimitBytes)} cgroup</div>
-					{:else if health.memory !== null}
-						<div class="mt-2 font-mono text-[10.5px]">{formatWarehouseBytes(health.memory?.hostTotalBytes ?? null)} host memory</div>
-					{:else}
-						<div class="mt-2 font-mono text-[10.5px]">memory context unavailable</div>
+				<div class="tables" class:single={tables.internal.length === 0}>
+					<Panel title="Largest tables" note="Among the 10 largest on disk">
+						<WarehouseTableList rows={tables.project} label="Largest tables" empty={health.tables === null ? 'The warehouse did not report table sizes.' : 'No project table is among the largest.'} />
+					</Panel>
+					{#if tables.internal.length > 0}
+						<Panel title="SQLTide's own tables" note="Run history, check results, sensor state">
+							<WarehouseTableList rows={tables.internal} label="SQLTide's own tables" empty="" />
+						</Panel>
 					{/if}
 				</div>
-
-				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-muted-foreground flex items-center gap-2 text-[12px] font-medium"><MergeIcon size={12} /> Current activity</div>
-					<div class="mt-3 grid grid-cols-3 gap-2 text-center font-mono">
-						<div><div class="text-[20px]">{health.activity?.activeQueries ?? '—'}</div><div class="text-muted-foreground text-[12px]">active queries</div></div>
-						<div><div class="text-[20px]">{health.activity?.activeMerges ?? '—'}</div><div class="text-muted-foreground text-[12px]">active merges</div></div>
-						<div><div class="text-[20px]">{health.activity?.incompleteMutations ?? '—'}</div><div class="text-muted-foreground text-[12px]">pending mutations</div></div>
-					</div>
-				</div>
-
-				<div class="rounded-[4px] border border-border p-3.5">
-					<div class="text-muted-foreground text-[12px] font-medium">Server</div>
-					<div class="mt-3 font-mono text-[20px]">{health.uptimeSeconds === null ? '—' : formatDuration(health.uptimeSeconds)}</div>
-					<div class="text-muted-foreground font-mono text-[10px]">uptime</div>
-				</div>
-			</section>
-
-			<section>
-				<div class="text-muted-foreground flex items-baseline pb-2 text-[12px] font-medium">
-					Largest tables <span class="ml-auto font-normal">Active parts in {health.database}</span>
-				</div>
-				<div class="overflow-x-auto rounded-[4px] border border-border">
-					<table class="sb-list static w-full text-left">
-						<thead>
-							<tr class="text-muted-foreground text-[12px] font-medium">
-								<th class="px-3 py-2 font-medium">Table</th>
-								<th class="px-3 py-2 num text-right font-medium">Rows</th>
-								<th class="px-3 py-2 num text-right font-medium">Disk</th>
-								<th class="px-3 py-2 num text-right font-medium">Active parts</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#if health.tables === null}
-								<tr><td colspan="4" class="code text-muted-foreground px-3">Project table footprint is unavailable.</td></tr>
-							{:else if health.tables.length === 0}
-								<tr><td colspan="4" class="code text-muted-foreground px-3">No active MergeTree parts were reported for this project database.</td></tr>
-							{:else}
-								{#each health.tables as table (table.name)}
-									<tr>
-										<td class="code px-3">{table.name}</td>
-										<td class="code px-3 text-right">{table.rows === null ? '—' : formatInteger(table.rows)}</td>
-										<td class="code px-3 text-right">{formatWarehouseBytes(table.bytesOnDisk)}</td>
-										<td class="code px-3 text-right">{table.activeParts === null ? '—' : formatInteger(table.activeParts)}</td>
-									</tr>
-								{/each}
-							{/if}
-						</tbody>
-					</table>
-				</div>
-			</section>
-
-		</div>
-	{/if}
+			</div>
+		{/if}
+	</PageBody>
 </div>
+
+<style>
+	/* The page is as wide as the window gives it, like the list pages. Its blocks sit side by side where they fit
+	   and stack as the page narrows, by the page's own width. */
+	.page {
+		container-type: inline-size;
+	}
+	.top,
+	.tables {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0 48px;
+	}
+	.top > :global(:first-child) {
+		grid-column: 1 / -1;
+	}
+	@container (min-width: 720px) {
+		.top {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@container (min-width: 1100px) {
+		.tables:not(.single) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	/* Three across only where a fact list keeps a version or a memory reading on one line. */
+	@container (min-width: 1400px) {
+		/* Four equal columns, Capacity over two, so its edge lines up with the first table's under it. */
+		.top {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		.top > :global(:first-child) {
+			grid-column: span 2;
+		}
+	}
+	.note {
+		margin-bottom: 8px;
+	}
+</style>

@@ -1,3 +1,6 @@
+import type { SelectionState } from '@sqlstack/dagnet-ui/selection/state.svelte';
+import type { Audit, SqlTest } from '$lib/domain/types';
+
 export type AuditScheduleState =
 	| 'disabled'
 	| 'idle'
@@ -52,4 +55,20 @@ export type AuditSchedulerState = {
 export type AuditSchedulerPollingResource = {
 	start(): () => void;
 	stop(): void;
+};
+
+export type CheckResultFilter = 'all' | 'failing' | 'passing';
+
+/** The Quality toolbar's filters and the checks they leave. `models` and `results` count the open tab's checks. */
+export type CheckFilter = {
+	readonly selection: SelectionState;
+	query: string;
+	result: CheckResultFilter;
+	attached: string[];
+	readonly audits: Audit[];
+	readonly tests: SqlTest[];
+	readonly models: { value: string; count: number }[];
+	readonly results: { value: CheckResultFilter; label: string; count?: number }[];
+	/** The recorded results have been read, so passing and failing can be counted. */
+	readonly resultsArrived: boolean;
 };

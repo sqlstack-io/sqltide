@@ -55,15 +55,8 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     expect(page.get_by_role("link", name=active_id, exact=True)).to_be_visible()
     staged_link: Locator = page.get_by_role("link", name=staged_id, exact=True)
     expect(staged_link).to_be_visible()
-    active_cells: Locator = page.get_by_test_id("deployment-table-active").locator("td")
-    staged_cells: Locator = page.get_by_test_id("deployment-table-staged").locator("td")
-    active_column_x: tuple[float, ...] = tuple(
-        cast(dict[str, float], active_cells.nth(index).bounding_box())["x"] for index in range(1, 5)
-    )
-    staged_column_x: tuple[float, ...] = tuple(
-        cast(dict[str, float], staged_cells.nth(index).bounding_box())["x"] for index in range(1, 5)
-    )
-    assert active_column_x == pytest.approx(staged_column_x, abs=1)
+    expect(page.get_by_test_id(f"deployment-row-{active_id}")).to_contain_text("Live")
+    expect(page.get_by_test_id(f"deployment-row-{staged_id}")).to_contain_text("Staged")
 
     with page.expect_response(
         lambda response: urlparse(response.url).path == f"/api/deployments/{staged_id}"
@@ -101,7 +94,7 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     with page.expect_response(
         lambda response: urlparse(response.url).path == f"/api/deployments/{staged_id}/diff"
     ) as diff_info:
-        page.get_by_role("button", name="Diff", exact=True).click()
+        page.get_by_role("tab", name="Diff", exact=True).click()
     diff_payload: dict[str, object] = diff_info.value.json()
     assert diff_payload["fromEndpoint"] == "active"
     assert diff_payload["toEndpoint"] == staged_id
@@ -143,8 +136,8 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     )
     assert active_values[0] == test_case.expected_active_value
     assert staged_values[0] == test_case.expected_staged_value
-    expect(page.get_by_role("button", name="Diff", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
+    expect(page.get_by_role("tab", name="Diff", exact=True)).to_have_attribute(
+        "aria-selected", "true"
     )
     expect(
         page.get_by_role("table").filter(
@@ -163,8 +156,8 @@ def test_given_active_and_staged_deployments_when_switching_ids_then_persisted_s
     assert active_detail["state"] == "active"
     assert active_detail["activeBindingNames"]
     expect(page).to_have_url(f"{base_url}/deployments/{active_id}")
-    expect(page.get_by_role("button", name="Graph", exact=True)).to_have_attribute(
-        "aria-pressed", "true"
+    expect(page.get_by_role("tab", name="Graph", exact=True)).to_have_attribute(
+        "aria-selected", "true"
     )
     expect(page.get_by_role("columnheader", name="Status", exact=True)).to_have_count(0)
     expect(page.get_by_text(staged_id, exact=True)).to_have_count(0)

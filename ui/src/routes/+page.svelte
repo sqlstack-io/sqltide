@@ -393,6 +393,9 @@
 					<div class="grid grid-cols-2 gap-4">
 						<div>
 							<div class="text-muted-foreground pb-1 text-[12px] font-medium">Audits</div>
+							{#if !project.checkResultsArrived}
+								<div class="text-muted-foreground pt-1 font-mono text-[10.5px]">{audits.total} configured</div>
+							{:else}
 							<div class="flex items-baseline gap-1.5">
 								<span class="font-display text-[22px] font-semibold leading-none"
 									>{audits.passing}</span
@@ -407,10 +410,13 @@
 									<span style:color="var(--sb-error)">{audits.failing} fail</span>
 								{/if}
 							</div>
+							{/if}
 						</div>
 						<div data-testid="quality-tests-summary">
 							<div class="text-muted-foreground pb-1 text-[12px] font-medium">Tests</div>
-							{#if tests.executed === 0 && tests.total > 0}
+							{#if !project.checkResultsArrived}
+								<div class="text-muted-foreground pt-1 font-mono text-[10.5px]">{tests.total} configured</div>
+							{:else if tests.executed === 0 && tests.total > 0}
 								<div class="text-[13px] font-medium">Not run on {project.target}</div>
 								<div class="text-muted-foreground pt-1 font-mono text-[10.5px]">{tests.total} configured</div>
 							{:else}

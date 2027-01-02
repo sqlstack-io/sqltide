@@ -1,5 +1,6 @@
 <script lang="ts">
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import { createDestructionRecoveryPlan } from '$lib/api/main/destruction/create-destruction-recovery-plan';
 	import type { DestructionOperation, DestructionPlan } from '$lib/pipeline-view/types';
 	import { destructionRecoveryOperation } from '$lib/run-presentation/main/destruction-recovery-operation';
@@ -34,13 +35,9 @@
 </script>
 
 {#if operation !== null}
-	<button
-		class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded border border-border px-2.5 py-1 font-mono text-[10.5px]"
-		disabled={planning}
-		onclick={() => void createRecovery()}
-	>
-		<RotateCcwIcon size={11} /> {planning ? 'Creating recovery plan…' : 'Create recovery plan'}
-	</button>
+	<Button variant="outline" size="sm" disabled={planning} onclick={() => void createRecovery()}>
+		<RotateCcwIcon /> {planning ? 'Creating recovery plan…' : 'Create recovery plan'}
+	</Button>
 	{#if error !== null}
 		<span class="max-w-sm font-mono text-[10.5px] text-destructive" role="alert">{error}</span>
 	{/if}

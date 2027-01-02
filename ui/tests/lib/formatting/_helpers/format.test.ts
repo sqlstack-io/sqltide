@@ -40,3 +40,18 @@ describe('formatDuration', () => {
 		expect(domainFormatters.formatDuration(testCase.seconds)).toBe(testCase.expected);
 	});
 });
+
+describe('formatAgo', () => {
+	interface TestCase {
+		readonly description: string;
+		readonly instant: string;
+		readonly expected: string;
+	}
+
+	it.each<TestCase>([
+		{ description: 'an instant before the reference reads as time ago', instant: '2026-08-25T14:25:00Z', expected: '5m ago' },
+		{ description: 'an instant after the reference reads as just now', instant: '2026-08-25T14:32:10Z', expected: 'just now' }
+	])('given $description', (testCase: TestCase) => {
+		expect(domainFormatters.formatAgo(testCase.instant, '2026-08-25T14:30:00Z')).toBe(testCase.expected);
+	});
+});

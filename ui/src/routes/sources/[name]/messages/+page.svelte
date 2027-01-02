@@ -3,7 +3,6 @@
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import ArrowLeftIcon from '@lucide/svelte/icons/arrow-left';
-	import RefreshCwIcon from '@lucide/svelte/icons/refresh-cw';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { sourceByName } from '$lib/domain/main/lookups/source-by-name';
 	import type { Project } from '$lib/domain/types';
@@ -36,7 +35,11 @@
 	$effect(() => () => browser.stop());
 </script>
 
-<AppTopbar title="{sourceName} · messages" />
+<AppTopbar
+	title="Messages"
+	breadcrumb={`${project.name} / sources / ${sourceName}`}
+	onrefresh={source && messagesAllowed ? () => browser.refresh('manual') : undefined}
+/>
 
 <div class="message-scroller min-h-0 flex-1 overflow-auto">
 	{#if !source}
@@ -60,7 +63,6 @@
 			{#if source.live.kafkaLagMessages !== null && source.live.kafkaLagMessages > 0}
 				<span class="font-mono text-[10.5px]" style:color="var(--sb-warning)">{formatCompact(source.live.kafkaLagMessages)} messages not yet landed</span>
 			{/if}
-			<button class="text-muted-foreground hover:text-foreground ml-auto flex items-center gap-1 rounded-[4px] border border-border px-2 py-1 font-mono text-[10.5px]" onclick={() => void browser.refresh('manual')}><RefreshCwIcon size={11} class={browser.loading ? 'animate-spin' : ''} /> refresh</button>
 		</div>
 
 		<div class="flex flex-col gap-3 px-[18px] py-3">

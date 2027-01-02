@@ -42,9 +42,13 @@
 	}
 </script>
 
+{#snippet actions()}
+	<Button href="{base}/lineage?pipeline={pipelineName}"><NetworkIcon />Lineage</Button>
+	<Button variant="default" href={planCommandHref({ select: [`pipeline:${pipelineName}`] })}><ReplaceIcon />Plan rebuild</Button>
+{/snippet}
+
 <AppTopbar title={pipelineName}>
-	<Button href="{base}/lineage?pipeline={pipelineName}" aria-label="Lineage"><NetworkIcon /><span class="max-md:hidden">Lineage</span></Button>
-	<Button variant="default" href={planCommandHref({ select: [`pipeline:${pipelineName}`] })} aria-label="Plan rebuild"><ReplaceIcon /><span class="max-md:hidden">Plan rebuild</span></Button>
+	<div class="contents max-md:hidden">{@render actions()}</div>
 </AppTopbar>
 
 <div class="min-h-0 flex-1 overflow-y-auto">
@@ -56,17 +60,18 @@
 			>
 		</div>
 	{:else}
-		<div class="flex items-center gap-2.5 border-b border-border px-[18px] py-2.5">
+		<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-border px-[18px] py-2.5">
 			<a
 				href="{base}/pipelines"
 				class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-[12.5px]"
 				><ArrowLeftIcon size={12} /> Pipelines</a
 			>
 			<span class="text-[var(--sb-text-faint)]">/</span>
-			<span class="code text-[11.5px]">{pipeline.name}</span>
-			<span class="text-[var(--sb-text-faint)] ml-auto font-mono text-[11px]"
+			<span class="code min-w-0 text-[11.5px] [overflow-wrap:anywhere]">{pipeline.name}</span>
+			<span class="text-[var(--sb-text-faint)] font-mono text-[11px] [overflow-wrap:anywhere] max-md:w-full md:ml-auto"
 				>{pipeline.directory}</span
 			>
+			<div class="flex w-full flex-wrap gap-2 md:hidden">{@render actions()}</div>
 		</div>
 
 		<div class="grid grid-cols-1 gap-5 p-[18px] lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -74,8 +79,8 @@
 				<!-- source header -->
 				{#if source}
 					<div class="rounded-[4px] border border-border p-3.5">
-						<div class="flex items-start gap-4">
-							<div class="min-w-0 flex-1">
+						<div class="flex flex-wrap items-start gap-4">
+							<div class="min-w-[180px] flex-1">
 								<div
 									class="text-muted-foreground pb-1 text-[12px] font-medium"
 								>
@@ -83,7 +88,7 @@
 								</div>
 								<a
 									href="{base}/sources/{source.name}"
-									class="text-primary font-mono text-[13px] font-medium hover:underline"
+									class="text-primary font-mono text-[13px] font-medium [overflow-wrap:anywhere] hover:underline"
 									>{source.name}</a
 								>
 								<div class="text-muted-foreground pt-1 font-mono text-[11px]">
@@ -97,7 +102,7 @@
 									{pipelineView.formatRate(source.live.rowsPerSecond)}
 								</div>
 							</div>
-							<div class="w-[150px] shrink-0">
+							<div class="w-[150px] shrink-0 max-sm:w-full">
 								<FactRow
 									label="Kafka lag"
 									value={source.live.kafkaLagMessages === null
@@ -156,87 +161,70 @@
 					{#if view === 'graph'}
 						<PipelineGraph {project} {pipelineName} />
 					{:else}
-					<div
-						aria-label="Stream tree"
-						data-testid="stream-tree"
-						class="overflow-hidden rounded-[4px] border border-border"
-					>
-						<div
-							class="text-muted-foreground bg-[var(--sb-surface-low)] flex items-center gap-3 border-b border-border px-3 py-1.5 text-[12px] font-medium"
-						>
-							<span class="w-[300px] shrink-0">Node</span>
-							<span class="w-[112px] shrink-0">Engine</span>
-							<span class="w-[210px] shrink-0">Relation</span>
-							<span class="w-[62px] shrink-0 text-right">Rows</span>
-							<span class="w-[84px] shrink-0">Status</span>
-							<span class="w-[92px] shrink-0">Replay</span>
-							<span class="flex-1"></span>
+					<div aria-label="Stream tree" data-testid="stream-tree" class="stream-tree rounded-[4px] border border-border">
+						<div class="tree-head text-muted-foreground bg-[var(--sb-surface-low)] border-b border-border py-1.5 text-[12px] font-medium">
+							<span>Node</span>
+							<span>Engine</span>
+							<span>Relation</span>
+							<span class="text-right">Rows</span>
+							<span>Status</span>
+							<span>Replay</span>
 						</div>
 
 						{#each tree as row (row.name)}
-							<div
-								data-node-name={row.name}
-								class="flex items-stretch gap-3 border-b border-[var(--border-subtle)] px-3 py-2 last:border-b-0"
-							>
-								<div class="flex w-[300px] shrink-0 items-center overflow-hidden">
+							<div data-node-name={row.name} class="tree-row border-b border-[var(--border-subtle)] py-2 last:border-b-0">
+								<div class="tree-guides">
 									{#each row.ancestorHasNext as hasNext, depth (depth)}
 										<span class="sb-tree-guide {hasNext ? '' : 'sb-tree-guide-empty'}"></span>
 									{/each}
 									{#if row.depth > 0}
-										<span
-											class="sb-tree-guide sb-tree-guide-elbow {row.isLast
-												? 'sb-tree-guide-last'
-												: ''}"
-										></span>
-									{/if}
-									{#if row.kind === 'source'}
-										<span class="code truncate text-[12px]" style:color="var(--sb-text-faint)"
-											>{row.name}</span
-										>
-									{:else if row.model}
-										<a
-											href="{base}/catalog/{row.name}"
-											class="text-primary code truncate text-[12px] hover:underline">{row.name}</a
-										>
+										<span class="sb-tree-guide sb-tree-guide-elbow {row.isLast ? 'sb-tree-guide-last' : ''}"></span>
 									{/if}
 								</div>
-								<span class="text-muted-foreground code w-[112px] shrink-0 truncate text-[10.5px]">
-									{row.kind === 'source'
-										? 'SOURCE'
-										: (row.model?.storage.engine ?? 'VIEW').replace('()', '')}
-								</span>
-								<span class="text-muted-foreground code w-[210px] shrink-0 truncate text-[10.5px]">
-									{row.kind === 'source' ? row.source?.relationName : row.model?.relationName}
-								</span>
-								<span class="text-muted-foreground code w-[62px] shrink-0 text-right text-[10.5px]">
-									{row.kind === 'source'
-										? pipelineView.formatCompact(row.source?.live.rows ?? 0)
-										: row.model?.kind === 'view'
-											? '—'
-											: pipelineView.formatCompact(row.model?.live.rows ?? 0)}
-								</span>
-								<span class="w-[84px] shrink-0">
+								<div class="tree-name code text-[12px]">
+									{#if row.kind === 'source'}
+										<span style:color="var(--sb-text-faint)">{row.name}</span>
+									{:else if row.model}
+										<a href="{base}/catalog/{row.name}" class="text-primary hover:underline">{row.name}</a>
+									{/if}
+								</div>
+								<span class="tree-status" class:tree-blank={!row.model || row.model.status === 'unknown'}>
 									{#if row.model}<StatusPill status={row.model.status} />{/if}
 								</span>
-								<span class="w-[92px] shrink-0">
-									{#if row.model?.anchor === 'eligible'}
-										<span
-											class="inline-flex items-center gap-1 font-mono text-[10px]"
-											style:color="var(--sb-secondary)"><AnchorIcon size={10} /> anchor</span
-										>
-									{:else if row.model}
-										<span class="text-[var(--sb-text-faint)] font-mono text-[10px]"
-											>{row.model.anchor === 'aggregate'
-												? 'aggregate'
-												: row.model.anchor === 'mutable_ref'
-													? 'mutable ref'
-													: row.model.anchor === 'never'
-														? 'anchor never'
-														: 'view'}</span
-										>
-									{/if}
-								</span>
-								<span class="flex-1"></span>
+								<div class="tree-meta text-muted-foreground code text-[10.5px]">
+									<span class="tree-engine">
+										{row.kind === 'source' ? 'SOURCE' : (row.model?.storage.engine ?? 'VIEW').replace('()', '')}
+									</span>
+									<span class="tree-relation">
+										{row.kind === 'source' ? row.source?.relationName : row.model?.relationName}
+									</span>
+									<span class="tree-rows" class:tree-blank={row.model?.kind === 'view'}>
+										{#if row.kind === 'source'}
+											{pipelineView.formatCompact(row.source?.live.rows ?? 0)}<span class="tree-stacked">&nbsp;rows</span>
+										{:else if row.model?.kind === 'view'}
+											—
+										{:else}
+											{pipelineView.formatCompact(row.model?.live.rows ?? 0)}<span class="tree-stacked">&nbsp;rows</span>
+										{/if}
+									</span>
+									<span class="tree-replay" class:tree-blank={!row.model || row.model.kind === 'view'}>
+										{#if row.model?.anchor === 'eligible'}
+											<span class="tree-stacked">Replay&nbsp;</span><span class="inline-flex items-center gap-1 font-mono text-[10px]" style:color="var(--sb-secondary)"
+												><AnchorIcon size={10} /> anchor</span
+											>
+										{:else if row.model}
+											<span class="tree-stacked">Replay&nbsp;</span><span class="text-[var(--sb-text-faint)] font-mono text-[10px]"
+												>{row.model.anchor === 'aggregate'
+													? 'aggregate'
+													: row.model.anchor === 'mutable_ref'
+														? 'mutable ref'
+														: row.model.anchor === 'never'
+															? 'anchor never'
+															: 'view'}</span
+											>
+										{/if}
+									</span>
+								</div>
 							</div>
 						{/each}
 					</div>
@@ -287,6 +275,7 @@
 					<FactRow label="Selector" value="pipeline:{pipeline.name}" mono />
 					<FactRow label="Directory" value={pipeline.directory} mono />
 					<FactRow label="Source" value={pipeline.sourceName ?? 'none'} mono />
+					<FactRow label="Mode" value={pipeline.mode === 'virtual' ? 'Virtual' : 'Direct'} />
 					<FactRow label="Boundary" value={pipeline.boundaryMode ?? '—'} mono />
 					<FactRow label="Models" value={String(models.length)} />
 					<FactRow label="Database" value={project.database} mono />
@@ -324,7 +313,7 @@
 								>{model.name}</a
 							>
 							<span class="ml-auto shrink-0 font-mono text-[10px]">
-								{#if counts.total}
+								{#if counts.total && project.checkResultsArrived}
 									<span
 										style:color={counts.failing
 											? 'var(--sb-error)'
@@ -344,3 +333,99 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* The Stream tree lays its rows out by the width of its own column, not the window: columns when they fit,
+	   and otherwise the name and status on one line with the other facts wrapping beneath. */
+	.stream-tree {
+		container-type: inline-size;
+	}
+	.tree-head {
+		display: none;
+	}
+	.tree-row {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		column-gap: 12px;
+		padding-inline: 12px;
+	}
+	.tree-guides {
+		display: flex;
+		grid-area: 1 / 1 / span 2 / auto;
+	}
+	.tree-name {
+		grid-area: 1 / 2;
+		overflow-wrap: anywhere;
+	}
+	.tree-status {
+		grid-area: 1 / 3;
+	}
+	.tree-meta {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 12px;
+		grid-area: 2 / 2 / auto / span 2;
+		padding-top: 2px;
+		overflow-wrap: anywhere;
+	}
+	.tree-blank {
+		display: none;
+	}
+	/* Stacked rows are two lines tall, so the branch meets the name's line and not the middle of the row. */
+	.tree-row :global(.sb-tree-guide-elbow::after) {
+		top: 9px;
+	}
+	.tree-row :global(.sb-tree-guide-last::before) {
+		bottom: auto;
+		height: 9px;
+	}
+	@container (min-width: 820px) {
+		.tree-head,
+		.tree-row {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) 112px 210px 62px 84px 92px;
+			align-items: center;
+			column-gap: 12px;
+			padding-inline: 12px;
+		}
+		.tree-head > :first-child {
+			grid-column: 1 / span 2;
+		}
+		.tree-guides {
+			grid-area: 1 / 1;
+			align-self: stretch;
+		}
+		.tree-meta {
+			display: contents;
+		}
+		.tree-engine {
+			grid-area: 1 / 3;
+		}
+		.tree-relation {
+			grid-area: 1 / 4;
+		}
+		.tree-rows {
+			grid-area: 1 / 5;
+			text-align: right;
+		}
+		.tree-status {
+			grid-area: 1 / 6;
+		}
+		.tree-replay {
+			grid-area: 1 / 7;
+		}
+		.tree-blank {
+			display: inline;
+		}
+		.tree-stacked {
+			display: none;
+		}
+		.tree-row :global(.sb-tree-guide-elbow::after) {
+			top: 50%;
+		}
+		.tree-row :global(.sb-tree-guide-last::before) {
+			bottom: 50%;
+			height: auto;
+		}
+	}
+</style>

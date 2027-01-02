@@ -364,6 +364,11 @@ type Macro = {
 // ─── project ─────────────────────────────────────────────────────────────────
 
 export type Project = {
+	/**
+	 * The recorded results of audits and tests have been read at least once. They arrive after the project does, so
+	 * until then a count of passing or failing checks would be a zero that is not true, and pages show no number.
+	 */
+	checkResultsArrived: boolean;
 	name: string;
 	target: string;
 	database: string;

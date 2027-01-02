@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import RotateCcwIcon from '@lucide/svelte/icons/rotate-ccw';
+	import Button from '@sqlstack/ui-kit/button/button.svelte';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import ErrorView from '$lib/presentation/components/error-view.svelte';
 	import LineageCanvas from '$lib/presentation/components/lineage/lineage-canvas.svelte';
@@ -137,12 +138,7 @@
 			unit={record?.command === 'audit' || startedEvent?.command === 'audit' ? 'audits' : 'statements'}
 		/>
 		{#if retryHref}
-			<a
-				href={retryHref}
-				class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded border border-border px-2.5 py-1 font-mono text-[10.5px]"
-			>
-				<RotateCcwIcon size={11} /> Open in Plan
-			</a>
+			<Button variant="outline" size="sm" href={retryHref}><RotateCcwIcon /> Open in Plan</Button>
 		{/if}
 		<DestructionRecoveryAction
 			{invocationId}
@@ -152,12 +148,14 @@
 			onPlanCreated={openDestructionPlan}
 		/>
 		{#if ownedRunning && running && status !== 'cancelling' && status !== 'cancellation_failed'}
-			<button
-				class="rounded border border-border px-2.5 py-1 font-mono text-[10.5px] text-[var(--sb-warning)]"
-				disabled={signalling || !cancelAllowed}
-				title={cancelAllowed ? undefined : 'Requires the build.cancel permission'}
-				onclick={() => void detail.requestCancel()}>Cancel</button
-			>
+			<span class="inline-flex" title={cancelAllowed ? undefined : 'Requires the build.cancel permission'}>
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={signalling || !cancelAllowed}
+					onclick={() => void detail.requestCancel()}>Cancel</Button
+				>
+			</span>
 		{/if}
 		{#if status === 'cancelling'}
 			<span class="font-mono text-[10.5px] text-[var(--sb-warning)]">Cancelling warehouse query…</span>
@@ -168,13 +166,14 @@
 			</span>
 		{/if}
 		{#if forceAvailable}
-			<button
-				class="rounded border px-2.5 py-1 font-mono text-[10.5px]"
-				style:color="var(--sb-error)"
-				disabled={signalling || !killAllowed}
-				title={killAllowed ? undefined : 'Requires the target-scoped build.kill permission'}
-				onclick={() => void detail.requestKill()}>Force kill</button
-			>
+			<span class="inline-flex" title={killAllowed ? undefined : 'Requires the target-scoped build.kill permission'}>
+				<Button
+					variant="destructive"
+					size="sm"
+					disabled={signalling || !killAllowed}
+					onclick={() => void detail.requestKill()}>Force kill</Button
+				>
+			</span>
 		{/if}
 	</div>
 	{#if status === 'unresponsive' || status === 'presumed_failed'}

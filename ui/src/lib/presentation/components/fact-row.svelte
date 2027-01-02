@@ -23,14 +23,14 @@
 	<span class="text-muted-foreground shrink-0 text-[12px]">{label}</span>
 	{#if href}
 		<a
-			class="text-primary ml-auto truncate text-right text-[12px] hover:underline {mono
+			class="text-primary ml-auto min-w-0 text-right text-[12px] [overflow-wrap:anywhere] hover:underline {mono
 				? 'font-mono text-[11.5px]'
 				: ''}"
 			{href}>{value}</a
 		>
 	{:else}
 		<span
-			class="ml-auto truncate text-right text-[12px] {mono ? 'font-mono text-[11.5px]' : ''}"
+			class="ml-auto min-w-0 text-right text-[12px] [overflow-wrap:anywhere] {mono ? 'font-mono text-[11.5px]' : ''}"
 			style:color={colour[tone]}>{value}</span
 		>
 	{/if}
