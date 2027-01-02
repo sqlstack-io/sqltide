@@ -28,8 +28,9 @@ export function planCommandClient(reads: PlanCommandReads): PlanPageClient<PlanV
 			const allowed: boolean = reads.allowed();
 			const asked: PlanCommandRequest | PlanCommandProblem = planCommandRequest(request.command);
 			const verb: PlanVerb | null = 'verb' in asked ? asked.verb : null;
-			// The options the command sets, which the page shows as chips beside the plan's views.
-			const options: Record<string, unknown> = 'verb' in asked ? { all: asked.allModels, changed: asked.changed, mixed: asked.mixed, include_missing_upstream: asked.includeMissingUpstream, start_time: asked.startTime, deployment_id: asked.deploymentId } : {};
+			// The options the command sets, which the page shows as chips beside the plan's views. A start time is not
+			// among them: the plan's own chip says where the replay starts.
+			const options: Record<string, unknown> = 'verb' in asked ? { all: asked.allModels, changed: asked.changed, mixed: asked.mixed, include_missing_upstream: asked.includeMissingUpstream, deployment_id: asked.deploymentId } : {};
 			const settings: Record<string, unknown> = Object.fromEntries(Object.entries(options).filter(([, value]) => value !== false && value !== null));
 			const check: CheckOf = (selection, error, word = null) => ({
 				verb,

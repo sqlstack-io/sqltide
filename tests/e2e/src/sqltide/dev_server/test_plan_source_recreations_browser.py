@@ -76,7 +76,7 @@ def test_given_planned_source_recreation_when_viewing_plan_then_it_is_listed_as_
         )
         is not None
     )
-    expect(page.get_by_test_id("plan-build-mode")).to_have_text("direct", timeout=30_000)
+    expect(page.get_by_test_id("plan-build-mode")).to_have_text("Direct", timeout=30_000)
     index: Locator = page.get_by_role("navigation", name="Plan sections")
     section: Locator = page.locator('section.pane[data-section="sources"]')
     expect(section).to_have_count(test_case.expected_section_count)

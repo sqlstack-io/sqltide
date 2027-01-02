@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A build's plan under the shared Plan page's command line. The list of what changes is DagNet's shared
-	// plan browser. Around it are the parts only a streaming build has: protected pipelines, one line on
-	// what is replayed, the plan on the lineage, and the order a direct build drops and recreates tables in.
+	// plan browser. Around it are the parts only a streaming build has: protected pipelines, the plan on the
+	// lineage, and the order a direct build drops and recreates tables in.
 	import { base } from '$app/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import PlanBrowser from '@sqlstack/dagnet-ui/plan-browser.svelte';
@@ -10,7 +10,6 @@
 	import { browsedBuildPlan } from '$lib/plan-view/main/browsed-build-plan';
 	import { buildPlanBrowserHost } from '$lib/plan-view/main/build-plan-browser-host';
 	import { createPlanView } from '$lib/plan-view/main/create-plan-view';
-	import { replayFacts } from '$lib/plan-view/main/replay-facts';
 	import type { BrowsedBuildPlan, BuildPlanBrowserHost } from '$lib/plan-view/types';
 	import type { Project } from '$lib/domain/types';
 	import type { Plan } from '$lib/planning/types';
@@ -35,7 +34,6 @@
 	const summary = $derived(planView.summary(plan));
 	const browsed = $derived.by((): BrowsedBuildPlan => browsedBuildPlan(plan));
 	const listed = $derived(Object.values(browsed.rows).some((rows) => rows.length > 0) || browsed.warnings.length > 0);
-	const replay = $derived(replayFacts(plan, planView.rootSources(project, summary.plannedModelNames), project.capturedAt));
 	/** The plan stages, recreates and replays nothing: the selected models already match what is built. */
 	const nothing = $derived(summary.plannedModelNames.length === 0 && summary.sourceRecreations.length === 0);
 </script>
@@ -70,26 +68,8 @@
 {/if}
 
 {#if nothing}
-	<p class="facts plain" data-testid="plan-nothing"><strong>Nothing changes</strong> · the models this command selects match what is built</p>
+	<p class="facts" data-testid="plan-nothing"><strong>Nothing changes</strong> · the models this command selects match what is built</p>
 {:else}
-	<p class="facts" data-testid="plan-facts">
-		<strong data-testid="plan-build-mode">{plan.mode}</strong>
-		{#if plan.mode === 'virtual'}
-			build · staged as <code>{plan.deploymentId}</code>. Readers see it after you promote it.
-		{:else if plan.mode === 'mixed'}
-			build · virtual pipelines are staged as <code>{plan.deploymentId}</code> first. Direct pipelines are then rebuilt in the live database.
-		{:else}
-			build · tables are dropped and recreated in the live database. Readers see each model as soon as it finishes.
-		{/if}
-	</p>
-
-	{#if replay.replays || replay.retains}
-		<p class="facts" data-testid="plan-replay">
-			{#if replay.replays}Replays <span class="wrap">{replay.replays}</span>{#if summary.rowsToReplay !== null}, {planView.formatCompact(summary.rowsToReplay)} rows{/if}.{/if}
-			{replay.retains ? `${replay.retains}.` : ''}
-		</p>
-	{/if}
-
 	{#if summary.plannedModelNames.length > 0}
 		<div class="graph"><PlanGraph {project} {plan} {excluded} {selected} /></div>
 	{/if}
@@ -97,7 +77,7 @@
 	{#if plan.replayRoots.length}
 		<section class="box roots" data-testid="plan-replay-roots">
 			<header>
-				<h3>Where the replay reads from</h3>
+				<h3>Where the replay reads from{#if plan.replayRoots.length > 1 && summary.rowsToReplay !== null}{' '}· {planView.formatCompact(summary.rowsToReplay)} rows{/if}</h3>
 				{#if plan.replayRoots.some((root) => root.rowsToReplay === null)}
 					<Button variant="link" size="inline" class="text-[12px]" disabled={countsLoading} onclick={oncounts}>{countsLoading ? 'Counting…' : 'Count rows'}</Button>
 				{/if}
@@ -173,12 +153,7 @@
 	.facts strong {
 		color: var(--foreground);
 		font-weight: 500;
-		text-transform: capitalize;
 	}
-	.facts.plain strong {
-		text-transform: none;
-	}
-	.facts code,
 	.mono {
 		color: var(--foreground);
 		font-family: var(--font-mono);
@@ -199,9 +174,6 @@
 	.warn {
 		color: var(--sb-warning);
 		font-size: 12px;
-	}
-	.facts + .facts {
-		margin-top: -6px;
 	}
 	.roots {
 		margin-bottom: 20px;

@@ -97,9 +97,13 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     assert counted_replay_roots[0]["rowsToReplay"] == test_case.expected_replay_rows
     expect(page.get_by_text(re.compile(rf"{test_case.expected_replay_rows} rows$"))).to_be_visible()
 
-    # The plan draws its graph above its list, and says once what is replayed and retained.
+    # The plan draws its graph above its list. The kind of build is a chip beside the tabs,
+    # with no sentence under them.
     expect(page.get_by_test_id("plan-graph")).to_be_visible()
-    expect(page.get_by_test_id("plan-replay")).to_contain_text("retains")
+    expect(page.get_by_test_id("plan-build-mode")).to_have_text(
+        re.compile(r"^(Virtual|Direct|Mixed)$")
+    )
+    expect(page.get_by_test_id("plan-facts")).to_have_count(0)
 
     # The start time is an option of the command. Its suggestions are real times the source
     # still holds, the earliest first, and Run waits until one is chosen.
@@ -122,6 +126,10 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
         )
     )
     expect(run).to_be_enabled()
+    # Where the replay starts is a chip too, in the plan's own words.
+    expect(page.get_by_test_id("plan-replay")).to_have_text(
+        re.compile(r"^From \d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d")
+    )
     # The earliest time is the oldest retained row's own instant, to the millisecond.
     earliest: datetime = datetime.fromisoformat(command_line.input_value().split()[-1])
 
