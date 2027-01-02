@@ -13,10 +13,11 @@ function resultText(result: RecordedResult): string {
 }
 
 /**
- * The longest text the Result column of a list of checks prints, such as a failing count in the millions on a check
- * whose definition changed. Every row's Result cell reserves room for it, so the column is as wide as its widest
- * result and none runs over the next column.
+ * Every shape of result the Result column of a list of checks prints, one per line, each digit drawn as a zero:
+ * "Passed", "Not run", "0,000,000 rows · changed". Each row's Result cell reserves the width of the widest line, so
+ * the column is as wide as its widest result and none runs over the next column. Two results of the same length can
+ * differ in width ("Failed · changed", "Passed · changed"), so every shape is kept, not only the longest.
  */
-export function longestCheckResult(results: readonly RecordedResult[]): string {
-	return results.map(resultText).reduce((longest, text) => (text.length > longest.length ? text : longest), '');
+export function checkResultShapes(results: readonly RecordedResult[]): string {
+	return [...new Set(results.map((result) => resultText(result).replace(/\d/g, '0')))].join('\n');
 }

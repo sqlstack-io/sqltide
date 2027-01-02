@@ -18,7 +18,7 @@
 	import QualityAutomation from '$lib/quality-monitoring/components/quality-automation.svelte';
 	import SchedulerStatus from '$lib/quality-monitoring/components/scheduler-status.svelte';
 	import { createAuditSchedulerState } from '$lib/quality-monitoring/main/create-audit-scheduler-state.svelte';
-	import { longestCheckResult } from '$lib/quality-monitoring/main/longest-check-result';
+	import { checkResultShapes } from '$lib/quality-monitoring/main/check-result-shapes';
 	import { createCheckFilter } from '$lib/quality-monitoring/main/create-check-filter.svelte';
 	import { getProject } from '$lib/api/main/project/get-project';
 	import { runCheck } from '$lib/api/main/quality/run-check';
@@ -48,8 +48,12 @@
 	const linkedTab: string | null = new URL(window.location.href).searchParams.get('tab');
 	let qualityView = $state<QualityView>(linkedTab === 'tests' || linkedTab === 'history' ? linkedTab : 'audits');
 	const checks = createCheckFilter(project, () => qualityView === 'tests');
-	const longestAuditResult = $derived<string>(longestCheckResult(checks.audits.map((audit) => audit.result)));
-	const longestTestResult = $derived<string>(longestCheckResult(checks.tests.map((test) => test.result)));
+	const auditResultShapes = $derived<string>(checkResultShapes(checks.audits.map((audit) => audit.result)));
+	const testResultShapes = $derived<string>(checkResultShapes(checks.tests.map((test) => test.result)));
+	// The Model column is set in one fixed-width face, so its longest text is also its widest.
+	const widestAuditModels = $derived<string>(
+		checks.audits.map((audit) => audit.referencedModels.join(', ')).reduce((widest, models) => (models.length > widest.length ? models : widest), '')
+	);
 
 	// Collapsed by default — the list is far easier to scan, and the row already
 	// carries the outcome. Expand is opt-in.
@@ -277,15 +281,15 @@
 					<span class="w-[12px] shrink-0"></span>
 					<span class="w-1.5 shrink-0"></span>
 					<span class="min-w-0 flex-1">Audit</span>
-					<span class="hidden w-[70px] shrink-0 lg:block @max-2xl:hidden">Kind</span>
-					<span class="w-[64px] shrink-0 @max-2xl:hidden">Severity</span>
-					<span class="hidden w-[170px] shrink-0 xl:block @max-2xl:hidden">Model</span>
-					<span class="w-[108px] shrink-0 text-right sm:w-[138px] @max-2xl:hidden">Schedule</span>
-					<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[100px] shrink-0 whitespace-nowrap text-right @max-2xl:hidden" data-longest={longestAuditResult}><span>Result</span></span>
-					<span class="w-[96px] shrink-0 text-right @max-2xl:hidden">Last run</span>
+					<span class="hidden w-[70px] shrink-0 lg:block @max-4xl:hidden">Kind</span>
+					<span class="w-[64px] shrink-0 @max-4xl:hidden">Severity</span>
+					<span class="hidden max-w-[170px] shrink-0 grid-cols-[minmax(0,1fr)] before:invisible before:h-0 before:overflow-hidden before:font-mono before:text-[11px] before:font-normal before:whitespace-pre before:content-[attr(data-widest)] xl:grid @max-4xl:hidden" data-widest={widestAuditModels}><span>Model</span></span>
+					<span class="w-[108px] shrink-0 text-right sm:w-[138px] @max-4xl:hidden">Schedule</span>
+					<span class="grid justify-items-end before:invisible before:h-0 before:overflow-hidden before:font-normal before:whitespace-pre before:tabular-nums before:content-[attr(data-results)] min-w-[100px] shrink-0 whitespace-nowrap text-right @max-4xl:hidden" data-results={auditResultShapes}><span>Result</span></span>
+					<span class="w-[96px] shrink-0 text-right @max-4xl:hidden">Last run</span>
 				</div>
 				{#each checks.audits as audit, auditIndex (audit.name)}
-					{@const failing = audit.result && !audit.result.passed}
+					{@const failing = audit.result && !audit.result.passed && !audit.result.deferredUntil}
 					{@const schedule = auditScheduleByName.get(audit.name)}
 					<div
 						id="quality-audit-{auditIndex}"
@@ -294,7 +298,7 @@
 						class="border-b border-[var(--border-subtle)] last:border-b-0"
 					>
 						<div
-							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-2xl:flex-wrap"
+							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-4xl:flex-wrap"
 						>
 							<button
 								aria-label="Expand audit {audit.name}"
@@ -309,29 +313,34 @@
 								class="h-1.5 w-1.5 shrink-0 rounded-[2px]"
 								style:background={!audit.result
 									? 'var(--border)'
-									: audit.result.passed
-										? 'var(--sb-success)'
-										: audit.severity === 'warning'
-											? 'var(--sb-warning)'
-											: 'var(--sb-error)'}
+									: audit.result.deferredUntil
+										? checkResultTone.warming_up
+										: audit.result.passed
+											? 'var(--sb-success)'
+											: audit.severity === 'warning'
+												? 'var(--sb-warning)'
+												: 'var(--sb-error)'}
 							></span>
-							<span class="code min-w-0 flex-1 text-[12px] @max-2xl:basis-[calc(100%-48px)]"><BreakableName text={audit.name} /></span>
-							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block @max-2xl:hidden">
+							<span class="code min-w-0 flex-1 text-[12px] @max-4xl:basis-[calc(100%-48px)]"><BreakableName text={audit.name} /></span>
+							<span class="text-[var(--sb-text-faint)] hidden w-[70px] shrink-0 text-[12px] lg:block @max-4xl:hidden">
 								{audit.generic ? 'Generic' : 'Singular'}
 							</span>
-							<span class="w-[64px] shrink-0 text-[12px] @max-2xl:hidden">
+							<span class="w-[64px] shrink-0 text-[12px] @max-4xl:hidden">
 								{#if failing}
 									<span style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
 										{audit.severity === 'warning' ? 'Warning' : 'Error'}
 									</span>
 								{/if}
 							</span>
-							<span class="hidden w-[170px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] xl:block @max-2xl:hidden">
+							<!-- Every Model cell also holds the longest text the column prints, unseen, so the column is only as wide as that text and the name takes the rest. -->
+							<span class="hidden max-w-[170px] shrink-0 grid-cols-[minmax(0,1fr)] font-mono text-[11px] [overflow-wrap:anywhere] before:invisible before:h-0 before:overflow-hidden before:font-mono before:text-[11px] before:font-normal before:whitespace-pre before:content-[attr(data-widest)] xl:grid @max-4xl:hidden" data-widest={widestAuditModels}>
+								<span>
 								{#each audit.referencedModels as model, index (model)}
 									<a href="{base}/catalog/{model}" class="text-primary hover:underline"
 										>{model}</a
-									>{#if index < audit.referencedModels.length - 1}, {/if}
+									>{#if index < audit.referencedModels.length - 1},{' '}{/if}
 								{/each}
+								</span>
 							</span>
 							<AuditScheduleCell
 								scheduled={audit.policy.scheduled}
@@ -340,15 +349,15 @@
 								error={scheduler.error}
 							/>
 							<!-- Stacked, the severity word, the result and the last run stay together: if they cannot share the schedule's line they move down as one, still at the right edge. -->
-							<span class="contents @max-2xl:ml-auto @max-2xl:flex @max-2xl:max-w-full @max-2xl:shrink-0 @max-2xl:flex-wrap @max-2xl:items-center @max-2xl:justify-end @max-2xl:gap-x-3">
+							<span class="contents @max-4xl:ml-auto @max-4xl:flex @max-4xl:max-w-full @max-4xl:shrink-0 @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:justify-end @max-4xl:gap-x-3">
 							{#if failing}
 								<!-- The Severity column is not drawn stacked, and colour alone does not tell an error from a warning. -->
-								<span class="hidden text-[12px] @max-2xl:block" style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
+								<span class="hidden text-[12px] @max-4xl:block" style:color={audit.severity === 'warning' ? 'var(--sb-warning)' : 'var(--sb-error)'}>
 									{audit.severity === 'warning' ? 'Warning' : 'Error'}
 								</span>
 							{/if}
-							<!-- Unstacked, every Result cell also holds the list's longest result, unseen, so the column is as wide as its widest result. -->
-							<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:block @max-2xl:min-w-0 @max-2xl:before:hidden" data-longest={longestAuditResult}>
+							<!-- Unstacked, every Result cell also holds each shape of result in the list, unseen, so the column is as wide as its widest result. -->
+							<span class="grid justify-items-end before:invisible before:h-0 before:overflow-hidden before:font-normal before:whitespace-pre before:tabular-nums before:content-[attr(data-results)] min-w-[100px] shrink-0 whitespace-nowrap text-right text-[12px] @max-4xl:block @max-4xl:min-w-0 @max-4xl:before:hidden" data-results={auditResultShapes}>
 								<span>
 								{#if !audit.result}
 									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
@@ -368,7 +377,7 @@
 								{/if}
 								</span>
 							</span>
-							<span class="text-[var(--sb-text-faint)] w-[96px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:w-auto @max-2xl:font-mono @max-2xl:text-[10.5px]"
+							<span class="text-[var(--sb-text-faint)] w-[96px] shrink-0 whitespace-nowrap text-right text-[12px] @max-4xl:w-auto @max-4xl:font-mono @max-4xl:text-[10.5px]"
 								>{formatAgo(audit.result?.checkedAt ?? null, project.capturedAt)}</span
 							>
 							</span>
@@ -464,9 +473,9 @@
 					<span class="w-[12px] shrink-0"></span>
 					<span class="w-1.5 shrink-0"></span>
 					<span class="min-w-0 flex-1">Test</span>
-					<span class="w-[200px] shrink-0 @max-2xl:hidden">Models</span>
-					<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[90px] shrink-0 whitespace-nowrap text-right @max-2xl:hidden" data-longest={longestTestResult}><span>Result</span></span>
-					<span class="w-[74px] shrink-0 text-right @max-2xl:hidden">Last run</span>
+					<span class="w-[200px] shrink-0 @max-4xl:hidden">Models</span>
+					<span class="grid justify-items-end before:invisible before:h-0 before:overflow-hidden before:font-normal before:whitespace-pre before:tabular-nums before:content-[attr(data-results)] min-w-[90px] shrink-0 whitespace-nowrap text-right @max-4xl:hidden" data-results={testResultShapes}><span>Result</span></span>
+					<span class="w-[74px] shrink-0 text-right @max-4xl:hidden">Last run</span>
 				</div>
 				{#each checks.tests as test, testIndex (test.name)}
 					<div
@@ -474,7 +483,7 @@
 						class="border-b border-[var(--border-subtle)] last:border-b-0"
 					>
 						<div
-							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-2xl:flex-wrap"
+							class="hover:bg-[var(--sb-hover)] flex w-full items-center gap-x-3 gap-y-1 px-3 py-2 text-left @max-4xl:flex-wrap"
 						>
 							<button
 								aria-label="Expand test {test.name}"
@@ -493,15 +502,15 @@
 										? 'var(--sb-success)'
 										: 'var(--sb-error)'}
 							></span>
-							<span class="min-w-0 flex-1 text-[12px] @max-2xl:basis-[calc(100%-48px)]"><BreakableName text={test.name} /></span>
-							<span class="w-[200px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] @max-2xl:w-auto @max-2xl:min-w-0 @max-2xl:flex-1 @max-2xl:shrink @max-2xl:pl-[42px]">
+							<span class="min-w-0 flex-1 text-[12px] @max-4xl:basis-[calc(100%-48px)]"><BreakableName text={test.name} /></span>
+							<span class="w-[200px] shrink-0 font-mono text-[11px] [overflow-wrap:anywhere] @max-4xl:w-auto @max-4xl:min-w-0 @max-4xl:flex-1 @max-4xl:shrink @max-4xl:pl-[42px]">
 								{#each test.targets as target, index (target)}
 									<a href="{base}/catalog/{target}" class="text-primary hover:underline"
 										>{target}</a
 									>{#if index < test.targets.length - 1}, {/if}
 								{/each}
 							</span>
-							<span class="grid justify-items-end before:invisible before:h-0 before:font-normal before:content-[attr(data-longest)] min-w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-2xl:block @max-2xl:min-w-0 @max-2xl:before:hidden" data-longest={longestTestResult}>
+							<span class="grid justify-items-end before:invisible before:h-0 before:overflow-hidden before:font-normal before:whitespace-pre before:tabular-nums before:content-[attr(data-results)] min-w-[90px] shrink-0 whitespace-nowrap text-right text-[12px] @max-4xl:block @max-4xl:min-w-0 @max-4xl:before:hidden" data-results={testResultShapes}>
 								<span>
 								{#if !test.result}
 									<span class="text-[var(--sb-text-faint)]">{checks.resultsArrived ? checkResultLabel.not_run : ''}</span>
@@ -517,7 +526,7 @@
 								{/if}
 								</span>
 							</span>
-							<span class="text-[var(--sb-text-faint)] w-[74px] shrink-0 text-right font-mono text-[10.5px] @max-2xl:w-auto"
+							<span class="text-[var(--sb-text-faint)] w-[74px] shrink-0 text-right font-mono text-[10.5px] @max-4xl:w-auto"
 								>{formatAgo(test.result?.checkedAt ?? null, project.capturedAt)}</span
 							>
 						</div>
