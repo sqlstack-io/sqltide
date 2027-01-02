@@ -21,6 +21,14 @@ describe('pipelineStatusRows', () => {
 		expect([row.current, row.total, row.excluded?.count]).toEqual([2, 2, 1]);
 	});
 
+	it('given unmonitored models that changed, when their pipeline is counted, then they count in the total as drift and the columns add up', () => {
+		const healthy: FolderRows = pipelineStatusRows(projectOf({ orders: ['fresh', 'fresh', 'fresh', 'unknown', 'unknown'] }));
+		const changed: FolderRows = pipelineStatusRows(projectOf({ orders: ['fresh', 'fresh', 'fresh', 'drift', 'drift'] }));
+
+		expect(healthy.rows[0]).toMatchObject({ current: 3, total: 3, changed: 0, excluded: { count: 2 } });
+		expect(changed.rows[0]).toMatchObject({ current: 3, total: 5, changed: 2, excluded: { count: 0 } });
+	});
+
 	it('given some pipelines with late or changed models, when they are listed, then those come first, worst first, and the rest by name', () => {
 		const rows: FolderRows = pipelineStatusRows(projectOf({ zeta: ['fresh'], beta: ['fresh', 'drift'], alpha: ['fresh', 'unknown'], gamma: ['stalled', 'lagging', 'fresh'] }));
 
