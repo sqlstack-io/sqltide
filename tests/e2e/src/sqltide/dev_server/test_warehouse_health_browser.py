@@ -3,7 +3,15 @@ from typing import cast
 
 import pytest
 from clickhouse_connect.driver.client import Client
-from playwright.sync_api import ConsoleMessage, Error, Page, Request, Response, expect
+from playwright.sync_api import (
+    ConsoleMessage,
+    Error,
+    Locator,
+    Page,
+    Request,
+    Response,
+    expect,
+)
 
 from tests.e2e.src.sqltide.dev_server._test_types import (
     KafkaNotBuiltBrowserE2ETestCase,
@@ -25,7 +33,7 @@ from tests.e2e.src.sqltide.dev_server._test_types import (
             expected_test_state="Not run on test",
             expected_header_font_size="12px",
             expected_header_font_weight="500",
-            expected_body_font_size="12px",
+            expected_body_font_size="12.5px",
             expected_body_font_weight="400",
         )
     ],
@@ -62,10 +70,16 @@ def test_given_available_warehouse_health_when_navigating_ui_then_summary_and_de
     expect(page.get_by_text(test_case.expected_capacity_heading, exact=True)).to_be_visible()
     expect(page.get_by_text(test_case.expected_table_heading, exact=False).first).to_be_visible()
     expect(page.get_by_text(database, exact=True).first).to_be_visible()
-    expect(page.get_by_role("columnheader", name="Active parts", exact=True)).to_be_visible()
+    largest: Locator = page.get_by_label("Largest tables", exact=True)
+    expect(largest.get_by_role("columnheader", name="On disk", exact=True)).to_be_visible()
+    expect(largest.get_by_text("_sqltide_", exact=False)).to_have_count(0)
+    expect(
+        page.get_by_label("SQLTide's own tables", exact=True).get_by_text("_sqltide_").first
+    ).to_be_visible()
+    expect(page.get_by_test_id("warehouse-capacity-row").first.get_by_role("meter")).to_be_visible()
     header_style: dict[str, str] = cast(
         dict[str, str],
-        page.get_by_role("columnheader", name="Table", exact=True).evaluate(
+        largest.get_by_role("columnheader", name="Table", exact=True).evaluate(
             "element => ({ fontSize: getComputedStyle(element).fontSize, "
             "fontWeight: getComputedStyle(element).fontWeight })"
         ),
