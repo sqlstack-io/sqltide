@@ -13,13 +13,6 @@ function kindOf(model: Model): 'table' | 'aggregate' | 'view' {
 	return model.isAggregate ? 'aggregate' : 'table';
 }
 
-/** `Streaming table · ReplacingMergeTree · replay anchor`: what the model is, its engine, and whether a replay can start at it. */
-function kindLine(model: Model): string {
-	const kind: 'table' | 'aggregate' | 'view' = kindOf(model);
-	const engine: string | null = kind === 'view' ? null : model.storage.engine;
-	return [KIND_NAME[kind], engine, model.anchor === 'eligible' ? 'replay anchor' : null].filter((part) => part !== null && part !== '').join(' · ');
-}
-
 /**
  * The project's models as the shared catalog list takes them. A model's pipeline is its group, its newest row is
  * the list's time, and its audits are counted only once their results have arrived, so no "0 passing" is drawn early.
@@ -31,7 +24,8 @@ export function catalogListNodes(project: Project): CatalogListNode[] {
 		return {
 			key: model.name,
 			kind,
-			kindLine: kindLine(model),
+			// The shared Kind column is 190px wide, which holds the kind alone; engine and replay state are on the model's page.
+			kindLine: KIND_NAME[kind],
 			icon: kind,
 			folder: model.pipeline,
 			group: model.pipeline,

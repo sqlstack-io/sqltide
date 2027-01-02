@@ -63,13 +63,11 @@
 {/snippet}
 
 <CatalogList {host}>
-	{#snippet topbar({ selection, shown, narrowed })}
+	{#snippet topbar({ shown, narrowed })}
 		<AppTopbar title="Catalog">
 			{#if canBuild}
-				<Button
-					variant="default"
-					href={planCommandHref(narrowed && !selection.active ? { select: shown.map((node) => `model:${node.key}`) } : { select: selection.select.split(/\s+/).filter(Boolean), exclude: selection.exclude.split(/\s+/).filter(Boolean) })}
-				>
+				<!-- The plan of exactly the models listed, as SQLBuild's Execute; with nothing narrowed, of the whole project. -->
+				<Button variant="default" href={planCommandHref({ select: narrowed ? shown.map((node) => `model:${node.key}`) : [] })}>
 					<PlayIcon class="size-3.5 fill-current stroke-none" />Execute{narrowed ? ` ${shown.length}` : ''}
 				</Button>
 			{/if}

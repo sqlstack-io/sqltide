@@ -2,7 +2,7 @@
 
 import type { CatalogListHost } from '@sqlstack/dagnet-ui/catalog/list-host';
 import type { Resource } from '@sqlstack/ui-kit/list/resource';
-import { CATALOG_KIND_LABEL, CATALOG_KIND_TABS, CATALOG_STATUS_CHOICES, CATALOG_WORDS } from '$lib/catalog-view/constants';
+import { CATALOG_ICONS, CATALOG_KIND_LABEL, CATALOG_KIND_TABS, CATALOG_STATUS_CHOICES } from '$lib/catalog-view/constants';
 import type { CatalogListNode } from '$lib/catalog-view/main/catalog-list-nodes';
 
 type CatalogPage = {
@@ -29,7 +29,16 @@ export function catalogListHost(page: CatalogPage): CatalogListHost<CatalogListN
 			return page.now();
 		},
 		catalog: page.catalog,
-		vocabulary: { ...CATALOG_WORDS, statuses: { choices: CATALOG_STATUS_CHOICES, of: page.statusOf } },
+		// SQLTide's words for its models: a folder is a pipeline, which no `path:` selector names.
+		vocabulary: {
+			statuses: { choices: CATALOG_STATUS_CHOICES, of: page.statusOf },
+			icons: CATALOG_ICONS,
+			kindOrder: CATALOG_KIND_TABS,
+			kindPlural: (kind: string) => CATALOG_KIND_LABEL[kind] ?? kind,
+			pathSelects: () => false,
+			dirOfFolder: (folder: string) => folder,
+			selectorOf: (key: string) => `model:${key}`
+		},
 		readOnly: page.readOnly,
 		kindTabs: {
 			ids: CATALOG_KIND_TABS,
