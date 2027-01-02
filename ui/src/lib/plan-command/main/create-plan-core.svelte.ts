@@ -1,10 +1,9 @@
-import { tokenAt } from '@sqlstack/dagnet-ui/command';
-import type { Assist } from '@sqlstack/dagnet-ui/command-assist';
 import { noOwnPlan, type PageJob } from '@sqlstack/dagnet-ui/plan-page/host';
 import { planState, type PlanState } from '@sqlstack/dagnet-ui/plan-page/state.svelte';
 import { refusalReader } from '@sqlstack/dagnet-ui/refusal';
 import type { Project } from '$lib/domain/types';
 import { createPlanResource } from '$lib/plan-command/_helpers/create-plan-resource.svelte';
+import { planAssistAt } from '$lib/plan-command/_helpers/plan-assist-at';
 import { planCommandAssist } from '$lib/plan-command/_helpers/plan-command-assist';
 import { planCommandClient } from '$lib/plan-command/_helpers/plan-command-client';
 import { suggestedVocabulary } from '$lib/plan-command/_helpers/suggested-vocabulary.svelte';
@@ -41,7 +40,7 @@ export function createPlanCore(reads: PlanCoreReads): PlanCore {
 	const vocabulary: ReturnType<typeof suggestedVocabulary> = suggestedVocabulary(reads.versionKey);
 	const nodes: { key: string; kind: string }[] = $derived(reads.project().models.map((model) => ({ key: model.name, kind: model.kind })));
 	const client: ReturnType<typeof planCommandClient> = planCommandClient({ modelNames: () => reads.project().models.map((model) => model.name), allowed: reads.allowed, refusal: reads.refusal });
-	return planState<PlanVerb, PlanAction, CommandPlan, never, PageJob, never, ReturnType<typeof noOwnPlan>, never>({
+	const core: PlanCore = planState<PlanVerb, PlanAction, CommandPlan, never, PageJob, never, ReturnType<typeof noOwnPlan>, never>({
 		app: {
 			get scope() {
 				return PROJECT_SCOPE;
@@ -76,11 +75,8 @@ export function createPlanCore(reads: PlanCoreReads): PlanCore {
 		ownPlanKind: () => null,
 		jobCommandTokens: () => [],
 		ownPlan: noOwnPlan,
-		assist: (text, caret, at) => {
-			const assist: Assist | null = planCommandAssist().assist(text, caret, { nodes, vocabulary: vocabulary.value, target: reads.project().target, can: reads.allowed, commands: !reads.demo, now: Date.parse(at.today), cursors: null });
-			// `sqt` takes models only after `--select`, so a name picked for a word that follows no option brings the option with it.
-			return assist?.kind === 'selector' && tokenAt(text, caret).previousFlag === null ? { ...assist, items: assist.items.map((item) => ({ ...item, insert: `--select ${item.insert}` })) } : assist;
-		},
+		// The models the command selects so far say which sources a start time is suggested from.
+		assist: (text, caret) => planAssistAt(text, caret, { project: reads.project(), picked: core.picked, nodes, vocabulary: vocabulary.value, target: reads.project().target, can: reads.allowed, commands: !reads.demo, now: reads.now() }),
 		cursorsOf: () => null,
 		valuesPending: (word) => vocabulary.pending && word.endsWith(':') && word.slice(0, -1) in SELECTORS.VALUES_OF,
 		refusedRange: planCommandAssist().refusedRange,
@@ -92,4 +88,5 @@ export function createPlanCore(reads: PlanCoreReads): PlanCore {
 		newRunId: () => crypto.randomUUID(),
 		trackLaunch: () => {}
 	});
+	return core;
 }

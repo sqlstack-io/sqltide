@@ -7,7 +7,6 @@
 	import { page } from '$app/state';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import SquareTerminalIcon from '@lucide/svelte/icons/square-terminal';
-	import type { CommandParts } from '@sqlstack/dagnet-ui/command';
 	import PlanEmpty from '@sqlstack/dagnet-ui/plan-page/plan-empty.svelte';
 	import PlanView from '@sqlstack/dagnet-ui/plan-page/plan-view.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
@@ -28,9 +27,7 @@
 	import { planGrammar } from '$lib/plan-command/main/plan-grammar';
 	import { planStarters } from '$lib/plan-command/main/plan-starters';
 	import { runPlanCommand } from '$lib/plan-command/main/run-plan-command';
-	import type { CommandPlan, PlanCheckRow, PlanCommandProblem, PlanCommandRequest, PlanVerb } from '$lib/plan-command/types';
-	import { createPlanView } from '$lib/plan-view/main/create-plan-view';
-	import type { ReplayWindow } from '$lib/planning/types';
+	import type { CommandPlan, PlanCheckRow, PlanCommandProblem, PlanCommandRequest } from '$lib/plan-command/types';
 	import AppTopbar from '$lib/presentation/components/app-topbar.svelte';
 	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
 	import PlanResult from '$lib/presentation/components/plan/plan-result.svelte';
@@ -40,7 +37,6 @@
 
 	const app = getApp();
 	const project = getProject();
-	const planView = createPlanView();
 	const DEMO: boolean = import.meta.env.VITE_SQLTIDE_DEMO === '1';
 	const buildAllowed = $derived(canAnyPipeline('build.direct.run') || canAnyPipeline('deployment.create'));
 	const warehouseConnected = $derived(app.status?.warehouseConnected ?? false);
@@ -67,18 +63,6 @@
 		const request: PlanCommandRequest | PlanCommandProblem = planCommandRequest(planGrammar().commandTokens(core.cmd));
 		return 'verb' in request ? request : null;
 	});
-	const replayWindow = $derived.by((): ReplayWindow => {
-		const start: number = asked?.startTime ? Date.parse(asked.startTime) : Number.NaN;
-		return Number.isFinite(start) ? { mode: 'from', startTime: new Date(start).toISOString() } : { mode: 'full' };
-	});
-	/** Writes the replay window's start into the command, where the plan reads it. */
-	function setReplayWindow(next: ReplayWindow): void {
-		const parts: CommandParts<PlanVerb> = planGrammar().parseCommand(core.cmd);
-		const start: string | null = planView.replayStartToken(next);
-		const { ['--start-time']: _dropped, ...flags } = parts.flags;
-		core.cmd = planGrammar().buildCommand({ ...parts, flags: start === null ? flags : { ...flags, '--start-time': start } });
-	}
-
 	/** The models the command leaves out, which the plan's graph marks. */
 	let excluded = $state<{ text: string; keys: string[] }>({ text: '', keys: [] });
 	$effect(() => {
@@ -135,6 +119,7 @@
 
 	const starters = $derived(planStarters(project));
 	const planCommandLink = (command: string[]): string => `${base}/plan?cmd=${encodeURIComponent([PLAN_BINARY, ...command].join(' '))}`;
+	// The plan shows its graph above its list, sized to the pipeline. The Graph view gives the same graph the page's height.
 	let view = $state<'plan' | 'graph'>('plan');
 	const tab = $derived(view === 'graph' && core.shown?.verb !== 'build' ? 'plan' : view);
 	const viewHost = {
@@ -191,21 +176,19 @@
 	{#snippet timings()}{/snippet}
 	{#snippet tabBody()}
 		{#if shownPlan}
-			<div class="graph"><PlanGraph {project} plan={shownPlan} excluded={excluded.keys} selected={core.picked} /></div>
+			<div class="graph"><PlanGraph {project} plan={shownPlan} excluded={excluded.keys} selected={core.picked} fill /></div>
 		{/if}
 	{/snippet}
 	{#snippet browser(plan)}
 		<PlanResult
 			{project}
 			plan={counted?.of === plan ? counted.plan : plan}
-			selectors={asked?.selectors ?? []}
-			changed={asked?.changed ?? false}
+			selected={core.picked}
+			excluded={excluded.keys}
 			section={core.section}
-			{replayWindow}
 			countsLoading={counting}
 			bind:confirmations
 			onsection={(key) => (core.section = key)}
-			onreplaywindow={setReplayWindow}
 			oncounts={() => void loadCounts()}
 		/>
 	{/snippet}

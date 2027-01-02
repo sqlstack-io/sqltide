@@ -1,10 +1,24 @@
 import type { PlanWarning as BrowsedWarning } from '@sqlstack/dagnet-ui/plan';
 import { lineClass, type DiffLine } from '@sqlstack/dagnet-ui/plan-index';
+import { sharedReplay } from '$lib/planning/main/shared-replay';
 import { STRUCTURED_PLAN_WARNING_CODES } from '$lib/planning/constants';
 import type { Plan, PlanChangeRow } from '$lib/planning/types';
 import type { BrowsedBuildPlan, BuildPlanEntry } from '$lib/plan-view/types';
 
 type SourceRecreation = Plan['sourceRecreations'][number];
+
+/** The planner's reason for a model the command's `--start-time` alone would rebuild. */
+const START_TIME_REASON = 'start time requested';
+
+/**
+ * Why a model is rebuilt, without the start time when the line above the list already states it and
+ * the model has another reason. A model rebuilt for the start time alone still says so.
+ */
+function ownReason(reason: string | null, startStated: boolean): string | null {
+	if (reason === null || !startStated) return reason;
+	const others: string[] = reason.split('; ').filter((part) => part !== START_TIME_REASON);
+	return others.length ? others.join('; ') : reason;
+}
 
 /** A row's diffs as one list of lines; each diff of another object opens with that object's name. */
 function diffLines(row: PlanChangeRow): DiffLine[] | null {
@@ -59,8 +73,10 @@ export function browsedBuildPlan(plan: Plan): BrowsedBuildPlan {
 		}
 	}
 	const claimed: Set<string> = new Set();
-	// The row's short column says which of `sqt plan`'s sections it is from. Its reason and what
-	// happens to it can be long, so they go in the column that wraps.
+	// A replay every model shares is said once above the list, as `sqt plan` says it once in a heading.
+	const shared: string | null = sharedReplay(plan);
+	// The row's short column says which of `sqt plan`'s sections it is from. Its reason goes in the
+	// column that wraps, with what happens to it when that differs from row to row.
 	const entry: (row: PlanChangeRow, section: string) => BuildPlanEntry = (row, section) => {
 		const model: boolean = section !== 'supporting object';
 		const own: BrowsedWarning[] = !model || claimed.has(row.name) ? [] : (ofModel.get(row.name) ?? []);
@@ -69,7 +85,7 @@ export function browsedBuildPlan(plan: Plan): BrowsedBuildPlan {
 		return {
 			name: row.name,
 			value: section,
-			detail: [[row.reason, row.action].filter(Boolean).join(' · ')],
+			detail: [[ownReason(row.reason, model && shared !== null), model && row.action === shared ? null : row.action].filter(Boolean).join(' · ')],
 			warnings: [...own, ...sql],
 			diff: diffLines(row)
 		};

@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, quote, urlparse
@@ -96,91 +97,89 @@ def test_given_retained_source_when_editing_plan_then_url_and_replay_contract_ro
     assert counted_replay_roots[0]["rowsToReplay"] == test_case.expected_replay_rows
     expect(page.get_by_text(re.compile(rf"{test_case.expected_replay_rows} rows$"))).to_be_visible()
 
-    from_time: Locator = page.get_by_role("button", name="From a time", exact=True)
-    expect(from_time).to_be_enabled()
+    # The plan draws its graph above its list, and says once what is replayed and retained.
+    expect(page.get_by_test_id("plan-graph")).to_be_visible()
+    expect(page.get_by_test_id("plan-replay")).to_contain_text("retains")
+
+    # The start time is an option of the command. Its suggestions are real times the source
+    # still holds, the earliest first, and Run waits until one is chosen.
+    command_line.press("End")
+    command_line.press_sequentially(" --start-time ")
+    start_times: Locator = page.get_by_role("listbox", name="Start time")
+    expect(start_times.get_by_role("option").first).to_contain_text("Earliest retained")
+    expect(run).to_be_disabled()
     with page.expect_response(
         lambda response: (
             urlparse(response.url).path == "/api/plan"
             and "start" in parse_qs(urlparse(response.url).query)
         )
     ):
-        from_time.click()
-    expect(page.get_by_label("Replay start time")).to_be_visible()
-    expect(command_line).to_have_value(re.compile(r"--start-time \S+$"))
-    exact_start: Locator = page.get_by_role("button", name="Exact start time", exact=True)
-    expect(exact_start).to_be_visible()
-    one_day: Locator = page.get_by_role("button", name="Replay the last 1 day", exact=True)
-    expect(one_day).to_be_visible()
-    with page.expect_response(
-        lambda response: (
-            urlparse(response.url).path == "/api/plan"
-            and "start" in parse_qs(urlparse(response.url).query)
+        command_line.press("Enter")
+    expect(command_line).to_have_value(
+        re.compile(
+            rf"^{re.escape(typed_command)} --start-time \d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ ?$"
         )
-    ):
-        one_day.click()
-    expect(one_day).to_have_attribute("aria-pressed", "true")
-    preset_url: str = page.url
-    exact_start.click()
-    time_of_day: Locator = page.get_by_label("Replay start time of day", exact=True)
-    expect(time_of_day).to_be_visible()
-    expect(page.get_by_test_id("replay-time-zone")).to_have_text("UTC")
-    assert page.get_by_test_id("replay-date-time-popover").locator("[data-disabled]").count() > 0
-    time_of_day.fill("12:34")
-    page.get_by_role("button", name="Cancel", exact=True).click()
-    expect(time_of_day).to_have_count(0)
-    expect(page).to_have_url(preset_url)
-    exact_start.click()
-    expect(time_of_day).to_be_visible()
-    time_of_day.fill("12:34")
+    )
     expect(run).to_be_enabled()
-    held_apply_requests: list[Route] = []
-    page.route(plan_route_pattern, lambda route: held_apply_requests.append(route))
+    earliest: datetime = datetime.strptime(
+        command_line.input_value().split()[-1], "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+    # A time typed whole is planned as typed, and Run waits for its plan.
+    bounded_command: str = (
+        f"{typed_command} --start-time {(earliest + timedelta(minutes=1)):%Y-%m-%dT%H:%M:%SZ}"
+    )
+    held_plan_requests: list[Route] = []
+    page.route(plan_route_pattern, lambda route: held_plan_requests.append(route))
     with page.expect_request(
         lambda request: (
             urlparse(request.url).path == "/api/plan"
             and "start" in parse_qs(urlparse(request.url).query)
         )
     ):
-        page.get_by_role("button", name="Apply", exact=True).click()
+        command_line.fill(bounded_command)
     expect(run).to_be_disabled()
-    assert len(held_apply_requests) == 1
+    assert len(held_plan_requests) == 1
     with page.expect_response(
         lambda response: (
             urlparse(response.url).path == "/api/plan"
             and "start" in parse_qs(urlparse(response.url).query)
         )
     ):
-        held_apply_requests[0].continue_()
+        held_plan_requests[0].continue_()
     page.unroute(plan_route_pattern)
     expect(run).to_be_enabled()
-    assert len(held_apply_requests) == 1
-    expect(time_of_day).to_have_count(0)
+    assert len(held_plan_requests) == 1
     bounded_url: str = page.url
-    bounded_command: str = parse_qs(urlparse(bounded_url).query)["cmd"][0]
-    assert bounded_command.startswith(f"{typed_command} --start-time ")
-    assert re.search(r"T12:34:00Z$", bounded_command) is not None
-    expect(command_line).to_have_value(bounded_command)
+    assert parse_qs(urlparse(bounded_url).query)["cmd"] == [bounded_command]
 
     page.reload(wait_until="domcontentloaded")
     expect(page).to_have_url(bounded_url)
-    expect(page.get_by_label("Replay start time")).to_be_visible()
-    expect(page.get_by_role("button", name="Exact start time", exact=True)).to_be_visible()
     expect(command_line).to_have_value(bounded_command)
+    expect(page.get_by_test_id("plan-replay")).to_be_visible()
 
     command_line.fill("")
     expect(page).to_have_url(re.compile(r"/plan$"))
-    expect(page.get_by_role("button", name="From a time", exact=True)).to_have_count(0)
+    expect(page.get_by_test_id("plan-replay")).to_have_count(0)
     expect(run).to_be_disabled()
 
     command_line.fill(bounded_command)
     expect(page).to_have_url(bounded_url)
-    expect(page.get_by_label("Replay start time")).to_be_visible()
+    expect(page.get_by_test_id("plan-replay")).to_be_visible()
     expect(run).to_be_enabled()
 
-    # On a phone the end of the plan scrolls clear of the bar that holds Run.
+    # On a phone the graph stays short, so the list under it starts on the first screen, and
+    # the end of the plan scrolls clear of the bar that holds Run.
     page.set_viewport_size({"width": 390, "height": 844})
-    plan_end: Locator = page.get_by_text("Show the steps in order", exact=True)
-    plan_end.scroll_into_view_if_needed()
+    plan_list: Locator = page.get_by_test_id("plan-browser")
+    expect(plan_list).to_be_visible()
+    plan_list_box: FloatRect | None = plan_list.bounding_box()
+    assert plan_list_box is not None
+    assert plan_list_box["y"] < 844
+    plan_end: Locator = page.locator(
+        '[data-testid="plan-browser"], [data-testid="plan-creation"]'
+    ).last
+    plan_end.evaluate("(element) => element.scrollIntoView({ block: 'end' })")
     plan_end_box: FloatRect | None = plan_end.bounding_box()
     run_box: FloatRect | None = run.bounding_box()
     assert plan_end_box is not None

@@ -51,6 +51,43 @@ describe('a build plan as the plan browser reads it', () => {
 		]);
 	});
 
+	it('given one replay shared by every model when read then rows say only why, and the start time only where it is the one reason', () => {
+		const replay: string = 'replay raw__orders, from 2027-01-01 00:00:00.000';
+		const browsed: BrowsedBuildPlan = browsedBuildPlan(
+			planWith({
+				rebuild: [
+					row('orders_clean', replay, { reason: 'start time requested; query changed' }),
+					row('orders_daily', replay, { reason: 'start time requested' }),
+					row('orders_report', replay, { reason: 'view query changed' })
+				],
+				supporting: [row('raw__orders_landing', replay)]
+			})
+		);
+
+		expect(browsed.rows.rebuild.map((entry) => [entry.name, entry.detail])).toEqual([
+			['orders_clean', ['query changed']],
+			['orders_daily', ['start time requested']],
+			['orders_report', ['view query changed']]
+		]);
+		expect(browsed.rows.supporting[0].detail).toEqual([replay]);
+	});
+
+	it('given models that replay differently when read then each row keeps its replay and its whole reason', () => {
+		const browsed: BrowsedBuildPlan = browsedBuildPlan(
+			planWith({
+				rebuild: [
+					row('orders_clean', 'replay raw__orders, from 2027-01-01 00:00:00.000', { reason: 'start time requested; query changed' }),
+					row('orders_daily', 'replay raw__orders, all retained history', { reason: 'query changed' })
+				]
+			})
+		);
+
+		expect(browsed.rows.rebuild.map((entry) => entry.detail)).toEqual([
+			['start time requested; query changed · replay raw__orders, from 2027-01-01 00:00:00.000'],
+			['query changed · replay raw__orders, all retained history']
+		]);
+	});
+
 	it('given a diff of another object when read then its name opens the diff', () => {
 		const own: PlanChangeRow = row('orders_clean', 'rebuild', { diffs: [{ name: 'orders_clean', lines: ['@@ -1 +1 @@', '-a', '+b', ' c'] }] });
 		const others: PlanChangeRow = row('orders_daily', 'rebuild', {

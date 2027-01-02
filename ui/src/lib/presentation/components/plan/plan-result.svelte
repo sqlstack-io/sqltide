@@ -1,43 +1,41 @@
 <script lang="ts">
 	// A build's plan under the shared Plan page's command line. The list of what changes is DagNet's shared
-	// plan browser. Around it are the parts only a streaming build has: protected pipelines, where a
-	// replay starts, its phases, and the order a direct build drops and recreates tables in.
+	// plan browser. Around it are the parts only a streaming build has: protected pipelines, one line on
+	// what is replayed, the plan on the lineage, and the order a direct build drops and recreates tables in.
 	import { base } from '$app/paths';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
 	import PlanBrowser from '@sqlstack/dagnet-ui/plan-browser.svelte';
 	import Button from '@sqlstack/ui-kit/button/button.svelte';
-	import { plural } from '@sqlstack/ui-kit/counts';
-	import ReplayWindowControl from '$lib/presentation/components/plan/replay-window.svelte';
+	import PlanGraph from '$lib/presentation/components/plan/plan-graph.svelte';
 	import { browsedBuildPlan } from '$lib/plan-view/main/browsed-build-plan';
 	import { buildPlanBrowserHost } from '$lib/plan-view/main/build-plan-browser-host';
 	import { createPlanView } from '$lib/plan-view/main/create-plan-view';
+	import { replayFacts } from '$lib/plan-view/main/replay-facts';
 	import type { BrowsedBuildPlan, BuildPlanBrowserHost } from '$lib/plan-view/types';
 	import type { Project } from '$lib/domain/types';
-	import type { Plan, ReplayWindow } from '$lib/planning/types';
+	import type { Plan } from '$lib/planning/types';
 
 	type Props = {
 		project: Project;
 		plan: Plan;
-		/** The command's `--select` words; none for `--all` and `--changed`. */
-		selectors: string[];
-		changed: boolean;
+		/** The models the command names, and the ones it leaves out, which the graph marks. */
+		selected: string[];
+		excluded: string[];
 		/** The group of the plan's list that is open, kept in the address by the page. */
 		section: string | null;
-		replayWindow: ReplayWindow;
 		countsLoading: boolean;
 		/** What the person has typed for each protected pipeline. */
 		confirmations: Record<string, string>;
 		onsection: (key: string) => void;
-		onreplaywindow: (next: ReplayWindow) => void;
 		oncounts: () => void;
 	};
-	let { project, plan, selectors, changed, section, replayWindow, countsLoading, confirmations = $bindable(), onsection, onreplaywindow, oncounts }: Props = $props();
+	let { project, plan, selected, excluded, section, countsLoading, confirmations = $bindable(), onsection, oncounts }: Props = $props();
 	const planView = createPlanView();
 	const host: BuildPlanBrowserHost = buildPlanBrowserHost((path: string) => `${base}${path}`);
 	const summary = $derived(planView.summary(plan));
 	const browsed = $derived.by((): BrowsedBuildPlan => browsedBuildPlan(plan));
 	const listed = $derived(Object.values(browsed.rows).some((rows) => rows.length > 0) || browsed.warnings.length > 0);
-	const rootSources = $derived(planView.rootSources(project, summary.plannedModelNames));
+	const replay = $derived(replayFacts(plan, planView.rootSources(project, summary.plannedModelNames), project.capturedAt));
 	/** The plan stages, recreates and replays nothing: the selected models already match what is built. */
 	const nothing = $derived(summary.plannedModelNames.length === 0 && summary.sourceRecreations.length === 0);
 </script>
@@ -85,75 +83,45 @@
 		{/if}
 	</p>
 
-	<div class="replay" class:paired={plan.replayRoots.length > 0}>
-		<ReplayWindowControl
-			{project}
-			sources={rootSources}
-			window={replayWindow}
-			selectionSpecified={selectors.length > 0 || changed}
-			rowsToReplay={summary.rowsToReplay}
-			onchange={onreplaywindow}
-		/>
-		{#if plan.replayRoots.length}
-			<section class="box" data-testid="plan-replay-roots">
-				<header>
-					<h3>Where the replay reads from</h3>
-					{#if plan.replayRoots.some((root) => root.rowsToReplay === null)}
-						<Button variant="link" size="inline" class="text-[12px]" disabled={countsLoading} onclick={oncounts}>{countsLoading ? 'Counting…' : 'Count rows'}</Button>
-					{/if}
-				</header>
-				{#each plan.replayRoots as root (root.modelName)}
-					<div class="item">
-						<div class="mono wrap">{root.modelName}</div>
-						<div class="faint wrap">
-							reads <span class="mono">{root.drivingInputRelationName}</span> · starts by {root.boundaryMode.replace('_', ' ')}{#if planView.boundaryColumns(root)}{' '}on <span class="mono">{planView.boundaryColumns(root)}</span>{/if}{#if root.rowsToReplay !== null}{' '}· {planView.formatCompact(root.rowsToReplay)} rows{/if}
-						</div>
-						{#if root.hasAggregateSemantics}<div class="warn">This model aggregates, so a start time may not limit what it reads.</div>{/if}
-						{#if Object.keys(root.settings).length}
-							<div class="faint mono wrap">{Object.entries(root.settings).map(([name, value]) => `${name}=${value}`).join(' · ')}</div>
-						{/if}
+	{#if replay.replays || replay.retains}
+		<p class="facts" data-testid="plan-replay">
+			{#if replay.replays}Replays <span class="wrap">{replay.replays}</span>{#if summary.rowsToReplay !== null}, {planView.formatCompact(summary.rowsToReplay)} rows{/if}.{/if}
+			{replay.retains ? `${replay.retains}.` : ''}
+		</p>
+	{/if}
+
+	{#if summary.plannedModelNames.length > 0}
+		<div class="graph"><PlanGraph {project} {plan} {excluded} {selected} /></div>
+	{/if}
+
+	{#if plan.replayRoots.length}
+		<section class="box roots" data-testid="plan-replay-roots">
+			<header>
+				<h3>Where the replay reads from</h3>
+				{#if plan.replayRoots.some((root) => root.rowsToReplay === null)}
+					<Button variant="link" size="inline" class="text-[12px]" disabled={countsLoading} onclick={oncounts}>{countsLoading ? 'Counting…' : 'Count rows'}</Button>
+				{/if}
+			</header>
+			{#each plan.replayRoots as root (root.modelName)}
+				<div class="item">
+					<div class="mono wrap">{root.modelName}</div>
+					<div class="faint wrap">
+						reads <span class="mono">{root.drivingInputRelationName}</span> · starts by {root.boundaryMode.replace('_', ' ')}{#if planView.boundaryColumns(root)}{' '}on <span class="mono">{planView.boundaryColumns(root)}</span>{/if}{#if root.rowsToReplay !== null}{' '}· {planView.formatCompact(root.rowsToReplay)} rows{/if}
 					</div>
-				{/each}
-			</section>
-		{/if}
-	</div>
+					{#if root.hasAggregateSemantics}<div class="warn">This model aggregates, so a start time may not limit what it reads.</div>{/if}
+					{#if Object.keys(root.settings).length}
+						<div class="faint mono wrap">{Object.entries(root.settings).map(([name, value]) => `${name}=${value}`).join(' · ')}</div>
+					{/if}
+				</div>
+			{/each}
+		</section>
+	{/if}
 {/if}
 
 {#if listed}
 	<div class="browser" data-testid="plan-browser">
 		<PlanBrowser {host} plan={browsed} {section} onselect={onsection} />
 	</div>
-{/if}
-
-{#if !nothing}
-	<section class="own">
-		<h3>Phases</h3>
-		<div class="phases" class:two={plan.phases.length > 1}>
-			{#each plan.phases as phase, phaseIndex (`${phase.mode}-${phaseIndex}`)}
-				<div class="box">
-					<header>
-						<h4><span class="faint">{phaseIndex + 1}</span> {phase.mode}</h4>
-						<span class="faint">{phase.effect === 'staged' ? 'staged until you promote it' : 'live as soon as each model finishes'}</span>
-					</header>
-					<p class="faint">
-						Rebuilds {plural(phase.modelNames.length, 'model')}.
-						{#if phase.contextModelNames.length}Reads {plural(phase.contextModelNames.length, 'model')} that {phase.contextModelNames.length === 1 ? 'stays as it is' : 'stay as they are'}.{/if}
-						{plural(phase.relationNames.length, 'relation')}, {plural(phase.actions.length, 'step')}.
-					</p>
-					{#if phase.actions.length > 0}
-						<details>
-							<summary>Show the steps in order</summary>
-							<ol class="steps">
-								{#each phase.actions as action, actionIndex (`${action.action}-${action.logicalName}-${actionIndex}`)}
-									<li><span class="faint">{action.phase}</span> · {action.action.replaceAll('_', ' ')} · <span class="mono wrap">{action.logicalName}{#if action.physicalName} → {action.physicalName}{/if}</span></li>
-								{/each}
-							</ol>
-						</details>
-					{/if}
-				</div>
-			{/each}
-		</div>
-	</section>
 {/if}
 
 {#if summary.hasDirectPhase}
@@ -190,7 +158,8 @@
 	/* SQLTide's own parts end where the shared browser and the toolbar above it do (plan-browser.svelte). */
 	.protections,
 	.facts,
-	.replay,
+	.graph,
+	.roots,
 	.own,
 	.danger,
 	.orders {
@@ -231,17 +200,11 @@
 		color: var(--sb-warning);
 		font-size: 12px;
 	}
-	.replay {
-		display: grid;
-		gap: 16px;
-		align-items: start;
-		margin-bottom: 20px;
-		grid-template-columns: minmax(0, 520px);
+	.facts + .facts {
+		margin-top: -6px;
 	}
-	@media (min-width: 1024px) {
-		.replay.paired {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
+	.roots {
+		margin-bottom: 20px;
 	}
 	.browser {
 		margin-bottom: 24px;
@@ -259,19 +222,11 @@
 		justify-content: space-between;
 		gap: 12px;
 	}
-	.box p {
-		margin: 4px 0 0;
-	}
-	h3,
-	h4 {
+	h3 {
 		margin: 0;
 		color: var(--muted-foreground);
 		font-size: 12px;
 		font-weight: 500;
-	}
-	h4 {
-		color: var(--foreground);
-		text-transform: capitalize;
 	}
 	h3.err {
 		color: var(--sb-error);
@@ -290,38 +245,6 @@
 		border-bottom: 0;
 		padding-bottom: 0;
 	}
-	.phases {
-		display: grid;
-		gap: 12px;
-	}
-	@media (min-width: 1024px) {
-		.phases.two {
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
-	}
-	details {
-		margin-top: 8px;
-	}
-	summary {
-		color: var(--muted-foreground);
-		cursor: pointer;
-		font-size: 12px;
-	}
-	.steps {
-		max-height: 240px;
-		margin: 6px 0 0;
-		padding: 4px 10px;
-		overflow: auto;
-		border-radius: var(--radius);
-		background: var(--sb-inset);
-		list-style: none;
-	}
-	.steps li {
-		padding: 4px 0;
-		border-bottom: 1px solid var(--border-subtle);
-		font-size: 12px;
-	}
-	.steps li:last-child,
 	.ordered li:last-child {
 		border-bottom: 0;
 	}

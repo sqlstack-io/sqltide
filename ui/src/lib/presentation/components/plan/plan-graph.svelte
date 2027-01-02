@@ -1,9 +1,9 @@
 <script lang="ts">
 	import LineageCanvas from '$lib/presentation/components/lineage/lineage-canvas.svelte';
 	import { DEFAULT_FIT, type FitOptions } from '$lib/presentation/components/lineage/flow-controller.svelte';
-	import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
 	import RotateIcon from '@lucide/svelte/icons/rotate-ccw';
 	import EdgeLegend from '$lib/presentation/components/lineage/edge-legend.svelte';
+	import { compactGraphExtent } from '$lib/lineage/main/compact-graph-extent';
 	import { buildLogicalGraph } from '$lib/domain/main/graphs/build-logical-graph';
 	import { modelByName } from '$lib/domain/main/lookups/model-by-name';
 	import type { Project } from '$lib/domain/types';
@@ -17,23 +17,27 @@
 		excluded?: string[];
 		/** Models the selection names, for plans whose entries don't say why each model is in (virtual). */
 		selected?: string[];
+		/** Fill the box the graph is put in, as the Graph view does, instead of fitting its height to the graph. */
+		fill?: boolean;
 	};
-	let { project, plan, excluded = [], selected = [] }: Props = $props();
+	let { project, plan, excluded = [], selected = [], fill = false }: Props = $props();
 
 	/**
-	 * A full plan's closure measures ~1030x610, an aspect of about 1.7, while
-	 * this panel is far wider than it is tall. The graph is therefore always
-	 * height-bound: at 300px it can only ever reach 0.45 zoom, which renders the
-	 * node labels too small to read. 400px is the smallest height that keeps
-	 * them legible without pushing the scope tables off the fold, and expanding
-	 * trades that fold for a graph worth studying.
+	 * Above a plan's list the canvas is as tall as the graph it draws, so a short pipeline leaves no
+	 * empty canvas, and never taller than the cap. A graph whose cards could not be read at the zoom
+	 * that fits it there, as on a phone, is left to the Graph view, so the list keeps its place.
 	 */
-	const FULL_HEIGHT: number = 400;
-	const SMALL_HEIGHT: number = 240;
-	const EXPANDED_HEIGHT: number = 680;
-	/** Below this the closure is a short chain and 400px is mostly dead space. */
-	const SMALL_PLAN: number = 4;
-	let expanded = $state<boolean>(false);
+	const CAP: number = 360;
+	const MIN_HEIGHT: number = 96;
+	/** Below this zoom a card's name is too small to read. */
+	const READABLE_ZOOM: number = 0.45;
+	/** The share of the canvas the fitted graph fills; the rest is the padding round it. */
+	const FILL: number = 0.84;
+	/** Room for the line a card adds under its name, which the layout does not count. */
+	const NOTE_ROOM: number = 20;
+	/** The zoom buttons stand in a column at the canvas's corner; a shorter canvas would have them cover a card. */
+	const CONTROLS_ROOM: number = 240;
+	let width = $state<number>(0);
 
 	/**
 	 * The lineage graph cut down to the plan.
@@ -154,10 +158,11 @@
 		`plan:${graph.nodes.length}:${mutedIds.size}:${plan.command.length}:${plan.replayWindow.mode}`
 	);
 
-	const small = $derived(graph.nodes.length <= SMALL_PLAN);
-	const height = $derived(
-		expanded ? EXPANDED_HEIGHT : small ? SMALL_HEIGHT : FULL_HEIGHT
-	);
+	const extent = $derived(compactGraphExtent(graph));
+	/** The zoom at which the whole graph fits the width and the cap, never above 1; null until both are known. */
+	const zoom = $derived(extent && width ? Math.min(1, (width * FILL) / extent.width, (CAP * FILL) / (extent.height + NOTE_ROOM)) : null);
+	const readable = $derived(fill || (zoom !== null && zoom >= READABLE_ZOOM));
+	const height = $derived(extent && zoom !== null ? Math.max(MIN_HEIGHT, Math.ceil(((extent.height + NOTE_ROOM) * zoom) / FILL)) : MIN_HEIGHT);
 
 	let selectedId = $state<string | null>(null);
 	let canvas = $state<{ relayout: () => void } | undefined>();
@@ -177,7 +182,7 @@
 	// otherwise make the effect depend on its own write.
 	let fittedSalt: string | null = null;
 	$effect(() => {
-		const key: string = `${salt}:${expanded}`;
+		const key: string = `${salt}:${height}:${readable}`;
 		if (key === fittedSalt) return;
 		const first: boolean = fittedSalt === null;
 		fittedSalt = key;
@@ -191,9 +196,10 @@
 	});
 </script>
 
-<div class="flex w-full flex-col border-b border-border" style:height="{height}px">
+<div class="w-full" class:h-full={fill} bind:clientWidth={width}>
+<div class={fill ? 'flex h-full flex-col' : 'framed flex flex-col'} class:short={!fill && height < CONTROLS_ROOM} style:display={readable ? undefined : 'none'} data-testid="plan-graph">
 	{#if graph.nodes.length === 0}
-		<div class="text-muted-foreground grid h-full place-items-center font-mono text-[11.5px]">
+		<div class="text-muted-foreground grid place-items-center py-6 font-mono text-[11.5px]">
 			nothing in scope
 		</div>
 	{:else}
@@ -251,21 +257,10 @@
 				>
 					<RotateIcon size={11} /> Reset layout
 				</button>
-				<!-- Nothing to gain from expanding a plan that already fits: zoom is
-				     capped, so the extra height would only add whitespace. -->
-				{#if !small}
-					<button
-						class="text-muted-foreground hover:text-foreground flex items-center gap-1.5 rounded-[4px] border border-border px-2 py-1 font-mono text-[10px]"
-						onclick={() => (expanded = !expanded)}
-					>
-						<ChevronsUpDownIcon size={11} />
-						{expanded ? 'Collapse' : 'Expand'}
-					</button>
-				{/if}
 			</div>
 		</div>
 
-		<div class="min-h-0 flex-1">
+		<div class={fill ? 'min-h-0 flex-1' : ''} style:height={fill ? undefined : `${height}px`}>
 			<LineageCanvas
 				{project}
 				{graph}
@@ -284,3 +279,17 @@
 		</div>
 	{/if}
 </div>
+</div>
+
+<style>
+	/* Above the plan's list the graph has its own frame; in the Graph view the page frames it. */
+	.framed {
+		margin-bottom: 16px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		overflow: hidden;
+	}
+	.short :global(.svelte-flow__controls) {
+		display: none;
+	}
+</style>
