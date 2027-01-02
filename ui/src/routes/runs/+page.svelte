@@ -200,7 +200,10 @@
 							{/if}
 						{/if}
 						{#if ownedInvocationId === run.invocationId && displayedStatus === 'running'}
-							<Button class="mt-1" variant="outline" size="sm" disabled={cancellingInvocationId !== null || !cancelAllowed} title={cancelAllowed ? undefined : 'Requires the build.cancel permission'} onclick={() => void cancelOwned(run.invocationId)}>{cancellingInvocationId === run.invocationId ? 'Cancelling…' : 'Cancel'}</Button>
+							<!-- A disabled button shows no hover text, so the reason sits on a span around it. -->
+							<span class="mt-1 inline-flex" title={cancelAllowed ? undefined : 'Requires the build.cancel permission'}>
+								<Button variant="outline" size="sm" disabled={cancellingInvocationId !== null || !cancelAllowed} onclick={() => void cancelOwned(run.invocationId)}>{cancellingInvocationId === run.invocationId ? 'Cancelling…' : 'Cancel'}</Button>
+							</span>
 						{/if}
 					</td>
 					<td>

@@ -149,15 +149,17 @@
 		{#if supersededCount > 0}
 			<span class="reclaim">
 				<span>{formatBytes(supersededBytes)} reclaimable</span>
-				<Button
-					onclick={() => void cleanup()}
-					disabled={cleaning || !cleanupAllowed}
+				<!-- A disabled button shows no hover text, so the reason sits on a span around it. -->
+				<span
+					class="inline-flex"
 					title={cleanupAllowed
 						? `Remove deployments outside the ${CLEANUP_RETENTION_DAYS} day retention window`
 						: 'Requires the target-scoped deployment.cleanup permission'}
 				>
-					{cleaning ? 'Cleaning…' : 'Clean up'}
-				</Button>
+					<Button onclick={() => void cleanup()} disabled={cleaning || !cleanupAllowed}>
+						{cleaning ? 'Cleaning…' : 'Clean up'}
+					</Button>
+				</span>
 			</span>
 		{/if}
 	{/snippet}
