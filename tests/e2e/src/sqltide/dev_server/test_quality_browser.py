@@ -277,6 +277,7 @@ def test_given_held_check_results_when_pages_load_then_counts_wait_for_them(
             description="a failing count in the millions on a changed audit clears Last run",
             served_failing_rows=1_234_567,
             expected_count="1,234,567 rows",
+            served_short_model="sku",
             viewport_widths=(1160, 1280, 2000),
             stacked_width=1024,
             table_width=1160,
@@ -336,6 +337,29 @@ def test_given_huge_failing_count_on_changed_audit_when_viewing_then_result_clea
         expect(column_header).to_be_visible()
         page.set_viewport_size({"width": test_case.stacked_width, "height": 900})
         expect(column_header).to_be_hidden()
+
+    # A model name shorter than the header's word leaves the header and the cells the same width,
+    # so every column still starts under its header.
+    def serve_short_model(route: Route) -> None:
+        headers: dict[str, str] = dict(route.request.headers)
+        headers.pop("if-none-match", None)
+        headers.pop("if-modified-since", None)
+        response: APIResponse = route.fetch(headers=headers)
+        definitions: dict[str, list[dict[str, object]]] = response.json()
+        for audit in definitions["audits"]:
+            audit["referencedModels"] = [test_case.served_short_model]
+        route.fulfill(response=response, json=definitions)
+
+    page.route("**/api/definitions", serve_short_model)
+    page.set_viewport_size({"width": test_case.viewport_widths[1], "height": 900})
+    page.goto(f"{base_url}/quality", wait_until="domcontentloaded", timeout=30_000)
+    expect(failing_row.get_by_role("link", name=test_case.served_short_model)).to_be_visible()
+    model_header_box: FloatRect | None = page.locator("[data-widest]").first.bounding_box()
+    model_cell_box: FloatRect | None = failing_row.locator("[data-widest]").bounding_box()
+    assert model_header_box is not None
+    assert model_cell_box is not None
+    assert abs(model_header_box["x"] - model_cell_box["x"]) < 0.5
+    assert abs(model_header_box["width"] - model_cell_box["width"]) < 0.5
 
 
 @pytest.mark.e2e

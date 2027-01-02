@@ -283,7 +283,7 @@
 					<span class="min-w-0 flex-1">Audit</span>
 					<span class="hidden w-[70px] shrink-0 lg:block @max-4xl:hidden">Kind</span>
 					<span class="w-[64px] shrink-0 @max-4xl:hidden">Severity</span>
-					<span class="hidden max-w-[170px] shrink-0 grid-cols-[minmax(0,1fr)] before:invisible before:h-0 before:overflow-hidden before:font-mono before:text-[11px] before:font-normal before:whitespace-pre before:content-[attr(data-widest)] xl:grid @max-4xl:hidden" data-widest={widestAuditModels}><span>Model</span></span>
+					<span class="hidden max-w-[170px] min-w-[40px] shrink-0 grid-cols-[minmax(0,1fr)] before:invisible before:h-0 before:overflow-hidden before:font-mono before:text-[11px] before:font-normal before:whitespace-pre before:content-[attr(data-widest)] xl:grid @max-4xl:hidden" data-widest={widestAuditModels}><span class="w-0 whitespace-nowrap">Model</span></span>
 					<span class="w-[108px] shrink-0 text-right sm:w-[138px] @max-4xl:hidden">Schedule</span>
 					<span class="grid justify-items-end before:invisible before:h-0 before:overflow-hidden before:font-normal before:whitespace-pre before:tabular-nums before:content-[attr(data-results)] min-w-[100px] shrink-0 whitespace-nowrap text-right @max-4xl:hidden" data-results={auditResultShapes}><span>Result</span></span>
 					<span class="w-[96px] shrink-0 text-right @max-4xl:hidden">Last run</span>
@@ -332,8 +332,8 @@
 									</span>
 								{/if}
 							</span>
-							<!-- Every Model cell also holds the longest text the column prints, unseen, so the column is only as wide as that text and the name takes the rest. -->
-							<span class="hidden max-w-[170px] shrink-0 grid-cols-[minmax(0,1fr)] font-mono text-[11px] [overflow-wrap:anywhere] before:invisible before:h-0 before:overflow-hidden before:font-mono before:text-[11px] before:font-normal before:whitespace-pre before:content-[attr(data-widest)] xl:grid @max-4xl:hidden" data-widest={widestAuditModels}>
+							<!-- Every Model cell, and the header, holds the longest text the column prints, unseen, so the column is only as wide as that text and the name takes the rest. The floor is room for the header's word, which takes no width of its own: header and cells then always agree. -->
+							<span class="hidden max-w-[170px] min-w-[40px] shrink-0 grid-cols-[minmax(0,1fr)] font-mono text-[11px] [overflow-wrap:anywhere] before:invisible before:h-0 before:overflow-hidden before:font-mono before:text-[11px] before:font-normal before:whitespace-pre before:content-[attr(data-widest)] xl:grid @max-4xl:hidden" data-widest={widestAuditModels}>
 								<span>
 								{#each audit.referencedModels as model, index (model)}
 									<a href="{base}/catalog/{model}" class="text-primary hover:underline"
